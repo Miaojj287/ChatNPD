@@ -1,0 +1,6 @@
+# Packaging and native-build receipts use exact byte hashes. Preserve existing
+# line endings even when a contributor has core.autocrlf enabled.
+* -text
+
+# These runtime dependencies include local patches and native build artifacts.
+source/node_modules/** linguist-vendored=true

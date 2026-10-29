@@ -1,0 +1,65 @@
+# Public project contents. Local apps, snapshots, research and agent settings
+# stay in place. Add an exception here for each new public top-level directory.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/package.json
+!/package-lock.json
+!/manifest.json
+!/assets/
+!/scripts/
+!/source/
+!/docs/
+
+# Keep user-facing documentation; internal progress and handoffs stay local.
+/docs/*
+!/docs/PRODUCT_FUNCTIONS.md
+!/docs/ChatNPD 产品功能说明.docx
+
+# Root dependencies are installed by npm ci. source/node_modules is a vendored,
+# locally modified runtime tree and must remain versioned.
+/node_modules/
+
+# Agent instructions and machine-specific tooling, including nested copies.
+AGENTS.md
+CLAUDE.md
+.claude/
+.codex/
+.idea/
+.vscode/
+
+# Operating system files, caches, temporary output and local logs.
+.DS_Store
+._*
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.swp
+*.swo
+*.bak
+*.orig
+*.rej
+
+# Personal configuration, credentials and session databases.
+.env
+.env.*
+!.env.example
+!.env.*.example
+auth.json
+credentials.json
+credentials.*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.keychain
+*.keychain-db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-wal
+*.db-shm

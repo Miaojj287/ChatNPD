@@ -1,0 +1,69 @@
+/* Opt-in local surfaces inherit the app's selected theme and published size
+   variables. OS preference is only a fallback before the app sets data-theme. */
+:where(.chatnpd-local-surface, #rea-local-space-panel) {
+  --chatnpd-local-fallback-surface: #fff;
+  --chatnpd-local-fallback-secondary: #f7f7f7;
+  --chatnpd-local-fallback-elevated: #fff;
+  --chatnpd-local-fallback-text: #202020;
+  --chatnpd-local-fallback-muted: #676767;
+  --chatnpd-local-fallback-border: #dedede;
+  --chatnpd-local-fallback-hover: #eeeeee;
+  --chatnpd-local-fallback-selected: #e7eef9;
+  --chatnpd-local-fallback-focus: #2769c5;
+  --chatnpd-local-fallback-danger: #be2828;
+  --chatnpd-local-fallback-scrim: rgb(0 0 0 / .32);
+  --chatnpd-local-fallback-shadow: 0 16px 64px rgb(0 0 0 / .18);
+  --chatnpd-local-surface: var(--color-surface, var(--chatnpd-local-fallback-surface));
+  --chatnpd-local-secondary: var(--color-surface-secondary, var(--chatnpd-local-fallback-secondary));
+  --chatnpd-local-elevated: var(--color-surface-elevated-secondary, var(--chatnpd-local-fallback-elevated));
+  --chatnpd-local-text: var(--color-text, var(--chatnpd-local-fallback-text));
+  --chatnpd-local-muted: var(--color-text-secondary, var(--chatnpd-local-fallback-muted));
+  --chatnpd-local-border: var(--color-border, var(--chatnpd-local-fallback-border));
+  --chatnpd-local-hover: var(--color-background-primary-ghost-hover, var(--chatnpd-local-fallback-hover));
+  --chatnpd-local-selected: var(--color-background-info-soft, var(--chatnpd-local-fallback-selected));
+  --chatnpd-local-focus: var(--color-ring, var(--color-text-info, var(--chatnpd-local-fallback-focus)));
+  --chatnpd-local-danger: var(--color-text-danger, var(--chatnpd-local-fallback-danger));
+  --chatnpd-local-scrim: var(--chatnpd-local-fallback-scrim);
+  --chatnpd-local-shadow: var(--chatnpd-local-fallback-shadow);
+  --chatnpd-local-font-size: var(--font-ui-size, var(--text-base, 14px));
+  --chatnpd-local-small-size: var(--text-sm, calc(var(--chatnpd-local-font-size) * .93));
+  --chatnpd-local-caption-size: var(--text-xs, calc(var(--chatnpd-local-font-size) * .86));
+  --chatnpd-local-heading-size: var(--text-heading-lg, calc(var(--chatnpd-local-font-size) * 1.7));
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: var(--chatnpd-local-font-size); line-height: 1.5;
+  color: var(--chatnpd-local-text);
+}
+:where([data-theme="dark"]) :where(.chatnpd-local-surface, #rea-local-space-panel),
+:where(.chatnpd-local-surface, #rea-local-space-panel)[data-theme="dark"] {
+  --chatnpd-local-fallback-surface: #181818;
+  --chatnpd-local-fallback-secondary: #141414;
+  --chatnpd-local-fallback-elevated: #2d2d2d;
+  --chatnpd-local-fallback-text: #dfdfdf;
+  --chatnpd-local-fallback-muted: #a5a5a5;
+  --chatnpd-local-fallback-border: #3a3a3a;
+  --chatnpd-local-fallback-hover: #303030;
+  --chatnpd-local-fallback-selected: #263d54;
+  --chatnpd-local-fallback-focus: #83c3ff;
+  --chatnpd-local-fallback-danger: #ff6764;
+  --chatnpd-local-fallback-scrim: rgb(0 0 0 / .48);
+  --chatnpd-local-fallback-shadow: 0 16px 64px rgb(0 0 0 / .4);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) :where(.chatnpd-local-surface, #rea-local-space-panel),
+  :root[data-theme="system"] :where(.chatnpd-local-surface, #rea-local-space-panel),
+  :root.chatnpd-local-surface:not([data-theme]),
+  :root.chatnpd-local-surface[data-theme="system"] {
+    --chatnpd-local-fallback-surface: #181818;
+    --chatnpd-local-fallback-secondary: #141414;
+    --chatnpd-local-fallback-elevated: #2d2d2d;
+    --chatnpd-local-fallback-text: #dfdfdf;
+    --chatnpd-local-fallback-muted: #a5a5a5;
+    --chatnpd-local-fallback-border: #3a3a3a;
+    --chatnpd-local-fallback-hover: #303030;
+    --chatnpd-local-fallback-selected: #263d54;
+    --chatnpd-local-fallback-focus: #83c3ff;
+    --chatnpd-local-fallback-danger: #ff6764;
+    --chatnpd-local-fallback-scrim: rgb(0 0 0 / .48);
+    --chatnpd-local-fallback-shadow: 0 16px 64px rgb(0 0 0 / .4);
+  }
+}

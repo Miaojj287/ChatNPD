@@ -1,0 +1,326 @@
+{
+  "name": "chatnpd-electron",
+  "productName": "ChatNPD",
+  "author": "OpenAI",
+  "version": "26.1021.31345",
+  "description": "ChatNPD",
+  "main": ".vite/build/early-bootstrap.js",
+  "scripts": {
+    "compile": "node ./scripts/ensure-owl-electron-types.mjs && node ../cli/run-package-typescript.mjs --build",
+    "tsc": "node ./scripts/ensure-owl-electron-types.mjs && node ../cli/run-package-typescript.mjs",
+    "dev": "pnpm --dir .. run app",
+    "prepare:owl": "pnpm run owl:prepare-runtime && pnpm run desktop:host",
+    "owl": "pnpm run prepare:owl && pnpm run owl:run",
+    "owl:prepare-runtime": "node ./scripts/prepare-dev.mjs --native-modules",
+    "owl:run": "cross-env NODE_ENV=development node ./scripts/owl-shell.mjs run -- --use-mock-keychain",
+    "desktop:host": "cross-env NODE_ENV=development pnpm run build:dev-vite",
+    "build": "node -e \"require('node:fs').rmSync('out',{force:true,recursive:true})\" && cross-env PNPM_YES=true pnpm run forge:make",
+    "build:dev-vite": "node ./scripts/build-dev-vite.mjs",
+    "forge:make": "node ../app-server-types/generate-types.mjs && pnpm run rebuild:native-modules && electron-forge make",
+    "forge:make:owl-shell": "node ../app-server-types/generate-types.mjs && electron-forge make",
+    "forge:publish": "node ../app-server-types/generate-types.mjs && pnpm run rebuild:native-modules && electron-forge publish",
+    "owl:ensure": "node ./scripts/owl-shell.mjs ensure",
+    "package": "node ./scripts/package.mjs",
+    "format": "oxfmt --check",
+    "format:fix": "oxfmt --write",
+    "lint": "node ./scripts/ensure-owl-electron-types.mjs && node ../scripts/run-package-oxlint.mjs --include-top-level-ts-scripts",
+    "lint:fix": "node ./scripts/ensure-owl-electron-types.mjs && node ../scripts/run-package-oxlint.mjs --include-top-level-ts-scripts --fix",
+    "metadata-path": "pnpm exec tsx ./scripts/dev-metadata.ts path",
+    "memory:analyze-snapshot": "node ./scripts/analyze-heap-snapshot.mjs",
+    "test": "vitest run",
+    "test:quiet": "vitest run --silent --reporter=dot",
+    "e2e:computer-use-native-pipe": "node --import tsx ./scripts/computer-use-native-pipe-e2e.mjs",
+    "playwright:agent:repl": "node --import tsx ./scripts/playwright-electron-agent-cdp.mjs",
+    "devtools:reset": "node -e \"const fs=require('node:fs');const os=require('node:os');const path=require('node:path');for(const target of ['extensions/fmkadmapgofadopljbjfkapdkoienihi','Service Worker','Code Cache'])fs.rmSync(path.join(os.homedir(),'Library','Application Support','Codex',target),{force:true,recursive:true})\"",
+    "rebuild:native-modules": "node ./scripts/owl-shell.mjs prepare-native-modules"
+  },
+  "dependencies": {
+    "@oai/asb-rpc-client": "file:../../app_server_backend_client",
+    "@oai/sa-server-client": "file:../../../lib/applied/clients/js/oai_js_sa_server_client",
+    "@tanstack/query-core": "^5.101.2",
+    "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/core": "2.2.0",
+    "@opentelemetry/otlp-transformer": "0.208.0",
+    "@opentelemetry/resources": "2.2.0",
+    "@opentelemetry/sdk-trace-base": "2.2.0",
+    "@parcel/watcher": "2.5.6",
+    "@sentry/core": "10.29.0",
+    "@sentry/electron": "^7.5.0",
+    "@sentry/node": "10.29.0",
+    "@worklouder/device-kit-oai": "file:../vendor/oai-js-registry/worklouder/device-kit-oai/0.2.1/package",
+    "@worklouder/wl-device-kit": "file:../vendor/oai-js-registry/worklouder/wl-device-kit/0.2.2/package",
+    "app-server-manager": "workspace:*",
+    "app-server-types": "workspace:*",
+    "better-sqlite3": "^12.11.1",
+    "browser-api": "file:../../../lib/oai_browser_use/browser-api",
+    "browser-backend-common": "link:../../../lib/oai_browser_use/browser-backend-common",
+    "browser-common": "workspace:*",
+    "bufferutil": "^4.0.1",
+    "capnweb": "^0.11.1",
+    "commands": "workspace:*",
+    "electron-context-menu": "^4.1.2",
+    "external-agent-migration": "workspace:*",
+    "extract-zip": "2.0.1",
+    "git-worker": "workspace:*",
+    "lodash": "^4.18.1",
+    "mime-types": "^2.1.35",
+    "node-pty": "^1.1.0",
+    "objc-js": "1.5.0",
+    "protocol": "workspace:*",
+    "shared-node": "workspace:*",
+    "shlex": "^3.0.0",
+    "smol-toml": "^1.7.0",
+    "ssh-config": "^5.2.0",
+    "tar": "7.5.16",
+    "tldts": "7.4.9",
+    "tslib": "^2.8.1",
+    "utf-8-validate": "^6.0.0",
+    "vscode-jsonrpc": "8.2.0",
+    "vscode-languageserver-protocol": "3.17.5",
+    "vscode-uri": "3.1.0",
+    "ws": "^8.21.1",
+    "yaml": "2.9.0",
+    "yjs": "13.6.31",
+    "zod": "^4.4.3"
+  },
+  "wireit": {
+    "desktop:prepare": {
+      "dependencies": [
+        "desktop:common",
+        "desktop:plugins",
+        "desktop:native:stage:linux"
+      ]
+    },
+    "desktop:prepare:darwin": {
+      "dependencies": [
+        "desktop:common",
+        "desktop:plugins",
+        "desktop:native:stage:darwin",
+        "desktop:native:sky",
+        "desktop:darwin-helpers"
+      ]
+    },
+    "desktop:prepare:win32": {
+      "dependencies": [
+        "desktop:common",
+        "desktop:plugins",
+        "desktop:native:stage:win32",
+        "desktop:windows-app-icons"
+      ]
+    },
+    "desktop:common": {
+      "dependencies": [
+        "desktop:types",
+        "desktop:blobs",
+        "desktop:host-build",
+        "desktop:dock-icons",
+        "desktop:tectonic",
+        "desktop:owl-modules",
+        "desktop:third-party-notices",
+        "desktop:owl-types"
+      ]
+    },
+    "desktop:types": {
+      "command": "node ./scripts/desktop-dev/prerequisite.mjs types"
+    },
+    "desktop:blobs": {
+      "command": "node --import tsx ./scripts/desktop-dev/prerequisite.mjs blobs"
+    },
+    "desktop:host-build": {
+      "command": "node ./scripts/build-dev-vite.mjs --app-server-types-prepared",
+      "dependencies": [
+        "desktop:types"
+      ],
+      "env": {
+        "NODE_ENV": "development"
+      }
+    },
+    "desktop:resources": {
+      "command": "node ./scripts/desktop-dev/publish-resources.mjs",
+      "dependencies": [
+        "desktop:cli-resources",
+        "desktop:cua-runtime"
+      ]
+    },
+    "desktop:cli-resources": {
+      "command": "tsx ./scripts/desktop-dev/resources.ts"
+    },
+    "desktop:cua-runtime": {
+      "command": "tsx ./scripts/desktop-dev/cua-runtime.ts"
+    },
+    "desktop:dock-icons": {
+      "command": "tsx ./scripts/desktop-dev/dock-icons.ts",
+      "dependencies": [
+        "desktop:blobs"
+      ]
+    },
+    "desktop:tectonic": {
+      "command": "node --use-env-proxy --import tsx ./scripts/desktop-dev/tectonic.ts",
+      "dependencies": [
+        "desktop:cli-resources",
+        "desktop:blobs"
+      ]
+    },
+    "desktop:plugins": {
+      "command": "tsx ./scripts/stage-dev-plugins.ts publish",
+      "dependencies": [
+        "desktop:plugins:prepare",
+        "desktop:resources"
+      ]
+    },
+    "desktop:plugins:prepare": {
+      "command": "tsx ./scripts/stage-dev-plugins.ts prepare",
+      "dependencies": [
+        "desktop:cli-resources",
+        "desktop:blobs"
+      ]
+    },
+    "desktop:owl:ensure": {
+      "command": "node ./scripts/owl-shell.mjs ensure"
+    },
+    "desktop:native:hid-topology-watcher": {
+      "command": "node ./scripts/owl-shell.mjs prepare-app-native hid-topology-watcher --incremental",
+      "dependencies": [
+        "desktop:owl:ensure"
+      ]
+    },
+    "desktop:native:remote-control-device-key": {
+      "command": "node ./scripts/owl-shell.mjs prepare-app-native remote-control-device-key",
+      "dependencies": [
+        "desktop:native:hid-topology-watcher"
+      ]
+    },
+    "desktop:native:browser-use-peer-authorization:if-enabled": {
+      "command": "node ./scripts/desktop-dev/run-conditional-native-build.mjs env:CODEX_BROWSER_USE_PEER_AUTHORIZATION 1 ./scripts/build-browser-use-peer-authorization-native.mjs",
+      "dependencies": [
+        "desktop:owl:ensure"
+      ]
+    },
+    "desktop:native:hid-topology-watcher:darwin": {
+      "command": "node ./scripts/owl-shell.mjs prepare-app-native hid-topology-watcher --incremental",
+      "dependencies": [
+        "desktop:native:browser-use-peer-authorization:if-enabled"
+      ]
+    },
+    "desktop:native:usb-webauthn": {
+      "command": "node ./scripts/owl-shell.mjs prepare-app-native usb-webauthn",
+      "dependencies": [
+        "desktop:native:hid-topology-watcher:darwin"
+      ]
+    },
+    "desktop:native:devicecheck:if-required": {
+      "command": "node ./scripts/desktop-dev/run-conditional-native-build.mjs arch arm64 ./scripts/build-devicecheck-native.mjs",
+      "dependencies": [
+        "desktop:native:usb-webauthn"
+      ]
+    },
+    "desktop:native:input-monitoring-permission": {
+      "command": "node ./scripts/build-input-monitoring-permission-native.mjs --incremental",
+      "dependencies": [
+        "desktop:native:devicecheck:if-required"
+      ]
+    },
+    "desktop:native:remote-control-device-key:darwin": {
+      "command": "node ./scripts/build-remote-control-device-key-native.mjs",
+      "dependencies": [
+        "desktop:native:input-monitoring-permission"
+      ]
+    },
+    "desktop:native:airpods-mute": {
+      "command": "node ./scripts/build-airpods-mute-native.mjs --incremental",
+      "dependencies": [
+        "desktop:native:remote-control-device-key:darwin"
+      ]
+    },
+    "desktop:native:sky": {
+      "command": "node ./scripts/build-sky-native.mjs",
+      "dependencies": [
+        "desktop:native:airpods-mute",
+        "desktop:blobs"
+      ]
+    },
+    "desktop:native:windows-account": {
+      "command": "node ./scripts/owl-shell.mjs prepare-app-native windows-account --incremental",
+      "dependencies": [
+        "desktop:native:remote-control-device-key"
+      ]
+    },
+    "desktop:native:computer-use-app-icons": {
+      "command": "node ./scripts/owl-shell.mjs prepare-app-native computer-use-app-icons",
+      "dependencies": [
+        "desktop:owl:ensure"
+      ]
+    },
+    "desktop:native:stage:linux": {
+      "command": "tsx ./scripts/stage-dev-native.ts",
+      "dependencies": [
+        "desktop:native:remote-control-device-key",
+        "desktop:cli-resources"
+      ]
+    },
+    "desktop:native:stage:darwin": {
+      "command": "tsx ./scripts/stage-dev-native.ts",
+      "dependencies": [
+        "desktop:native:airpods-mute",
+        "desktop:cli-resources"
+      ]
+    },
+    "desktop:native:stage:win32": {
+      "command": "tsx ./scripts/stage-dev-native.ts",
+      "dependencies": [
+        "desktop:native:windows-account",
+        "desktop:native:computer-use-app-icons",
+        "desktop:cli-resources"
+      ]
+    },
+    "desktop:owl-modules": {
+      "command": "node ./scripts/owl-shell.mjs prepare-native-modules",
+      "dependencies": [
+        "desktop:owl:ensure"
+      ]
+    },
+    "desktop:darwin-helpers": {
+      "dependencies": [
+        "desktop:launch-services-helper",
+        "desktop:dock-tile-plugin",
+        "desktop:bare-modifier-monitor",
+        "desktop:realtime-voice-wake-word",
+        "desktop:system-audio-spectrum"
+      ]
+    },
+    "desktop:launch-services-helper": {
+      "command": "node ./scripts/build-launch-services-helper.mjs"
+    },
+    "desktop:dock-tile-plugin": {
+      "command": "node ./scripts/build-dock-tile-plugin.mjs"
+    },
+    "desktop:bare-modifier-monitor": {
+      "command": "node ./scripts/build-bare-modifier-monitor.mjs"
+    },
+    "desktop:realtime-voice-wake-word": {
+      "command": "node ./scripts/build-realtime-voice-wake-word.mjs"
+    },
+    "desktop:system-audio-spectrum": {
+      "command": "node ./scripts/build-system-audio-spectrum.mjs"
+    },
+    "desktop:windows-app-icons": {
+      "command": "node ./scripts/prepare-dev.mjs --platform-helpers",
+      "dependencies": [
+        "desktop:blobs"
+      ]
+    },
+    "desktop:third-party-notices": {
+      "command": "node ./scripts/prepare-dev.mjs --notices",
+      "dependencies": [
+        "desktop:blobs"
+      ]
+    },
+    "desktop:owl-types": {
+      "command": "node ./scripts/ensure-owl-electron-types.mjs"
+    }
+  },
+  "codexBuildFlavor": "prod",
+  "codexBuildNumber": "21828",
+  "codexSparkleFeedUrl": "https://persistent.oaistatic.com/codex-app-prod/appcast.xml",
+  "codexSparklePublicKey": "mNfr1v9t63BfgDtlw4C8lRvSY6uMggIXABDOCi3tS6k="
+}

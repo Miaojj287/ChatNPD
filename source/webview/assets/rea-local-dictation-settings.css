@@ -1,0 +1,92 @@
+@import "./rea-local-surface-theme.css";
+
+[data-local-dictation-settings].chatnpd-local-surface {
+  display: flex; flex-direction: column; gap: .75em;
+  min-width: 0; width: 100%; color-scheme: inherit;
+  container: chatnpd-local-dictation / inline-size;
+}
+[data-local-dictation-settings] * { box-sizing: border-box; }
+[data-local-dictation-settings] h2 {
+  margin: 0; font-size: var(--text-lg, 1.15em); line-height: 1.3;
+  font-weight: 500; color: var(--chatnpd-local-text);
+}
+[data-local-dictation-settings] p {
+  margin: 0; font-size: var(--chatnpd-local-small-size); line-height: 1.5;
+  color: var(--chatnpd-local-muted); overflow-wrap: anywhere;
+}
+[data-local-dictation-settings] .rea-dictation-description { max-width: 64ch; }
+[data-local-dictation-settings] .rea-dictation-box {
+  display: flex; flex-direction: column; gap: .85em; min-width: 0; padding: 1em;
+  border: 1px solid var(--input-outline-border-color, var(--chatnpd-local-border));
+  border-radius: var(--control-radius-md, .75em);
+  background: var(--chatnpd-local-secondary);
+}
+[data-local-dictation-settings] .rea-dictation-language-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .75em 1em;
+  min-width: 0; flex-wrap: wrap;
+}
+[data-local-dictation-settings] .rea-dictation-language-row > span {
+  flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere;
+}
+[data-local-dictation-settings] select,
+[data-local-dictation-settings] button {
+  max-width: 100%; min-width: 0;
+  min-height: max(var(--control-size-sm, 2.25em), 2.25em);
+  border: 1px solid var(--input-outline-border-color, var(--chatnpd-local-border));
+  border-radius: var(--control-radius-sm, .5em); padding: .45em .7em;
+  background: var(--chatnpd-local-surface); color: var(--chatnpd-local-text);
+  font: inherit; font-size: var(--control-font-size-md, var(--chatnpd-local-font-size));
+  line-height: 1.3;
+}
+[data-local-dictation-settings] select { flex: 0 1 15em; text-overflow: ellipsis; }
+[data-local-dictation-settings] .rea-dictation-refresh {
+  align-self: flex-start; cursor: var(--cursor-interaction, pointer);
+}
+@media (hover: hover) {
+  [data-local-dictation-settings] select:not(:disabled):hover,
+  [data-local-dictation-settings] button:not(:disabled):hover {
+    border-color: var(--input-outline-border-color-hover, var(--chatnpd-local-muted));
+    background: var(--chatnpd-local-hover);
+  }
+}
+[data-local-dictation-settings] select:focus-visible,
+[data-local-dictation-settings] button:focus-visible {
+  outline: 2px solid var(--color-ring, var(--chatnpd-local-focus)); outline-offset: 2px;
+}
+[data-local-dictation-settings] select:disabled,
+[data-local-dictation-settings] button:disabled {
+  color: var(--color-text-disabled, var(--chatnpd-local-muted));
+  background: var(--color-background-disabled, var(--chatnpd-local-secondary));
+  border-color: var(--color-border-disabled, var(--chatnpd-local-border));
+  cursor: default; opacity: .7;
+}
+[data-local-dictation-settings][aria-busy="true"] button:disabled { cursor: progress; }
+[data-local-dictation-settings] .rea-dictation-status {
+  border-top: 1px solid var(--chatnpd-local-border); padding-top: .85em;
+}
+[data-local-dictation-settings] .rea-dictation-status[data-state="error"],
+[data-local-dictation-settings] .rea-dictation-status[data-state="blocked"] {
+  color: var(--chatnpd-local-danger);
+}
+@container chatnpd-local-dictation (max-width: 26em) {
+  [data-local-dictation-settings] .rea-dictation-language-row { align-items: stretch; }
+  [data-local-dictation-settings] .rea-dictation-language-row > span,
+  [data-local-dictation-settings] select { flex-basis: 100%; width: 100%; }
+  [data-local-dictation-settings] .rea-dictation-box { padding: .85em; }
+}
+@media (prefers-contrast: more) {
+  [data-local-dictation-settings] .rea-dictation-box,
+  [data-local-dictation-settings] select,
+  [data-local-dictation-settings] button { border-color: var(--chatnpd-local-muted); }
+  [data-local-dictation-settings] select:disabled,
+  [data-local-dictation-settings] button:disabled { opacity: 1; }
+}
+@media (forced-colors: active) {
+  [data-local-dictation-settings] .rea-dictation-box,
+  [data-local-dictation-settings] select,
+  [data-local-dictation-settings] button { border-color: CanvasText; }
+  [data-local-dictation-settings] select:focus-visible,
+  [data-local-dictation-settings] button:focus-visible { outline-color: Highlight; }
+  [data-local-dictation-settings] select:disabled,
+  [data-local-dictation-settings] button:disabled { color: GrayText; opacity: 1; }
+}

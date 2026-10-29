@@ -1,0 +1,46 @@
+"use strict";
+const passwordMode = location.pathname === "/passwords", kind = passwordMode ? "password" : "contact";
+const zh = navigator.language.toLowerCase().startsWith("zh"), $ = id => document.getElementById(id);
+const t = (cn, en) => zh ? cn : en;
+const names = { website:t("网站","Website"),username:t("用户名","Username"),password:t("密码","Password"),note:t("备注","Note"),fullName:t("姓名","Full name"),company:t("公司","Company"),street:t("街道地址","Street address"),city:t("城市","City"),region:t("州／省","State / Province"),postalCode:t("邮政编码","Postal code"),country:t("国家或地区","Country / Region"),phone:t("电话号码","Phone number"),email:t("电子邮箱","Email") };
+let snapshot = { revision: 0, records: [] }, pending = false, editing = null, loadGeneration = 0;
+const reveals = new Map(), secrets = new Map();
+function element(tag, content, className) { const e = document.createElement(tag); if(content != null)e.textContent=content;if(className)e.className=className;return e; }
+function button(cn,en,callback) { const b=element("button",t(cn,en));b.type="button";b.onclick=callback;b.disabled=pending;return b; }
+const title = passwordMode ? t("密码管理器","Password manager") : t("联系信息","Contact info");
+document.title=title;document.documentElement.lang=zh?"zh-CN":"en";
+function theme(){document.documentElement.dataset.dark=String(matchMedia("(prefers-color-scheme: dark)").matches)}theme();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",theme);
+$("title").textContent=title;$("description").textContent=passwordMode?t("管理保存在此设备上的密码。","Manage passwords saved on this device."):t("管理已保存的地址、电话号码和电子邮箱地址。","Manage saved addresses, phone numbers, and email addresses.");
+$("add").textContent=t("添加","Add");$("refresh").textContent=t("刷新","Refresh");$("search").placeholder=passwordMode?t("搜索密码","Search passwords"):t("搜索联系信息","Search contact info");$("search").setAttribute("aria-label",$("search").placeholder);$("empty").textContent=passwordMode?t("尚未保存密码","No passwords saved yet"):t("尚未保存联系信息","No contact info saved yet");$("cancel").textContent=t("取消","Cancel");$("save").textContent=t("保存","Save");$("close").setAttribute("aria-label",t("关闭","Close"));
+$("auth-note").textContent=t("查看和复制密码需要系统身份验证。记录在本设备加密保存。","Viewing and copying passwords requires system authentication. Records are encrypted on this device.");$("auth-note").hidden=!passwordMode;
+const legacyNote=element("aside",t("旧密码与联系信息仍加密保存在本机，尚待迁移。你仍可添加和使用新的记录。","Previous passwords and contact info remain encrypted on this device and await migration. You can still add and use new records."),"legacy-storage-note");legacyNote.setAttribute("role","status");legacyNote.hidden=true;$("description").closest("header").after(legacyNote);
+function error(e){const message=e?.message??String(e);$("error").textContent=message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,"");$("error").hidden=false;const inline=$("editor-error");if(inline){inline.textContent=$("error").textContent;inline.hidden=false}}
+function hideSecrets(){for(const timer of reveals.values())clearTimeout(timer);reveals.clear();secrets.clear();document.querySelectorAll('.password-value').forEach(e=>e.textContent="••••••••");document.querySelectorAll('[data-reveal]').forEach(e=>e.textContent=t("查看","Show"));}
+function render(){
+ legacyNote.hidden=snapshot.legacyMigrationRequired!==true;
+ const query=$("search").value.toLocaleLowerCase(),rows=snapshot.records.filter(r=>r.kind===kind&&Object.entries(r).some(([k,v])=>!["id","createdAt","updatedAt","hasPassword"].includes(k)&&typeof v==="string"&&v.toLocaleLowerCase().includes(query)));
+ const fragment=document.createDocumentFragment();
+ for(const r of rows){const card=element("article",null,"record");card.dataset.id=r.id;const content=element("div",null,"content"),actions=element("div",null,"actions");
+  content.append(element("div",passwordMode?new URL(r.website).host:r.fullName||r.company||r.email||r.phone||r.street,"record-title"));
+  if(passwordMode){content.append(element("div",r.username||t("无用户名","No username"),"secondary"));content.append(element("div",r.website,"secondary"));const line=element("div",null,"password-line"),value=element("span",secrets.get(r.id)||"••••••••","password-value");line.append(value);content.append(line);
+   const show=button("查看","Show",()=>reveal(r,value,show));show.dataset.reveal=r.id;show.disabled=pending;line.append(show);actions.append(button("复制密码","Copy password",()=>copy(r)));
+  }else{const lines=[r.company,r.street,[r.city,r.region,r.postalCode].filter(Boolean).join(" · "),r.country,r.phone,r.email].filter(Boolean);content.append(element("div",lines.join("\n"),"secondary"));}
+  if(r.note)content.append(element("div",r.note,"secondary"));actions.append(button("编辑","Edit",()=>openEditor(r)));actions.append(button("删除","Delete",()=>mutate({type:"remove",id:r.id,revision:snapshot.revision})));card.append(content,actions);fragment.append(card);
+ }
+ $("records").replaceChildren(fragment);$("empty").hidden=rows.length>0;$("add").disabled=pending;$("refresh").disabled=pending;
+}
+async function load(){const own=++loadGeneration;$("status").textContent=t("正在加载…","Loading…");try{const r=await window.autofillManager.request({type:"list"});if(own!==loadGeneration||pending)return;snapshot=r;render();$("status").textContent=""}catch(e){if(own===loadGeneration){error(e);$("status").textContent=""}}}
+async function mutate(operation){if(pending)return;pending=true;loadGeneration++;$("error").hidden=true;const inline=$("editor-error");if(inline)inline.hidden=true;$("save").disabled=true;$("cancel").disabled=true;$("close").disabled=true;render();try{const result=await window.autofillManager.request(operation);hideSecrets();snapshot=result;$("status").textContent=result.cancelled?"":operation.type==="remove"?t("记录已删除","Record deleted"):t("记录已保存","Record saved");if(operation.type==="save")closeEditor();}catch(e){error(e)}finally{pending=false;$("save").disabled=false;$("cancel").disabled=false;$("close").disabled=false;render();}}
+function openEditor(record=null){if(pending)return;hideSecrets();editing=record;$("error").hidden=true;$("editor-title").textContent=record?t("编辑记录","Edit record"):t("添加记录","Add record");const fields=passwordMode?["website","username","password","note"]:Object.keys(names).filter(n=>!["website","username","password"].includes(n));const container=$("fields");container.replaceChildren();container.className=passwordMode?"":"grid";
+ for(const name of fields){const label=element("label"),input=element(["street","note"].includes(name)?"textarea":"input"),span=element("span",names[name],"label-text");if(["street","note"].includes(name))label.className="wide";input.name=name;input.id="field-"+name;input.setAttribute("aria-label",names[name]);input.autocomplete="off";input.spellcheck=false;input.value=name==="password"?"":record?.[name]??"";
+  if(input.tagName==="INPUT")input.type=name==="password"?"password":name==="email"?"email":name==="phone"?"tel":"text";
+  if(name==="password"){input.autocomplete="new-password";input.required=!record;if(record)input.placeholder=t("留空以保留当前密码","Leave blank to keep the current password")}
+  if(name==="website"){input.required=true;input.placeholder="https://example.com"}label.append(span,input);container.append(label);
+ }
+ const inline=element("p",null,"editor-error");inline.id="editor-error";inline.setAttribute("role","alert");inline.hidden=true;container.append(inline);$("editor").showModal();container.querySelector("input,textarea")?.focus();
+}
+function closeEditor(){hideSecrets();$("form").reset();$("fields").replaceChildren();editing=null;$("editor").close();}
+$("form").onsubmit=e=>{e.preventDefault();if(pending)return;const data=Object.fromEntries(new FormData($("form")));if(passwordMode&&editing&&data.password==="")delete data.password;if(passwordMode&&data.website&&!/^https?:\/\//i.test(data.website))data.website="https://"+data.website;mutate({type:"save",kind,id:editing?.id??null,revision:snapshot.revision,data});};
+async function reveal(r,value,show){if(pending)return;if(secrets.has(r.id)){hideSecrets();render();return;}pending=true;render();try{const result=await window.autofillManager.request({type:"reveal",id:r.id,revision:snapshot.revision});secrets.set(r.id,result.password);reveals.set(r.id,setTimeout(()=>{hideSecrets();render()},30000));}catch(e){error(e)}finally{pending=false;render();document.querySelectorAll('[data-reveal]').forEach(b=>{if(secrets.has(b.dataset.reveal))b.textContent=t("隐藏","Hide")});}}
+async function copy(r){if(pending)return;pending=true;render();try{await window.autofillManager.request({type:"copy",id:r.id,revision:snapshot.revision});$("status").textContent=t("密码已复制","Password copied")}catch(e){error(e)}finally{pending=false;render();}}
+$("add").onclick=()=>openEditor();$("refresh").onclick=()=>{hideSecrets();$("error").hidden=true;load()};$("search").oninput=()=>{hideSecrets();render()};$("cancel").onclick=closeEditor;$("close").onclick=closeEditor;$("editor").addEventListener("cancel",e=>{if(pending)e.preventDefault();else closeEditor()});window.addEventListener("blur",hideSecrets);window.addEventListener("pagehide",hideSecrets);document.addEventListener("visibilitychange",()=>{if(document.hidden)hideSecrets()});load();

@@ -1,0 +1,11 @@
+{
+  "app": "ChatNPD.app",
+  "bundleId": "com.miaoyijun.chatnpd",
+  "asarSha256": "158d12581f9315b1edd4e85b8f50cb0db532a99b8490ab16799309be3caf2c07",
+  "electronSha256": "322bd79431a02029506854e472574088ca232c798ee85e985af6a8512881d7e1",
+  "cliSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e",
+  "mobileAdapterSha256": "ddac17eadc85d3e2223dbf4eb929ccc70247c94d55c815c4f969a48e21c1f57a",
+  "iconSha256": "aba16029b5c7417a4faabcfef4c54be7b80ee25d68ff969ad66c4159e325dd9f",
+  "packagedAt": "2026-10-29T14:46:49.941Z",
+  "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c"
+}

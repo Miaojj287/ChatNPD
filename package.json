@@ -1,0 +1,21 @@
+{
+  "name": "chatnpd-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development tools for the ChatNPD desktop work copy",
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "scripts": {
+    "check": "node scripts/chatnpd.mjs check",
+    "status": "node scripts/chatnpd.mjs status",
+    "launch": "node scripts/chatnpd.mjs launch",
+    "validate": "node scripts/validate-source-imports.mjs",
+    "repack": "node scripts/repack.mjs --desktop-only"
+  },
+  "devDependencies": {
+    "@babel/parser": "8.0.4",
+    "@electron/asar": "4.2.0"
+  }
+}

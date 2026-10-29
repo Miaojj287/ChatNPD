@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>任务管理器</title><link rel="stylesheet" href="manager.css"></head>
+<body>
+  <header>
+    <div role="tablist" aria-label="任务类型">
+      <button role="tab" aria-selected="true" data-group="tabs"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h8l2 3h4v8H3Z"/></svg>标签页和扩展程序</button>
+      <button role="tab" aria-selected="false" data-group="browser"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c-4 4-4 10 0 14m0-14c4 4 4 10 0 14"/></svg>浏览器</button>
+      <button role="tab" aria-selected="false" data-group="all"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1"/><path d="M7 4v12M3 8h14M3 12h14"/></svg>所有任务</button>
+    </div>
+    <label class="search"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 5 5"/></svg><input id="search" type="search" placeholder="搜索" aria-label="从列表中搜索任何进程。"></label>
+  </header>
+  <main>
+    <div class="table-scroll">
+      <table role="grid" aria-label="任务" aria-multiselectable="true">
+        <thead><tr><th scope="col" aria-sort="none"><button data-sort="label">任务</button></th><th scope="col" aria-sort="none"><button data-sort="memory">内存占用</button></th><th scope="col" aria-sort="descending"><button data-sort="cpu">CPU <span class="sort-arrow">▼</span></button></th><th scope="col" aria-sort="none"><button data-sort="network">网络</button></th><th scope="col" aria-sort="none"><button data-sort="pid">进程 ID</button></th></tr></thead>
+        <tbody id="tasks"></tbody>
+      </table>
+      <p id="empty" hidden>没有匹配的任务</p>
+    </div>
+  </main>
+  <footer><p id="status" role="status" aria-live="polite"></p><button id="end" disabled>结束任务</button></footer>
+  <script src="manager.js"></script>
+</body>
+</html>

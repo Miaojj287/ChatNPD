@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>扩展程序</title><link rel="stylesheet" href="/manager.css"></head>
+<body>
+  <header><h1>扩展程序</h1><button id="load">加载已解压的扩展</button></header>
+  <main>
+    <p class="description">管理此浏览器的本地扩展。支持内容脚本、扩展存储、工具栏操作和弹层；商店安装、侧边栏及其它 Chrome API 尚未全部支持。</p>
+    <label class="search"><span>搜索扩展</span><input id="search" type="search" placeholder="搜索扩展" autocomplete="off"></label>
+    <p id="error" role="alert" hidden></p><p id="loading" role="status">正在加载扩展…</p>
+    <section id="extensions" aria-label="已安装的扩展"></section>
+    <p id="empty" hidden>尚未加载扩展</p>
+  </main>
+  <script src="/manager.js"></script>
+</body></html>
