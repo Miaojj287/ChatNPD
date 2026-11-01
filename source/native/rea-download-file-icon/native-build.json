@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "component": "chatnpd-download-file-icon",
+  "source": "main.swift",
+  "binary": "REA Download File Icon",
+  "target": "arm64-apple-macosx13.3",
+  "sourceSha256": "709739fe5e290c13abff05a3aa08166919afc56e134ae6ce6f5d015bf67958dd",
+  "buildScriptSha256": "3a81a198f378c36d0f0141b55b0859628a0b4615d6136ce4ffa524f4be6baa4d",
+  "binarySha256": "084dc2b8582e58454377b3bb5a330ed257edce57393b81b99d8dbc584e2be7b2",
+  "binaryBytes": 108864,
+  "compilerPath": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+  "compilerSha256": "448457da9a8a56741f2c8c4b8931e85b7377fc009c16918cd8ac1a8a3210ea1f",
+  "compilerVersion": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
+  "compilerArguments": [
+    "-parse-as-library",
+    "-swift-version",
+    "6",
+    "-strict-concurrency=complete",
+    "-O",
+    "-sdk",
+    "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+    "-target",
+    "arm64-apple-macosx13.3",
+    "/Users/miaoyijun/Downloads/Paper&Project/ChatNPD/source/native/rea-download-file-icon/main.swift",
+    "-o",
+    "/Users/miaoyijun/Downloads/Paper&Project/ChatNPD/source/native/rea-download-file-icon/REA Download File Icon"
+  ],
+  "signingIdentifier": "com.miaoyijun.chatnpd.download-file-icon",
+  "preparedAt": "2026-11-01T17:15:47.052Z",
+  "installed": false,
+  "windowCreated": false,
+  "filesOpened": false
+}

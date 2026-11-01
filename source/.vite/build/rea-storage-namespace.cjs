@@ -15,6 +15,7 @@ function namespacePaths({ dataRoot, codexHome }) {
 }
 function createLazySafeStorage(electron, { expectedSessionData, waitMs = 1000 } = {}) {
   let target = null, closed = false;
+  let checks = 0, lastAvailability = null, lastAvailabilityType = null, lastWaitMs = null;
   if (expectedSessionData != null) expectedSessionData = absolute(expectedSessionData, "expectedSessionData");
   function getTarget() {
     if (closed) throw Error("加密服务已关闭");
@@ -25,9 +26,21 @@ function createLazySafeStorage(electron, { expectedSessionData, waitMs = 1000 } 
     async isAsyncEncryptionAvailable() {
       const storage = getTarget();
       if (typeof storage.isAsyncEncryptionAvailable !== "function") return false;
+      const started = Date.now();
       const stop = Date.now() + Math.max(0, Math.min(1500, Number.isFinite(waitMs) ? waitMs : 1000));
       while (!closed) {
-        if (storage.isAsyncEncryptionAvailable()) return true;
+        const available = storage.isAsyncEncryptionAvailable();
+        checks += 1; lastAvailabilityType = typeof available;
+        // Electron 42 returns a boolean; newer runtimes return a Promise.
+        // Never treat a Promise object itself as encryption availability.
+        if (available != null && typeof available.then === "function") {
+          let timer;
+          try { lastAvailability = await Promise.race([available,
+            new Promise(resolve => { timer = setTimeout(() => resolve(false), Math.max(0, stop - Date.now())); })]); }
+          finally { clearTimeout(timer); }
+        } else lastAvailability = available;
+        lastWaitMs = Date.now() - started;
+        if (lastAvailability === true) return true;
         if (Date.now() >= stop) return false;
         await new Promise(resolve => setTimeout(resolve, 20));
       }
@@ -35,6 +48,16 @@ function createLazySafeStorage(electron, { expectedSessionData, waitMs = 1000 } 
     },
     encryptStringAsync(...args) { const storage = getTarget(); return Reflect.apply(storage.encryptStringAsync, storage, args); },
     decryptStringAsync(...args) { const storage = getTarget(); return Reflect.apply(storage.decryptStringAsync, storage, args); },
+    diagnostics() {
+      // Inspect only the already acquired object. This never initializes an
+      // encryptor, reads credentials, or invokes the synchronous keychain API.
+      return { appReady: electron.app.isReady(), isolatedName: electron.app.getName() === APP_NAME,
+        isolatedSessionData: expectedSessionData == null || path.resolve(electron.app.getPath("sessionData")) === expectedSessionData,
+        targetAcquired: target != null, closed, checks, lastAvailability, lastAvailabilityType, lastWaitMs,
+        asyncAvailabilityMethod: target == null ? null : typeof target.isAsyncEncryptionAvailable,
+        asyncEncryptMethod: target == null ? null : typeof target.encryptStringAsync,
+        asyncDecryptMethod: target == null ? null : typeof target.decryptStringAsync };
+    },
     dispose() { closed = true; target = null; }
   };
   return Object.freeze(facade);

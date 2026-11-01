@@ -1,0 +1,81 @@
+{
+  "name": "re2-wasm",
+  "version": "1.0.2",
+  "repository": {
+    "url": "git+https://github.com/google/re2-wasm.git",
+    "type": "git"
+  },
+  "gitHead": "63796eaa20e1eea74466c0c56e2785a64f7ae372",
+  "tarball": "https://registry.npmjs.org/re2-wasm/-/re2-wasm-1.0.2.tgz",
+  "integrity": "sha512-VXUdgSiUrE/WZXn6gUIVVIsg0+Hp6VPZPOaHCay+OuFKy6u/8ktmeNEf+U5qSA8jzGGFsg8jrDNu1BeHpz2pJA==",
+  "integrityVerified": true,
+  "sourceBytesUnmodified": true,
+  "installScriptsExecuted": 0,
+  "files": [
+    {
+      "file": "LICENSE",
+      "bytes": 11357,
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+    },
+    {
+      "file": "package.json",
+      "bytes": 1033,
+      "sha256": "2245b33b842b891159696e9c35b2bb1164150fd784667f2a036a090bfb4af25d"
+    },
+    {
+      "file": "README.md",
+      "bytes": 10060,
+      "sha256": "950e5474279fdaeb67b68d65cbcbffb1d48ea2653f956e95250f5044f54b7ec0"
+    },
+    {
+      "file": "src/re2.ts",
+      "bytes": 17069,
+      "sha256": "d56d89fe2c72a10e6f6285e67379848b9c07ee31d693c9641db4d0856980f695"
+    },
+    {
+      "file": "build/src/re2.js",
+      "bytes": 19359,
+      "sha256": "f3a4439f133118d55475e92eb43c15e6339ff59194835b0c0818d2e0f6cef9e1"
+    },
+    {
+      "file": "build/wasm/re2.js",
+      "bytes": 216772,
+      "sha256": "4bfa5d6a8dd0052da8d06baf171078a392dc9c70592d5dca90c9aefa9006336e"
+    },
+    {
+      "file": "build/wasm/re2.wasm",
+      "bytes": 858542,
+      "sha256": "79e025a30d20157807add5e7d01acefe700f06721f4a56669b0bad5d00995e72"
+    },
+    {
+      "file": "build/wasm/re2.d.ts",
+      "bytes": 1584,
+      "sha256": "900911ce51c3044801fd5f9add54951e91eb44eacf8616e9fbc1b6733d9521f9"
+    }
+  ],
+  "upstreamRe2Commit": "166dbbeb3b0ab7e733b278e8f42a84f6882b8a25",
+  "additionalSources": [
+    {
+      "file": "wrap-re2_wrap.cc",
+      "repositoryBlob": "https://api.github.com/repos/google/re2-wasm/git/blobs/c81bf92702d85634c1092fc1903cb9fd83093df5",
+      "gitHead": "63796eaa20e1eea74466c0c56e2785a64f7ae372",
+      "bytes": 4345,
+      "sha256": "a351a906d8f888dcfec2fe4b45ab9dda788b3eb8ef01ff750403998312ff33c8",
+      "sourceBytesUnmodified": true
+    },
+    {
+      "file": "LICENSE-node-re2",
+      "repositoryBlob": "https://api.github.com/repos/google/re2-wasm/git/blobs/b909eb60783d93cdf038a8916545f2e252a0f5b7",
+      "bytes": 1909,
+      "sha256": "ab8fe2b1365d8e8eccbda8693d36513a65721425ca2862a9fb9a603952591feb",
+      "sourceBytesUnmodified": true
+    },
+    {
+      "file": "LICENSE-RE2",
+      "repositorySource": "https://api.github.com/repos/google/re2/contents/LICENSE?ref=166dbbeb3b0ab7e733b278e8f42a84f6882b8a25",
+      "bytes": 1558,
+      "sha256": "6040cda75d90b1738292a631d89934c411ef7ffd543c4d6a1b7edfc8edf29449",
+      "sourceBytesUnmodified": true
+    }
+  ]
+}

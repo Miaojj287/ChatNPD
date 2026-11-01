@@ -1,0 +1,25 @@
+.rea-chat-modes-surface{width:100%;max-width:53.5rem;min-height:100%;margin:0 auto;padding:1rem 1.5rem 1.75rem;display:flex;flex-direction:column;color:var(--color-text);font-family:inherit;box-sizing:border-box}
+.rea-chat-modes-toolbar{display:flex;gap:.5rem;align-items:center;min-height:2.25rem;margin-bottom:.75rem}.rea-chat-modes-model{margin-inline-start:auto;font-size:.75rem;color:var(--color-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+.rea-chat-modes-button,.rea-chat-modes-history-title{border:0;color:inherit;background:transparent;font:inherit;cursor:pointer;border-radius:.6rem;padding:.4rem .65rem;font-size:.8rem}.rea-chat-modes-button:hover,.rea-chat-modes-history-title:hover{background:color-mix(in srgb,currentColor 6%,transparent)}.rea-chat-modes-button:focus-visible,.rea-chat-modes-history-title:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}.rea-chat-modes-button:disabled{opacity:.4;cursor:default}
+.rea-chat-modes-title{font-size:1.85rem;font-weight:500;letter-spacing:-.035em;text-align:center;margin:auto 0 2rem;padding-top:5rem}.rea-chat-modes-composer-area{margin-bottom:auto}.rea-chat-modes-toggle{display:flex;justify-content:center;margin-bottom:1.5rem}.rea-chat-modes-composer{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:1.65rem;background:var(--color-background-elevated,var(--color-background));padding:1rem 1rem .6rem;box-shadow:0 1px 2px #00000006}.rea-chat-modes-composer textarea{width:100%;resize:none;min-height:4.5rem;max-height:15rem;border:0;outline:0;background:transparent;color:inherit;font:inherit;line-height:1.55}.rea-chat-modes-composer textarea::placeholder{color:var(--color-text-tertiary)}.rea-chat-modes-composer-actions{display:flex;align-items:center;justify-content:space-between;gap:.75rem;font-size:.75rem}.rea-chat-modes-composer-actions .rea-chat-modes-button{color:var(--color-background,#fff);background:var(--color-text,#222);font-weight:600;border-radius:2rem;padding:.5rem .9rem}.rea-chat-modes-composer-actions .rea-chat-modes-button:disabled{opacity:.25}
+.rea-chat-modes-transcript{display:flex;flex-direction:column;gap:1.5rem;padding:.5rem 0 2rem;min-width:0}.rea-chat-modes-message{max-width:100%;overflow-wrap:anywhere}.rea-chat-modes-message.user{align-self:flex-end;max-width:85%;background:color-mix(in srgb,currentColor 5%,transparent);border-radius:1.2rem;padding:.8rem 1rem}.rea-chat-modes-message-author{font-size:.75rem;font-weight:600;color:var(--color-text-tertiary);margin-bottom:.35rem}.rea-chat-modes-message-text{white-space:pre-wrap;line-height:1.7}.rea-chat-modes-message-status{color:var(--color-text-tertiary);font-size:.75rem}.rea-chat-modes-error{color:var(--color-text-danger,#b42318);font-size:.8rem;margin:.65rem 0;overflow-wrap:anywhere}.rea-chat-modes-surface.has-messages .rea-chat-modes-composer-area{margin-top:auto;margin-bottom:0}.rea-chat-modes-surface.has-messages .rea-chat-modes-toggle{margin-bottom:.8rem}
+.rea-chat-modes-history{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:.85rem;padding:.75rem;margin-bottom:1rem;max-height:20rem;overflow:auto}.rea-chat-modes-history-heading,.rea-chat-modes-history-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem}.rea-chat-modes-history-title{text-align:start;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rea-chat-modes-history-title[aria-current=page]{background:color-mix(in srgb,currentColor 6%,transparent)}
+@media(max-width:640px){.rea-chat-modes-surface{padding:.75rem}.rea-chat-modes-title{font-size:1.5rem;padding-top:2rem}.rea-chat-modes-message.user{max-width:92%}}
+
+/* Ordinary Chat uses the same top mode segment and compact input proportions. */
+.rea-chat-modes-toggle{margin:0 auto .75rem;flex-shrink:0}
+.rea-chat-modes-toolbar{margin-bottom:1rem}
+.rea-chat-modes-composer{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;border-radius:2rem;background:var(--color-background-tertiary,var(--color-background-elevated,var(--color-background)))}
+.rea-chat-modes-composer textarea{flex:1;width:auto;min-height:1.55rem;height:1.55rem;padding:0;line-height:1.55;max-height:10rem}
+.rea-chat-modes-composer-actions{flex-shrink:0}
+.rea-chat-modes-message-text{white-space:normal}
+.rea-chat-modes-message.user .rea-chat-modes-message-text{white-space:pre-wrap}
+.rea-chat-modes-surface.has-messages .rea-chat-modes-composer-area{position:sticky;bottom:0;padding-top:.75rem;background:var(--color-background)}
+
+/* qhn makes the whole transcript a keyboard region. Its inset ring must not
+   surround the local Chat page; editor and action focus styles stay scoped to
+   the controls that receive focus. */
+[data-chatnpd-transcript-viewport] .thread-scroll-container:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-inset-ring-shadow: 0 0 #0000;
+}

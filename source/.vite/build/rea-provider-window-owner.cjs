@@ -67,4 +67,4 @@ function openExistingModelSettings() {
 function snapshot() { return { requests, sent, lastStatus, lastWindowId, ownerBound: binding != null,
   windowCreated: false, windowActivated: false, contentRead: false }; }
 
-module.exports = { bindWindowManager, trackMenuItem, openExistingModelSettings, snapshot };
+module.exports = { bindWindowManager, trackMenuItem, openExistingModelSettings, snapshot, existingMainPrimary };

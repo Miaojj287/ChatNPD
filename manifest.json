@@ -1,11 +1,25 @@
 {
   "app": "ChatNPD.app",
   "bundleId": "com.miaoyijun.chatnpd",
-  "asarSha256": "158d12581f9315b1edd4e85b8f50cb0db532a99b8490ab16799309be3caf2c07",
-  "electronSha256": "322bd79431a02029506854e472574088ca232c798ee85e985af6a8512881d7e1",
+  "asarSha256": "3e7e1f4165208093949f81ecc09a3b58601389ce9e6b7fd9250e72b4679e3138",
+  "electronSha256": "e29a73897fbb5104c75f27a84637bc42ca4b2dcfea6e90aa537740d9313e276d",
   "cliSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e",
-  "mobileAdapterSha256": "ddac17eadc85d3e2223dbf4eb929ccc70247c94d55c815c4f969a48e21c1f57a",
+  "mobileAdapterSha256": "101deb6dc80229e0cfbefd1406db3ca4ee6f3c54b9a2baa71e990736eb63b594",
   "iconSha256": "aba16029b5c7417a4faabcfef4c54be7b80ee25d68ff969ad66c4159e325dd9f",
-  "packagedAt": "2026-10-29T14:46:49.941Z",
-  "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c"
+  "packagedAt": "2026-11-01T16:58:06.040Z",
+  "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c",
+  "channelCryptoHelperSha256": "2b4f367f7437302cb232f35fabb803135660098927670833d44dc061f97ba2fe",
+  "signedRuntimeIdentities": [
+    {
+      "bundle": "codex-cli/CodexCLI.app",
+      "metadataSha256": "c40b0e6b87b94ef5a232ab8312678c5db2156428f57c3f3d6c32525373be7f59",
+      "executableSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e"
+    },
+    {
+      "bundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
+      "metadataSha256": "0e425f0c98afa3da6672115cfae418e8f424a97b2d8a8eb61489318ba243f666",
+      "executableSha256": "47ad8bdd901e4e55de649c319e8590eda3308f5f69c11d75486e13bd90bedeb7"
+    }
+  ],
+  "mobileChatHistoryAdapterSha256": "051a0b3c01775b4f5411c23a8279f6929ac5b8c0359293be0904def0a227545d"
 }

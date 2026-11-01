@@ -1,0 +1,10 @@
+.rea-chat-model-trigger{display:inline-flex;align-items:center;gap:.25rem;max-width:15rem;min-width:0;padding:.35rem .5rem;border:0;border-radius:.6rem;background:transparent;color:var(--color-text-secondary);font:inherit;cursor:pointer}
+.rea-chat-model-trigger:hover{background:var(--color-background-hover,color-mix(in srgb,currentColor 6%,transparent))}
+.rea-chat-model-trigger:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}
+.rea-chat-model-trigger:disabled{opacity:.5;cursor:default}
+.rea-chat-model-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rea-chat-modes-composer{flex-wrap:wrap}
+.rea-chat-modes-composer>.rea-chat-images-previews{flex-basis:100%;margin-top:0}
+.rea-chat-modes-composer textarea{min-width:12rem;overflow-y:auto}
+.rea-chat-modes-composer-actions{margin-inline-start:auto}
+@media(max-width:640px){.rea-chat-model-trigger{max-width:11rem}.rea-chat-modes-composer textarea{min-width:10rem}}

@@ -15,6 +15,15 @@ function supportsCursorScreenPoint(electron,platform=process.platform){
   }catch{return false;}
 }
 
+function supportsSystemBackdrop(electron,platform=process.platform){
+  if(platform!=="darwin")return false;
+  try{
+    return typeof electron?.BrowserWindow?.prototype?.setVibrancy==="function"&&
+      typeof electron.BrowserWindow.prototype.setBackgroundColor==="function"&&
+      electron.nativeTheme?.prefersReducedTransparency!==true;
+  }catch{return false;}
+}
+
 function createSystemFontFamilyReader({platform=process.platform,
   loadBridge=()=>import("objc-js")}={}){
   let pending=null;
@@ -88,4 +97,4 @@ function createSystemFontFamilyReader({platform=process.platform,
   };
 }
 const getFontFamilies=createSystemFontFamilyReader();
-module.exports={supportsAlwaysOnTop,supportsCursorScreenPoint,createSystemFontFamilyReader,getFontFamilies};
+module.exports={supportsAlwaysOnTop,supportsCursorScreenPoint,supportsSystemBackdrop,createSystemFontFamilyReader,getFontFamilies};

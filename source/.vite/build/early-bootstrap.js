@@ -24,6 +24,7 @@ __reaProvider.configureResponsesObserverDevelopment({ requested: __reaObserverRe
   providerHome: process.env.REA_PROVIDER_HOME,
   recordingDirectory: require("node:path").resolve(process.resourcesPath, "../../..", "research/2026-10-28-desktop-batch6/core-controls/catalog-diagnosis/observer-relay/runtime") });
 require("./rea-mobile-remote.cjs").install(__reaElectron);
+require("./rea-message-channels.cjs").install(__reaElectron, process.env.REA_PROVIDER_HOME);
 require("./rea-download-history.cjs").install(__reaElectron, process.env.REA_PROVIDER_HOME);
 require("./rea-browser-history.cjs").install(__reaElectron, process.env.REA_PROVIDER_HOME);
 require("./rea-browser-profile-import.cjs").install(__reaElectron);
@@ -45,7 +46,7 @@ const __reaPatchOwlModules = () => {
   const moduleFallbacks = [
     ["BrowserWindow", "isAlwaysOnTopSupported", () => require("./rea-stock-desktop-capabilities.cjs").supportsAlwaysOnTop(__reaElectron)],
     ["BrowserWindow", "isInputShapeSupported", () => false],
-    ["BrowserWindow", "isSystemBackdropSupported", () => false],
+    ["BrowserWindow", "isSystemBackdropSupported", () => require("./rea-stock-desktop-capabilities.cjs").supportsSystemBackdrop(__reaElectron)],
     ["Notification", "getPermissionStatus", async () => require("./rea-notification-permissions.cjs").getPermissionStatus()],
     ["screen", "isCursorScreenPointSupported", () => require("./rea-stock-desktop-capabilities.cjs").supportsCursorScreenPoint(__reaElectron)],
     ["shell", "readShortcutLink", () => { throw new Error("Windows shortcut links unavailable in this macOS lab"); }],

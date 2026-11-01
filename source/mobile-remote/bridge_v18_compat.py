@@ -25,12 +25,13 @@ BRIDGE_SOURCE = HERE / 'codex-mobile-bridge-extracted'
 DEFAULT_APP = HERE.parents[2]
 EXPECTED_BUNDLES = {
     'ChatNPD.app': {
-        'asar': '158d12581f9315b1edd4e85b8f50cb0db532a99b8490ab16799309be3caf2c07',
+        'asar': '3e7e1f4165208093949f81ecc09a3b58601389ce9e6b7fd9250e72b4679e3138',
         'electronPrefix': 'e3d69c4a8852ddc87fe5dabb5394ff2dd0ea45c4f478e1d0359d3ae6f2c7512b',
         'cli': 'a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e',
     },
 }
-BRIDGE_SOURCE_TREE_SHA256 = '7a0a8df4edf54bd72d86b9170e7fade53289f91021ff42b0254ffcfe0fad89de'
+BRIDGE_SOURCE_TREE_SHA256 = 'b58106d31a787a05e0b2d81a0d760b43fc3a0789929d3620d4810110b7978482'
+CHAT_HISTORY_ADAPTER_SHA256 = '051a0b3c01775b4f5411c23a8279f6929ac5b8c0359293be0904def0a227545d'
 
 
 class CompatibilityError(RuntimeError):
@@ -294,6 +295,7 @@ def install_adapter(target, codex_home):
         '/muse.css': ('muse.css', 'text/css; charset=utf-8'),
         '/muse.js': ('muse.js', 'text/javascript; charset=utf-8'),
         '/chatnpd-mark.png': ('chatnpd-mark.png', 'image/png'),
+        '/chat-control.js': ('chat-control.js', 'text/javascript; charset=utf-8'),
     })
     # ipc.py imports connect_stream by value; update it if already imported.
     from bridge.clients.codex import ipc
@@ -319,6 +321,29 @@ def status(target, codex_home, socket_path):
             'socketExists': is_socket,
             'socketOwnedBySelectedDesktop': ready, 'readyForSameSession': ready,
             'source': str(BRIDGE_SOURCE)}
+
+
+def install_phone_chat_history(target, codex_home):
+    helper = HERE / 'bridge_chat_history.py'
+    if digest(helper) != CHAT_HISTORY_ADAPTER_SHA256:
+        raise CompatibilityError('Phone Chat history adapter identity mismatch')
+    def verify_owner(path):
+        if path != codex_home / 'ipc/chatnpd-chat-history.sock':
+            raise CompatibilityError('Unexpected phone Chat history socket')
+        identity(target['app'])
+        directory = path.parent.lstat()
+        entry = path.lstat()
+        if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+                or directory.st_mode & 0o077 or not stat.S_ISSOCK(entry.st_mode)
+                or entry.st_uid != os.getuid() or entry.st_mode & 0o077):
+            raise CompatibilityError('Phone Chat history socket permissions changed')
+        pids = set(verified_desktop_pids(target, codex_home)) & socket_owner_pids(path)
+        if not pids:
+            raise CompatibilityError('Selected desktop does not own the phone Chat history socket')
+        return pids
+    sys.path.insert(0, str(HERE))
+    from bridge_chat_history import install_chat_history
+    return install_chat_history(target=target, codex_home=codex_home, verify_owner=verify_owner)
 
 
 def main(argv=None):
@@ -353,6 +378,7 @@ def main(argv=None):
         raise CompatibilityError('Start the selected local-model desktop profile before serving it')
     if args.config is None or not args.config.is_absolute():
         raise CompatibilityError('An absolute separate --config path is required with --serve')
+    install_phone_chat_history(target, home)
     config = args.config.resolve()
     if any(config == root or root in config.parents
            for root in (target['app'], home, BRIDGE_SOURCE)):

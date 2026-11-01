@@ -1,0 +1,4152 @@
+{
+  "version": 1,
+  "skills": [
+    {
+      "id": "artifact-template-analytics-dashboard",
+      "kind": "skill",
+      "name": "artifact-template-analytics-dashboard",
+      "description": "Create a spreadsheet using the Analytics Dashboard template and its retained reference file. Use when the user selects or names Analytics Dashboard. Monitor acquisition, engagement, retention, revenue, and conversion funnel KPIs with charts.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "7aea630ddafb1add3869c6c046e2b8c83464771a29f7e47a59d482480d13d0be",
+          "bytes": 125
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "cf5360fd8b197673bb237c52c603c97fa319c875c3dfa2cd8efff52d4422f513",
+          "bytes": 1497
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "392f620a50c2a39bb3b3e80e376a27385d312ba7a8abf14cfabb7f02f761a273",
+          "bytes": 275
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "b5c458e744d46ef4211d167d3451864148853aa73708323068504da956ce03b3",
+          "bytes": 63062
+        },
+        {
+          "path": "assets/reference.xlsx",
+          "sha256": "ab655c867ea1c9eed617ec0eeec643946c1e49e9d5227e9db740c95daba26e46",
+          "bytes": 26606
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-business-review",
+      "kind": "skill",
+      "name": "artifact-template-business-review",
+      "description": "Create a presentation using the Business Review template and its retained reference file. Use when the user selects or names Business Review. Review business performance, KPIs, segment results, strategic priorities, decisions, and outlook.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "27721fc1d67d1b41949caa75ac8f94f81952ff124406878af6524047929e60d2",
+          "bytes": 1475
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "cde1beac06ca33c9a0a12c1cbf2b5834dd208a5f732069fd790d7bf9483bcbdd",
+          "bytes": 269
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "af6b092987472013920bb251e0e9d60b97fdb02cc1fd3109abf2b0951bc6aa3c",
+          "bytes": 30573
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "595b9a314c7e8e9b5f22180e7c7db167afba2437c8623d57e3f9dbc20af392c1",
+          "bytes": 2035231
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-design-report",
+      "kind": "skill",
+      "name": "artifact-template-design-report",
+      "description": "Create a document using the Design Report template and its retained reference file. Use when the user selects or names Design Report. Produce design reports with an executive summary, key findings, implications, recommendations, and appendix.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "563722f53854e606f8a9f87e37e72d7ef70a22d46d5836b8e4d6abfb1b79e9e0",
+          "bytes": 1437
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "bd8e8ba79937d8fc087ced20bab5f25fa9a160303762f7567ef2bdcb739d3f9a",
+          "bytes": 257
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "19cd1f36fbc8d7efbf27a674004f2c22145514e77bee3459fb8cc4a89caf870d",
+          "bytes": 202622
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "ba1e11258ff52659318a321462a5e598c7bed33cf991329eb91150788fcd1a7b",
+          "bytes": 2920999
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-experiment-analysis",
+      "kind": "skill",
+      "name": "artifact-template-experiment-analysis",
+      "description": "Create a document using the Experiment Analysis template and its retained reference file. Use when the user selects or names Experiment Analysis. Analyze experiments with hypotheses, methodology, results, interpretation, limitations, and next steps.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "0b05effc47df0a14f8e0c3e3597e6722224747435546385d38a2cae279bd20b9",
+          "bytes": 1456
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "861a34c68d0d899bb17029316ca8a3d3951a20c206cb8c1890652c2ff06ca626",
+          "bytes": 269
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "847743ae181c5547e9244823c236408765cff5038e2264e3d72c9e958d30929c",
+          "bytes": 15138
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "d823cd0115186b34c01c6e4b4da3be28b64ee73cac849dbd62d6f4bb6385b0fb",
+          "bytes": 204643
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-financial-budget",
+      "kind": "skill",
+      "name": "artifact-template-financial-budget",
+      "description": "Create a spreadsheet using the Financial Budget template and its retained reference file. Use when the user selects or names Financial Budget. Model actuals, budget and scenario forecasts, variances, cash runway, and departmental plans.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "7aea630ddafb1add3869c6c046e2b8c83464771a29f7e47a59d482480d13d0be",
+          "bytes": 125
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "c0b6b7a62a15597aaf2b1ec679e21da48f533b756127f0aef957cdfe9f3da738",
+          "bytes": 1486
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "ac5c29e75dc2e335aa4cab9999d291c081cb07b3eaab6eaaae7f6e6068aba2a4",
+          "bytes": 269
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "ed0298a7e15051887ad2e9ca775314de1dfae41de33f7f82fee89f39cdcf20e3",
+          "bytes": 39032
+        },
+        {
+          "path": "assets/reference.xlsx",
+          "sha256": "b15aecd03ee94fc3e29fb5c6de33c6090b75287845ab337afe0376cc0330e052",
+          "bytes": 38153
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-investment-committee-memo",
+      "kind": "skill",
+      "name": "artifact-template-investment-committee-memo",
+      "description": "Create a document using the Investment Committee Memo template and its retained reference file. Use when the user selects or names Investment Committee Memo. Prepare investment committee memos with the thesis, transaction details, financial analysis, risks, and recommendation.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "68abd08cfe5e073e3c446a3f675f44c5bf98f57434dba679e8acd8a763379a8b",
+          "bytes": 1496
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "0264537a7b51ef28e41907d34bd09c3e0259045a84f0591e13fd2efd44a3ac69",
+          "bytes": 281
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "4f5efed31db5f4468e8619e6ca579be1c57d84d4a023fe9a7c5ec0deafb0812a",
+          "bytes": 30330
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "0a8a4c5b8b1d8c055e19c9eadcc7eac898899f067cbbd20602c4e7c078e545de",
+          "bytes": 285035
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-legal-memorandum",
+      "kind": "skill",
+      "name": "artifact-template-legal-memorandum",
+      "description": "Create a document using the Legal Memorandum template and its retained reference file. Use when the user selects or names Legal Memorandum. Draft legal memoranda with the issue, brief answer, relevant facts, analysis, and conclusion.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "51fb9d21baf6119c4ccb1903638a6bac0e859210de63460fffa7025d52e997e0",
+          "bytes": 1434
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "bfd77de2f34d5222e9db4b469aab576426c73b0850f5c3a628e4a5e8f8587887",
+          "bytes": 263
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "362e4d26521d6eadc5be3c0dec37d7000ef8c967883485e94db60149e4f28660",
+          "bytes": 64126
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "d3006f9074e46823d103fe283be19901f55f75c19811558455d7a16c61797355",
+          "bytes": 593894
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-market-trends-report",
+      "kind": "skill",
+      "name": "artifact-template-market-trends-report",
+      "description": "Create a presentation using the Market Trends Report template and its retained reference file. Use when the user selects or names Market Trends Report. Communicate market or industry trends, supporting evidence, implications, and recommended responses.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "d58d019b89cb6f292ac3ab991d561489eef477ff53ce05fb024a0c936f5af26a",
+          "bytes": 1498
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "fe84725e0c898778a5ed33bfab12a99beb171b08e98a834ebdc55860ac0d4efd",
+          "bytes": 279
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "a27d80525678a8b0b4e2242dd13aca95f7920ac790b1a66e96d8b39cc4a74e8f",
+          "bytes": 19232
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "52396c3a70dc11d35989bb4e3f9a96d2c728c5eba8a1aad96920cfe24cff59fa",
+          "bytes": 1972113
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-minimal-letterhead",
+      "kind": "skill",
+      "name": "artifact-template-minimal-letterhead",
+      "description": "Create a document using the Minimal Letterhead template and its retained reference file. Use when the user selects or names Minimal Letterhead. Write professional business letters with sender, recipient, message, and signature fields in a minimal letterhead layout.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "880ef094d4d0c89a7bde5ce9bbe4086625c186651e9e6efc8ba8bdd7cc77f9d5",
+          "bytes": 1470
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "f5b9311a53150e4d19c5c90664942a1537a73cec687b128dc6c6301261b803ad",
+          "bytes": 267
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "827df9ab20cdcf07a62955c568343c27f1c597336444c84ad98d7c0ca7983b6b",
+          "bytes": 59454
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "5dd55e0f5bbdb603d98db5b8560b8babc6005cbb7f31ce8ed63569417c5cae86",
+          "bytes": 10301
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-operating-calendar",
+      "kind": "skill",
+      "name": "artifact-template-operating-calendar",
+      "description": "Create a spreadsheet using the Operating Calendar template and its retained reference file. Use when the user selects or names Operating Calendar. Plan annual and monthly operating milestones, campaigns, launches, deadlines, and recurring events.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "7aea630ddafb1add3869c6c046e2b8c83464771a29f7e47a59d482480d13d0be",
+          "bytes": 125
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "33bb660791a0b9a21628a42c34934932220203b6aabd84e98cb1b45327d0384c",
+          "bytes": 1500
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "cd41437c7fd39159b21d5decedcb3b53c9737e3854b7f9e46efcddfb73f610d5",
+          "bytes": 273
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "9511212decb870cdded2c5ef0388c1bf4b3ee1747020a61f1c3a7078b2cfa6f2",
+          "bytes": 91416
+        },
+        {
+          "path": "assets/reference.xlsx",
+          "sha256": "fef758154889db179aa701a3916d6e6d30c61935b92ad259dd603322888e7f5f",
+          "bytes": 46268
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-operating-review",
+      "kind": "skill",
+      "name": "artifact-template-operating-review",
+      "description": "Create a presentation using the Operating Review template and its retained reference file. Use when the user selects or names Operating Review. Run weekly operating reviews with scorecards, functional updates, risks, decisions, and action items.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "6d63c5cd025ffe936e7bab5db3023672bbaec26af55c2bb8b057d38c202c9c32",
+          "bytes": 1483
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "871a705a344c2461bb3fa43495ac9fb9724ee583649cafce9b97a054702b6cae",
+          "bytes": 271
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "e8f1dd91d1258c3bb06d2b1d0c52a49fce454e6682732e2e8f43b37c494e3c19",
+          "bytes": 37218
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "ec2084d143a4d52857cc06c24129abbb45c45d04b90cca06e319ac26d3cadd4f",
+          "bytes": 306716
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-project-kickoff",
+      "kind": "skill",
+      "name": "artifact-template-project-kickoff",
+      "description": "Create a presentation using the Project Kickoff template and its retained reference file. Use when the user selects or names Project Kickoff. Align teams on project goals, scope, roles, milestones, risks, and the working model.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "aa893ebd89e7c8d1db4261d01cc2b1add35d78d00785871ccaaa5fc8db783ec9",
+          "bytes": 1463
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "3f62c61df6cd23f81c6f412994f40ff176b006d40b913b3c423480279eb4aff5",
+          "bytes": 269
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "02823427c2552cc894d333fb96fd2fb3e3ac04503904ab6f73643ca877362df5",
+          "bytes": 25166
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "b1b15cb0c23ad524f9832749ec31b775719bae2bdba897de9c9d8556ca00a44c",
+          "bytes": 2082300
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-project-tracker",
+      "kind": "skill",
+      "name": "artifact-template-project-tracker",
+      "description": "Create a spreadsheet using the Project Tracker template and its retained reference file. Use when the user selects or names Project Tracker. Manage workstreams, tasks, owners, status, priority, dates, launch pulse, and a Gantt schedule.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "7aea630ddafb1add3869c6c046e2b8c83464771a29f7e47a59d482480d13d0be",
+          "bytes": 125
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "d97d5be20189b7f53dd269b6e1c5f694eaf53e5a72f6559fcb1578911b7cda82",
+          "bytes": 1484
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "e858f66b2cd5a17a12ce7059be560d47c429faf34c1665b716c62e67b6b10496",
+          "bytes": 267
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "02811cec6d9b7d493342e03e08b6b56719af1eb6087a50dc6696c600ada90381",
+          "bytes": 40120
+        },
+        {
+          "path": "assets/reference.xlsx",
+          "sha256": "dd8bd283784a189061a328040e845a6d26807e2ee1005a9a195e6dc7baeefe80",
+          "bytes": 14846
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-sales-pipeline",
+      "kind": "skill",
+      "name": "artifact-template-sales-pipeline",
+      "description": "Create a spreadsheet using the Sales Pipeline template and its retained reference file. Use when the user selects or names Sales Pipeline. Track opportunities, stages, owners, deal sizes, probabilities, forecasts, next steps, and risks.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "7aea630ddafb1add3869c6c046e2b8c83464771a29f7e47a59d482480d13d0be",
+          "bytes": 125
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "15cfeeedf440021f16ed3f3ad8c7c1ef6d48898b9447741e223d2fb41cfc9800",
+          "bytes": 1482
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "ea4d9150379ec34447137c436a7459c5f8863e7532a6a87ef1d0871412ee4410",
+          "bytes": 265
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "3208ad8051412202774cfe3f34de468d89a6c1e27cf00166933085f6a167cabe",
+          "bytes": 53355
+        },
+        {
+          "path": "assets/reference.xlsx",
+          "sha256": "a6ac1045a0602cbb4d90878949c2970d0e815dd9f98fe34d0ff92b69ebbb4db3",
+          "bytes": 16979
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-simple-dark-mode",
+      "kind": "skill",
+      "name": "artifact-template-simple-dark-mode",
+      "description": "Create a presentation using the Simple Dark Mode template and its retained reference file. Use when the user selects or names Simple Dark Mode. Create clean dark-mode presentations with bold typography, simple sections, charts, and imagery.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "b7c8d0c05f75878b9bc21e56a57c41ec1aa29700aca0a24822be0f9f1bd53207",
+          "bytes": 1478
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "a5c3103290b5e28efec73cf5ad7af7c5a9212ff422256e2e831f11b456e995b9",
+          "bytes": 271
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "2082897b4e30c9a2ed137e51fa32503b1e85afb53c8555521ba374b75df622ec",
+          "bytes": 115324
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "042ef2fcb8726524a1e773e3c73bf8b8c10b98f67ae675eb01c4501b9365a897",
+          "bytes": 3244996
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-simple-light-mode",
+      "kind": "skill",
+      "name": "artifact-template-simple-light-mode",
+      "description": "Create a presentation using the Simple Light Mode template and its retained reference file. Use when the user selects or names Simple Light Mode. Create clean light-mode presentations with spacious typography, simple sections, charts, and imagery.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "7c68430c6cf57b55b457d4735dbd1a46b889bef135a32222902dd0848b6e1752",
+          "bytes": 1487
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "82d2ce0edb52134049718151db345ad1748a358ae1d20c2efe9e274404a1d029",
+          "bytes": 273
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "9c12751105bbdea9e74df059b0b86c6eef22b3af34ba38c090edb7e2e4acf3ac",
+          "bytes": 28676
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "2ae8105571f68403f438458cd51e6ad14f0d989c7af64239e280437a4ac2a633",
+          "bytes": 1519451
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-strategy-memorandum",
+      "kind": "skill",
+      "name": "artifact-template-strategy-memorandum",
+      "description": "Create a document using the Strategy Memorandum template and its retained reference file. Use when the user selects or names Strategy Memorandum. Present strategic context, choices, rationale, risks, milestones, and a clear recommendation.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "51d7882ac94e8e57b323394825728c33925af878806e37277217c2dc12a912e5",
+          "bytes": 1446
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "1a277cd3a6fd6be41fee1546183f5ea1119ea7c661e1cf156c6cce9b55c65bd3",
+          "bytes": 269
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "2a615bd6c983a2a747b8cb5ea82e47e92ff3b1736a1d94742c57a9ce42aa1d55",
+          "bytes": 16294
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "13bd3ae7aef4b3ae76c5d65200acd654c922782974dac18672e973fad93bd453",
+          "bytes": 2686019
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-system-design",
+      "kind": "skill",
+      "name": "artifact-template-system-design",
+      "description": "Create a document using the System Design template and its retained reference file. Use when the user selects or names System Design. Document system architecture, requirements, components, data flows, APIs, tradeoffs, and operational considerations.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "54586c722449d873eb16ed211e8591a179f31da5e245dcc82800df649380b127",
+          "bytes": 122
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "87f7b7ed1b0d8410f5e5971cd7f7db9a4165e2f37069e97e52dbfb469b75a57c",
+          "bytes": 1445
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "fe728562ab2857373f460a25b5954ef532034ab21e10c38b36c739bc5c5ffd77",
+          "bytes": 257
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "703c8a85a22ebaaa129dc99f82e530532b5b46ad862d7cb253716e9759d5dfe0",
+          "bytes": 23946
+        },
+        {
+          "path": "assets/reference.docx",
+          "sha256": "13504f6c221a42c1726460a9e865e563355539ff97d702d6c9b2267b4b261d76",
+          "bytes": 501311
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-team-alignment",
+      "kind": "skill",
+      "name": "artifact-template-team-alignment",
+      "description": "Create a presentation using the Team Alignment template and its retained reference file. Use when the user selects or names Team Alignment. Facilitate team offsites and planning with context, goals, priorities, decisions, and action items.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "809c64b42be1f603434873698306295e5344a7871d8a173d6665b89470f62b78",
+          "bytes": 126
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "26d7cafdcd1899a937b325c5d02ac57c162d45002153be33a934d35f81eb6110",
+          "bytes": 1473
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "dea3d32230b1e7e62d3f4844d3b1ddceb5f2855cd5fbe31e0849e51e1aa11c1d",
+          "bytes": 267
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "8b91c66156be4dec9eca517ca330c246ca8e863ee9b97b3b93cc159eee362c2d",
+          "bytes": 66065
+        },
+        {
+          "path": "assets/reference.pptx",
+          "sha256": "72b9f23a07bfd679cde36757acb11ec99900b4be0f5d393a5b4e8c6fdce4286d",
+          "bytes": 7330920
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "artifact-template-three-statement-forecast",
+      "kind": "skill",
+      "name": "artifact-template-three-statement-forecast",
+      "description": "Create a spreadsheet using the Three-Statement Forecast template and its retained reference file. Use when the user selects or names Three-Statement Forecast. Build an integrated income statement, balance sheet, and cash flow forecast with assumptions, checks, and an executive summary.",
+      "group": "文档、表格与演示模板",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.1",
+      "dependency": "本地文档、表格或演示能力",
+      "serviceDependent": false,
+      "files": [
+        {
+          "path": "artifact-template.json",
+          "sha256": "7aea630ddafb1add3869c6c046e2b8c83464771a29f7e47a59d482480d13d0be",
+          "bytes": 125
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "74f4a5cccec0107b861548b157e04c51d9b58ec13a990c86394b4c529b8ecf41",
+          "bytes": 1552
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "240d75e1e7b2f33a16a10538e125342ee6c701637e12c0fbe0d8aad5919b48eb",
+          "bytes": 285
+        },
+        {
+          "path": "assets/preview.png",
+          "sha256": "2fb61600384025e1266d5f8b9c641cba4b535b78a03173b5d051662f4df48e68",
+          "bytes": 53375
+        },
+        {
+          "path": "assets/reference.xlsx",
+          "sha256": "4a4709ff9b860f762f4c3bb224c5084e9820d9a8d8085395aa121728c899d0c2",
+          "bytes": 136927
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-code-connect",
+      "kind": "skill",
+      "name": "figma-code-connect",
+      "description": "Creates and maintains Figma Code Connect template files that map Figma components to code snippets. Use when the user mentions Code Connect, Figma component mapping, design-to-code translation, or asks to create/update .figma.ts or .figma.js files.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "87af3996edb167d6aa3c044cb1bbb6a0d8e2d631c731bb896b1e1e8669640415",
+          "bytes": 26669
+        },
+        {
+          "path": "references/api.md",
+          "sha256": "40c1dcae2db387fb93ffbf4eba8ae81362e204bdfa5be7018f743b8ac24d4252",
+          "bytes": 23396
+        },
+        {
+          "path": "references/advanced-patterns.md",
+          "sha256": "ac2cb232aca4e43b75169f47f5550d6e7e48a8df0eb55aa1adbfb1a2ab0aa1b4",
+          "bytes": 10069
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-code-workflows",
+      "kind": "skill",
+      "name": "figma-code-workflows",
+      "description": "Import or upload local HTML or project files into Figma, choose editable Design frames, runnable Code Layers or standalone Code (also known as Make), and repair imported previews. Use only when the user explicitly names editable Design layers, a runnable Code Layer, or a standalone Code/Make file, or supplies a Figma file key/link as the import destination. Generic code or code-component requests need output clarification before using this workflow.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ac69b52d96a5d1b1832be9f0be99c221cfd861f8aad2260a0508386229982c7c",
+          "bytes": 4582
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-create-new-file",
+      "kind": "skill",
+      "name": "figma-create-new-file",
+      "description": "Always use this skill when the user wants to create a new Figma Design, FigJam, or Slides file. You MUST invoke this skill BEFORE every `create_new_file` tool call.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "bb7bc48c487f0ad7e738c23d0685bad5ec0bbbca8f5b5bb6295dc0666cc9ddf1",
+          "bytes": 1841
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-design-to-code",
+      "kind": "skill",
+      "name": "figma-design-to-code",
+      "description": "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE calling the `get_design_context` Figma MCP tool. You MUST trigger this skill whenever the user wants to implement, build, port, or code up a Figma design as code. Example prompts (not exhaustive) are 'implement this Figma design', 'build this screen from Figma', 'turn this Figma into code', 'design to code'. This skill provides critical instructions and steps to the agent on how to correctly implement Figma designs in code and must NOT be skipped.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "a6e852421e4db72260b2ca641929b1f84684e5b067aead081e35111f5b5feee4",
+          "bytes": 4066
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-generate-design",
+      "kind": "skill",
+      "name": "figma-generate-design",
+      "description": "Use this skill alongside figma-use when the task involves translating an application page, view, or multi-section layout into Figma. Triggers: 'write to Figma', 'create in Figma from code', 'push page to Figma', 'take this app/page and build it in Figma', 'create a screen', 'build a landing page in Figma', 'update the Figma screen to match code', 'convert this modal/dialog/drawer/panel to Figma'. This is the preferred workflow skill whenever the user wants to build or update a full page, modal, dialog, drawer, sidebar, panel, form, dashboard, list, table, card, header, message preview, or other composed product UI in Figma from code or a description—even when the user calls that composed UI a component. Discovers design system components, variables, and styles from Code Connect files, existing screens, and library search, then imports them and assembles views incrementally section-by-section using design system tokens instead of hardcoded values.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4dcebaa45ca3942d0b90f5847cedbff62e040fb381ca643cac79700978402705",
+          "bytes": 39351
+        },
+        {
+          "path": "references/componentization.md",
+          "sha256": "20cb544a638c12723f653eda19de274cc713292a51c311e76cb9010271f666d7",
+          "bytes": 1764
+        },
+        {
+          "path": "references/discover-product-font.md",
+          "sha256": "87858089c77f71d478d0233b89498e3589ff14556b0cd503f6a3faf5941f643a",
+          "bytes": 4699
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-generate-diagram",
+      "kind": "skill",
+      "name": "figma-generate-diagram",
+      "description": "MANDATORY prerequisite — load this skill BEFORE every `generate_diagram` tool call. NEVER call `generate_diagram` directly without loading this skill first. Trigger whenever the user asks to create, generate, draw, render, sketch, or build a diagram — flowchart, architecture diagram, sequence diagram, ERD or entity-relationship diagram, state diagram or state machine, gantt chart, or timeline. Also trigger when the user mentions Mermaid syntax or wants a system architecture, decision tree, dependency graph, API call flow, auth handshake, schema, or pipeline visualized in FigJam. Routes to type-specific guidance, sets universal Mermaid constraints, and tells you when to use a different diagram type or skip the tool entirely (mindmaps, pie charts, class diagrams, etc.).",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "7297638dbf2130d1b37bfd85df65d290a4dd0b11a11b54abafcf7d07565922b5",
+          "bytes": 10272
+        },
+        {
+          "path": "references/erd.md",
+          "sha256": "a71270515061f0dfe7b4a934422796706d472feaead68bc010fcbfe2ad42cecf",
+          "bytes": 13388
+        },
+        {
+          "path": "references/architecture.md",
+          "sha256": "a7c26be020e5736a6df3c069b01b54f11b647f486d6acce063ed0d133a25a7b5",
+          "bytes": 13551
+        },
+        {
+          "path": "references/state.md",
+          "sha256": "8b66ae6d74eb71df77e69ab55f184253d4311d7cfc0a85bc3dc81b65b1eda31b",
+          "bytes": 14654
+        },
+        {
+          "path": "references/workflow.md",
+          "sha256": "bb252be5139791acd425e08f3300415153b2f738ae2ce77447dbab9137924741",
+          "bytes": 11229
+        },
+        {
+          "path": "references/flowchart.md",
+          "sha256": "88f2e7f98ffcc98cf8312066ad52195f865670390cbea01522002879d763cdac",
+          "bytes": 19558
+        },
+        {
+          "path": "references/sequence.md",
+          "sha256": "23d7d67a4ea4e19dc843ae80aa5920b1f6174cbcfb137f4b18eda401c8df6dd6",
+          "bytes": 14982
+        },
+        {
+          "path": "references/gantt.md",
+          "sha256": "2dc379c99eaa1bf72310be28505aab75f587c5f614bdfa43e0427c2cc97f2a0f",
+          "bytes": 13253
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-generate-library",
+      "kind": "skill",
+      "name": "figma-generate-library",
+      "description": "Build or update a professional-grade design system in Figma from a codebase. Use when the user wants to create variables/tokens, build component libraries, create individual components with proper variant sets and variable bindings, set up theming (light/dark modes), document foundations, or reconcile gaps between code and Figma. Also use when the user asks to create or generate any component in Figma — even a single one — since components require proper variable foundations, variant states, and design token bindings to be production-quality. This skill teaches WHAT to build and in WHAT ORDER — it complements the `figma-use` skill which teaches HOW to call the Plugin API. Both skills should be loaded together.",
+      "group": "Figma",
+      "source": "Matching public plugin resources (locally adapted)",
+      "sourceVersion": "17.0.0",
+      "dependency": "Local helpers require sibling figma-use; actual reads/writes require authorized Figma connection, target file access and matching tools; documentation fonts: Inter Bold/Regular/Medium",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "069fa30e751560cdc13251bc25afdcaef4e9683b329cc1bb3719803f38324311",
+          "bytes": 4266
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "01527e85407a47018eb910a9a89c4b45827725ccd4f72a001df35fbc03e6440d",
+          "bytes": 25261
+        },
+        {
+          "path": "references/code-connect-setup.md",
+          "sha256": "878ebecb9f274e172835951b8ffec4dccd51914f09dc95c4f8d16cf925973648",
+          "bytes": 13334
+        },
+        {
+          "path": "references/component-creation.md",
+          "sha256": "dbb955c20d4d041832369c0e086ef31352f9b46c92d12ea2a449695a83166ba9",
+          "bytes": 38754
+        },
+        {
+          "path": "references/discovery-phase.md",
+          "sha256": "61dc150ac47ea4d227eb78d3e8720e21d51f18bc060c7af3c2f2baeceb8c3e0e",
+          "bytes": 21839
+        },
+        {
+          "path": "references/documentation-creation.md",
+          "sha256": "16559b87b5922d249611087e3063f0e64c7b593e34d353f63979630f0bb5c932",
+          "bytes": 29037
+        },
+        {
+          "path": "references/error-recovery.md",
+          "sha256": "d78ff587d288391ad0811024f9ea0db25bc411c5ba83a0a8cea3ba65f423abfc",
+          "bytes": 16250
+        },
+        {
+          "path": "references/naming-conventions.md",
+          "sha256": "eae21ca0c6b8d2fa2452d359f3b76a1112cf081cf0096cc29e48fbd60c860369",
+          "bytes": 18994
+        },
+        {
+          "path": "references/token-creation.md",
+          "sha256": "15b3d4c84d2c677ff6a340e232b8142b7553962ccaf9664226b4b2e64d7118f4",
+          "bytes": 32717
+        },
+        {
+          "path": "resource-provenance.json",
+          "sha256": "1c05196aaee7b4e1f04a6fc8a6f76f2e5507985541c34ed47c85101039c04caa",
+          "bytes": 6709
+        },
+        {
+          "path": "scripts/bindVariablesToComponent.js",
+          "sha256": "f6492ad075b38bab0ae9a7a0dfb60c58e23a4258f67261f1b166098df58f115c",
+          "bytes": 4026
+        },
+        {
+          "path": "scripts/cleanupOrphans.js",
+          "sha256": "525583dc4a560cfd7f725685140210e649dd1c73c7fd076a5ce03fe9e17fddaa",
+          "bytes": 2204
+        },
+        {
+          "path": "scripts/createComponentWithVariants.js",
+          "sha256": "3a97251335e4bb5dd833acdd86c1a158d1e4ad2b6780587f1bc453d88aa53d31",
+          "bytes": 4679
+        },
+        {
+          "path": "scripts/createDocumentationPage.js",
+          "sha256": "28cb9b86c2c26ed91b3fdb688d18e07928c7abc073e1b72dd6c0f0995225381d",
+          "bytes": 4738
+        },
+        {
+          "path": "scripts/createSemanticTokens.js",
+          "sha256": "e390eb77e996cddcf62fb889eb146cb37f83407c4c83659297d4d1a34c26020f",
+          "bytes": 3688
+        },
+        {
+          "path": "scripts/createVariableCollection.js",
+          "sha256": "7fed413cd2d09acdb80e9a92e20a9afd581aeba4d4754d605862926df8b146d0",
+          "bytes": 1408
+        },
+        {
+          "path": "scripts/inspectFileStructure.js",
+          "sha256": "4003c6d2dde093da100342114725cc9b97a1be303d6b21dacf40ab0741795d1f",
+          "bytes": 2481
+        },
+        {
+          "path": "scripts/validateCreation.js",
+          "sha256": "fe91d2b91a788ab79a8208ac6ff6ef7651ab25c558332edfa4d5a0110fe124ad",
+          "bytes": 2749
+        }
+      ],
+      "omittedResources": [],
+      "localResourceStatus": "complete",
+      "resourceAdaptation": {
+        "sourceSkillSha256": "65ee2aa9fd565b47bf627b773986f3c121616825d01c9ded78ea314532f5d10c",
+        "sourceVersion": "17.0.0",
+        "sourceBoundary": "Matching account2 public plugin cache, not fixed-ASAR membership",
+        "changes": [
+          "Restored all eight JavaScript helpers from matching public figma17.0.0 cache; six are byte-identical originals",
+          "validateCreation now awaits getNodeByIdAsync, as required by the bundled PluginAPI declarations",
+          "inspectFileStructure uses one inventory section, exact pageId for components, at most one page selection, and asynchronous style lookup",
+          "Added standalone README covering embedding, object-to-ID projection, fonts, companion skills and actual remote-tool dependencies; corrected the collection return shape in SKILL.md"
+        ]
+      },
+      "localRuntime": {
+        "execution": "JavaScript function bodies embedded in authorized use_figma host",
+        "npmPackagesRequired": [],
+        "typeReference": "figma-use/references/plugin-api-standalone.d.ts",
+        "optionalTypeCheckCompiler": "TypeScript; validated locally with 6.0.3",
+        "validation": "local syntax, installed-resource hashes, declared API type checks and self-owned fixture structures only; remote Figma and visuals unverified"
+      },
+      "companionSkills": [
+        "figma-use"
+      ],
+      "optionalCompanionSkills": [
+        "figma-generate-design",
+        "figma-use-motion",
+        "figma-use-slides"
+      ]
+    },
+    {
+      "id": "figma-generative-plugins",
+      "kind": "skill",
+      "name": "figma-generative-plugins",
+      "description": "**MANDATORY prerequisite** — load this skill before calling `create_generative_plugin` or `update_generative_plugin`. Use when the user asks to create, author, change, fix, or extend a reusable generative Figma plugin.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "b97eb184a1f6b6545f3b8266a4d1a1e29304888904db7daed2864b9fd036b124",
+          "bytes": 4852
+        },
+        {
+          "path": "references/authoring.md",
+          "sha256": "a3e4438413504c8d2aed5ca955955f87f7bb476c3c2834e6d6809a634d2e08f1",
+          "bytes": 11979
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-implement-motion",
+      "kind": "skill",
+      "name": "figma-implement-motion",
+      "description": "Translates Figma motion and animations into production-ready application code. Use when implementing animation/motion from a Figma design — user mentions \"implement this motion\", \"add animation from Figma\", \"animate this component\", provides a Figma URL whose node is animated, or when `get_design_context` returns motion data or instructs you to call `get_motion_context`.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "5995716f9453c86f6cd68831e2a586a3bcce1989e0b86eb41717b5b78d8350e7",
+          "bytes": 24655
+        },
+        {
+          "path": "references/framework-recommendations.md",
+          "sha256": "985fc9a7a390d9c7389b0191a2660ed12da8af3508ae1ba613323cca3fe19c18",
+          "bytes": 7003
+        },
+        {
+          "path": "references/gotchas.md",
+          "sha256": "f970e4ab6ecb6e99ad27de6a770ddbbe1a799d9effd6b41f1e85bbd821675876",
+          "bytes": 9621
+        },
+        {
+          "path": "references/svg-and-path-motion.md",
+          "sha256": "a283d0a875e94edc30d8021b6f8b47cd26547c770f53420ac3f56df0966054ad",
+          "bytes": 8403
+        },
+        {
+          "path": "references/motion-lint-rules.md",
+          "sha256": "017029d2c0872a6316b5b1594adc97062bab3f7efb1ca340f00fa6cd265f6316",
+          "bytes": 2095
+        },
+        {
+          "path": "references/examples-and-anti-examples.md",
+          "sha256": "879c7d77e48573f863b7b52be04c56b1e6c0a9cd5e236274699e86b50ffd3a72",
+          "bytes": 11705
+        },
+        {
+          "path": "references/unsupported-and-fallbacks.md",
+          "sha256": "e12c6985e5fd88d37a5cc7cf219fd738a5102debd4e9f0943515900cf8c62000",
+          "bytes": 6164
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-shaders",
+      "kind": "skill",
+      "name": "figma-shaders",
+      "description": "**MANDATORY prerequisite** — load this skill before calling `create_shader` or `update_shader`. Use when the user asks to create, author, change, fix, or iterate on a shader effect, shader fill, custom effect, custom fill, or procedural shader in Figma.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c7e34c5a4eb316cfe84768cb419fe71b3ce840b29561ecd0f90eb402a72e1adf",
+          "bytes": 5612
+        },
+        {
+          "path": "references/authoring.md",
+          "sha256": "4ed8fb1fa1afed7092d338786a16a70e848f2e2e3d3ef1f5a4e1d5c65a746401",
+          "bytes": 10995
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-spec",
+      "kind": "skill",
+      "name": "figma-spec",
+      "description": "This skill is required to create, read, edit, review, or comment on Figma specs. You must read it when working on a PRD, brief, RFC or any kind of document in either a standalone Figma spec or a Figma spec embedded in a Figma Design or Figjam file.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "cc2d6fa7a8b14983ba1dd3f537036cf7f266e86cc5d5e847b48b96df6592e746",
+          "bytes": 6213
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-swiftui",
+      "kind": "skill",
+      "name": "figma-swiftui",
+      "description": "SwiftUI ↔ Figma translation. Use whenever the user mentions Swift, SwiftUI, iOS, iPhone, or iPad — in EITHER direction — translating a Figma design into SwiftUI (design → code), or pushing SwiftUI views / screens / tokens back into a Figma file (code → design). Triggers on phrases like 'implement this Figma design in SwiftUI', 'build this screen in Swift', 'push this SwiftUI view to Figma', 'mirror my Swift code in a Figma file', or whenever a Figma URL appears alongside `.swift` files / an `.xcodeproj`. Routes to a direction-specific reference doc; loads alongside `figma-use` for the code → design path.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "868c4defe2c0854f5a3e27594d3fa0f20347c86a9b15d103483b7488bfa8affe",
+          "bytes": 4049
+        },
+        {
+          "path": "references/code-to-design.md",
+          "sha256": "ecbef130da18583465a57236dcf422a8287cf6b242b9fd9392d13acf57c50807",
+          "bytes": 18991
+        },
+        {
+          "path": "references/design-to-code.md",
+          "sha256": "f8a4ab1ea07628eadce4f91def770a150c87a94ce4cb2896dfbcba476c3ef43e",
+          "bytes": 37430
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-use",
+      "kind": "skill",
+      "name": "figma-use",
+      "description": "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE every `use_figma` tool call. NEVER call `use_figma` directly without loading this skill first. Skipping it causes common, hard-to-debug failures. Trigger whenever the user wants to perform a write action or a unique read action that requires JavaScript execution in the Figma file context — e.g. create/edit/delete nodes, set up variables or tokens, build components and variants, modify auto-layout or fills, bind variables to properties, or inspect file structure programmatically.",
+      "group": "Figma",
+      "source": "Matching public plugin resources (locally adapted)",
+      "sourceVersion": "17.0.0",
+      "dependency": "Local type references; sibling figma-generate-library for design systems and figma-use-slides for Slides; actual reads/writes require authorized Figma connection, target file access and matching tools",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "e6bb17b6b9c581222b6fbd294484841107f784fb856e5e39b9683d08b0c1bbfb",
+          "bytes": 2405
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "1495f9fc0d2e6259020f85d767746815fcf588d6ad3b23632913ee1fc1b4d1ca",
+          "bytes": 35675
+        },
+        {
+          "path": "references/api-reference.md",
+          "sha256": "a8c0d2d2f13331f18d619b427d1615525b7b350257f2f1dad4efcc27e1a1dea7",
+          "bytes": 16439
+        },
+        {
+          "path": "references/common-patterns.md",
+          "sha256": "0a7baa19a250964ddb8dd4716f9b70fc894c6e265947684486f3d2b4ff47eb2d",
+          "bytes": 14410
+        },
+        {
+          "path": "references/component-patterns.md",
+          "sha256": "e7c826c718e94356ded58c3be99264d114a2ccfc54851624075c4c1a3e1f04fc",
+          "bytes": 24086
+        },
+        {
+          "path": "references/effect-style-patterns.md",
+          "sha256": "36340c4d5f9462ff797f907d2e6b822f8a9239831b82319270fe5f0cf298a15e",
+          "bytes": 3215
+        },
+        {
+          "path": "references/gotchas.md",
+          "sha256": "18b21fc8dab6bb2a31daf15dcbc0bd9989096aa7460f768f42e46d0383da4f57",
+          "bytes": 53636
+        },
+        {
+          "path": "references/plugin-api-patterns.md",
+          "sha256": "4755ada5d8e80e339945e26c3fabfd32ebd31df370c3fcae89dd03c64f6becf2",
+          "bytes": 16288
+        },
+        {
+          "path": "references/plugin-api-standalone.d.ts",
+          "sha256": "62c14e4172621d5a140170b7bc84032816a57b87e59e2b4ab38cb60069f27067",
+          "bytes": 403158
+        },
+        {
+          "path": "references/plugin-api-standalone.index.md",
+          "sha256": "0495d177665ebff37c45dc100c9d741dd67c40a473ed32fd7a49224867523105",
+          "bytes": 34991
+        },
+        {
+          "path": "references/text-style-patterns.md",
+          "sha256": "2f0ff8d78938e8a3a6b9a1aaa9b47d8ab895bf3c38624b2361abeaf86548e5d5",
+          "bytes": 6947
+        },
+        {
+          "path": "references/validation-and-recovery.md",
+          "sha256": "95fa6b77b4382c1350fd76aa65ec13f8353e91241cdc5dd6e520c2fd68a85049",
+          "bytes": 3973
+        },
+        {
+          "path": "references/variable-patterns.md",
+          "sha256": "d3c3d59424ee1cfc6b5185d269a0e37dff4926a964ebaae1e0cd8bbd1e85ff16",
+          "bytes": 14663
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-components--creating.md",
+          "sha256": "f383ea109e48c335c5855a8c7be15402e0ba72d5313c34cde6cebf550a6443ff",
+          "bytes": 2199
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-components--using.md",
+          "sha256": "98659591127969d7dc06fa6fda99f202b264a3a824cc669526da7547c140e45e",
+          "bytes": 2608
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-components.md",
+          "sha256": "fe8d988d5ed545410a9536f57b8f7fc6c2acea62e46ee97cb7afca8bebf149fd",
+          "bytes": 4402
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-effect-styles.md",
+          "sha256": "fd7f0c19939bb7fa938e161b8e4e9a3ed785c4ae8ee5c035fd644488b3a52210",
+          "bytes": 3649
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-text-styles.md",
+          "sha256": "d976a6f7f69a496998a78a1e321132f127479d14831dd33fe7a5f6a9f43069e3",
+          "bytes": 5519
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-variables--creating.md",
+          "sha256": "3a2f9796aac9d419705ca02b9fab29a46282f0921c4c0a01704cec7e43d8ccf2",
+          "bytes": 1559
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-variables--using.md",
+          "sha256": "81d8c8446a565acef433f1d031f03ca7ac6e8f84762dab2beb408a42a1ed2b47",
+          "bytes": 2273
+        },
+        {
+          "path": "references/working-with-design-systems/wwds-variables.md",
+          "sha256": "0d1d8145ce892ff782500581af3e368cbb6b41ac34e922429de0e05ef182174e",
+          "bytes": 5186
+        },
+        {
+          "path": "references/working-with-design-systems/wwds.md",
+          "sha256": "e514da78a7eed6a55c95d6b52a600bd38252bb28ad1dde689a7c72f30c99a9f8",
+          "bytes": 5220
+        },
+        {
+          "path": "resource-provenance.json",
+          "sha256": "93565c79af7d53e378c0d48544a0665caf4ab242d7787489e743efb396e9e471",
+          "bytes": 8578
+        }
+      ],
+      "omittedResources": [],
+      "localResourceStatus": "complete",
+      "resourceAdaptation": {
+        "sourceSkillSha256": "abffccc5eddba774690364e274db83a3d4b9b7bf9aa5e73e9c4517e2f352c94a",
+        "sourceVersion": "17.0.0",
+        "sourceBoundary": "Matching account2 public plugin cache, not fixed-ASAR membership",
+        "changes": [
+          "Restored complete exported PluginAPI declarations byte-identically from matching public figma17.0.0 cache",
+          "Fixed the nested working-with-design-systems link to the companion token-creation reference",
+          "Added standalone README and SKILL link covering local type checks, companion installation and actual remote-tool dependencies"
+        ]
+      },
+      "localRuntime": {
+        "execution": "JavaScript function bodies embedded in authorized use_figma host",
+        "npmPackagesRequired": [],
+        "typeReference": "figma-use/references/plugin-api-standalone.d.ts",
+        "optionalTypeCheckCompiler": "TypeScript; validated locally with 6.0.3",
+        "validation": "local syntax, installed-resource hashes, declared API type checks and self-owned fixture structures only; remote Figma and visuals unverified"
+      },
+      "companionSkills": [
+        "figma-generate-library"
+      ],
+      "optionalCompanionSkills": [
+        "figma-generate-design",
+        "figma-use-motion",
+        "figma-use-slides"
+      ]
+    },
+    {
+      "id": "figma-use-figjam",
+      "kind": "skill",
+      "name": "figma-use-figjam",
+      "description": "This skill helps agents use Figma's use_figma MCP tool in the FigJam context. Can be used alongside figma-use which has foundational context for using the use_figma tool.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "8d566444a1aaf31c122682a5fbe3d6f14c6a844a4e05164cda3de872752cea24",
+          "bytes": 6943
+        },
+        {
+          "path": "references/batch-modify.md",
+          "sha256": "35f5067406699a7d91cbcb51c567dfec37f46ccd856dc0a00db6d1bb97386323",
+          "bytes": 7395
+        },
+        {
+          "path": "references/create-sticky.md",
+          "sha256": "8e3afc40db5aba563a228e3488f76db9840bf3a50d836980e1c722a9e3334f2b",
+          "bytes": 10552
+        },
+        {
+          "path": "references/create-shape-with-text.md",
+          "sha256": "bd92fd1a406babdceff480a6dbce459bd8397d31c3a56710bd6f3806876b03f8",
+          "bytes": 15946
+        },
+        {
+          "path": "references/create-code-block.md",
+          "sha256": "a7e4dbf31d8f0310dc5d1aa56de24ca66de34cb95031c60fbe6cf9d8b7ce878e",
+          "bytes": 2791
+        },
+        {
+          "path": "references/create-text.md",
+          "sha256": "2cfdd1329d913b227d2cdc33e20c92276e95b23f3b731e44600ddb30007988ee",
+          "bytes": 18575
+        },
+        {
+          "path": "references/position-figjam-nodes.md",
+          "sha256": "5355af8a1bf7711f065c667251b9290959d63a831bef9a096b40f8d276053023",
+          "bytes": 3920
+        },
+        {
+          "path": "references/create-table.md",
+          "sha256": "71877bd8a987d893f5352d6bc202cd155705193faf4efd49a5ff7f7aea49eb48",
+          "bytes": 13457
+        },
+        {
+          "path": "references/plan-board-content.md",
+          "sha256": "1a951719d4a8934da2c0324298c0982b4612dfe788ba1f0237c94d715f139925",
+          "bytes": 17219
+        },
+        {
+          "path": "references/edit-text.md",
+          "sha256": "99fb4f65a3aa07599250409a633f41ab28726248bacb39c14a13220f4814a7c8",
+          "bytes": 12174
+        },
+        {
+          "path": "references/figjam-colors.md",
+          "sha256": "4610c00dd720309656c484fcf37612b56249cf800fe6d8dcb3f4cc65a112037e",
+          "bytes": 9228
+        },
+        {
+          "path": "references/create-section.md",
+          "sha256": "49ce969c599204190e7cb54c93b96447ba74d855b92b7d64a39dc7295540ec74",
+          "bytes": 7695
+        },
+        {
+          "path": "references/create-connector.md",
+          "sha256": "5b64b05a50bcdf0831d9f56b64dfa5398e12dbac21cb97137aaf2b875749f87a",
+          "bytes": 11595
+        },
+        {
+          "path": "references/create-label.md",
+          "sha256": "aa682240fb4713617975d3d7af90419ae09363d75c834aba17fdf798c582ed07",
+          "bytes": 11831
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-use-motion",
+      "kind": "skill",
+      "name": "figma-use-motion",
+      "description": "Motion / animation context for the `use_figma` MCP tool — animating Figma nodes via manual keyframes, animation styles, easing, and timeline duration. Load alongside figma-use whenever a task involves adding, editing, or inspecting animation on a node. Also covers working with custom animation styles.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "399193f13154f9d515d5265f301aeaf39b9ff14ef6d67b50123b657ef0dfacc0",
+          "bytes": 8829
+        },
+        {
+          "path": "references/motion-patterns.md",
+          "sha256": "34a6f2df372d875bbae4811c9d32bb383b9258fe21701635e6075502b3f7a40f",
+          "bytes": 20917
+        },
+        {
+          "path": "references/motion-easing.md",
+          "sha256": "bb687254ab222747d385e1604ead72a439a444dec8aa0a51ef8a2189a9f45637",
+          "bytes": 4591
+        },
+        {
+          "path": "references/motion-custom-styles.md",
+          "sha256": "b6c4b5a58c67865397f63eac905bb8855b337440756386b14e8f198a8938fe04",
+          "bytes": 12433
+        },
+        {
+          "path": "references/text-animation.md",
+          "sha256": "37a591e80db36db007d321c3aab01ba06dad6deb08efd4c9a5119c925e4f0ff2",
+          "bytes": 11090
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "figma-use-slides",
+      "kind": "skill",
+      "name": "figma-use-slides",
+      "description": "This skill helps agents use Figma's use_figma MCP tool in the Slides context. Can be used alongside figma-use which has foundational context for using the use_figma tool.",
+      "group": "Figma",
+      "source": "原版技能资源",
+      "sourceVersion": "17.0.0",
+      "dependency": "Figma 已授权连接及对应工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0a69a65e686dcc223581afb409a4d31cf318716e2c65cc9c926839a8737e71a4",
+          "bytes": 22033
+        },
+        {
+          "path": "references/slide-design.md",
+          "sha256": "6d8e56017ef49ee9f66332e6f6093b8fabac8dabd68e81101512e11751820224",
+          "bytes": 15827
+        },
+        {
+          "path": "references/slide-content.md",
+          "sha256": "feeae39f1cdf12d25d00ac67258025bf94628bf6dbe0418c18b1f4aa02c186f3",
+          "bytes": 6056
+        },
+        {
+          "path": "references/slide-gotchas.md",
+          "sha256": "8d28df88e7aee9ab5895835932b54a5a70998d896ff7dc7f3aef1edb7ddd1bdc",
+          "bytes": 16533
+        },
+        {
+          "path": "references/slide-lifecycle.md",
+          "sha256": "880e80bd9a4ed0ff30648ac609cf0337c167706613f438333289fce5164cd1cb",
+          "bytes": 2208
+        },
+        {
+          "path": "references/slide-properties.md",
+          "sha256": "d74e32512cc095763636fc2a88c1eb02ce26c319fd8e0f95ae4f9a2caa474bea",
+          "bytes": 3525
+        },
+        {
+          "path": "references/slide-grid.md",
+          "sha256": "982f6c1ce3b3e487817273c5840e0121fd1abf61f42e37a6bf9b06d9fe924d48",
+          "bytes": 3058
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "sites",
+      "kind": "skill",
+      "name": "sites",
+      "description": "Use Sites when the user wants a website built for them (including a landing page, portfolio, dashboard, portal, tracker, hub, game, event registration, or tool), requests changes to a website already built with Sites, wants to publish a website with Sites, or wants to manage Sites hosting.",
+      "group": "Sites",
+      "source": "原版插件源码资源与本地路径适配",
+      "sourceVersion": "1.1.2",
+      "dependency": "本地 Worker ESM/静态建站需要 Node.js、npm、Bash（Worker 构建）和 tar（打包）；Vinext 需要锁定 npm 依赖；托管/云端 remix 需要实际 Sites 工具与账号",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "44d6bf44c480254ab44ff07492e74b96427446a70ba6e1a3bec2a30de4b9c7fa",
+          "bytes": 12718
+        },
+        {
+          "path": "plugin/assets/pnpm/README.md",
+          "sha256": "2b704526a6f44d96095baab9729976b5231290385bab07df038ab6908b4e7b33",
+          "bytes": 7045
+        },
+        {
+          "path": "plugin/assets/pnpm/vinext/bootstrap.json",
+          "sha256": "d9d776e4d3a8af7ef9f32b54c2496a11b845ae8450df1e14ebf25c5a7b75d115",
+          "bytes": 514
+        },
+        {
+          "path": "plugin/assets/pnpm/vinext/pnpm-lock.yaml",
+          "sha256": "095ba6f301ba3997da2c251dfc4b805c220624bdf0921d905eaceee0d1fb29c9",
+          "bytes": 345021
+        },
+        {
+          "path": "plugin/assets/pnpm/vinext/pnpm-workspace.yaml",
+          "sha256": "0d97e98adfc0ff79222d15602031ed6581e44becf49474a8e138f79a392e7df4",
+          "bytes": 680
+        },
+        {
+          "path": "plugin/scripts/archive-path.mjs",
+          "sha256": "694d9c451b4fe748ccb12f7d6874b5a4c4dd31930753f4cc628c11c0e8726c42",
+          "bytes": 3931
+        },
+        {
+          "path": "plugin/scripts/build-site.mjs",
+          "sha256": "051765bcef22b331b394ff71ea464c9f8bebaafce877855fad6cbee31c56cb1b",
+          "bytes": 817
+        },
+        {
+          "path": "plugin/scripts/configure-execution-profile.mjs",
+          "sha256": "c4cb280899b966a7df0ad64b050d2b5f24c1ca4b2f39fd9606a984d7f96ec5bb",
+          "bytes": 2335
+        },
+        {
+          "path": "plugin/scripts/install-dependencies.mjs",
+          "sha256": "7c2634d14a6db9fabd63ef79885722e9567b88e805589860ad29704c39a04765",
+          "bytes": 3629
+        },
+        {
+          "path": "plugin/scripts/install-report.mjs",
+          "sha256": "237093a759fc0860253492f6c1d962b78bb54735e5f3ca9187a236e06c71a304",
+          "bytes": 5961
+        },
+        {
+          "path": "plugin/scripts/package-manager.mjs",
+          "sha256": "7002c22cd4274e820e86f378fbe7411ca843f40f650a71a5bc268c59e7f3d86d",
+          "bytes": 5973
+        },
+        {
+          "path": "plugin/scripts/package-site.mjs",
+          "sha256": "99fb7cafee61a3d297621ebc803f7390ea647df365e301ce77e9a55258488a3d",
+          "bytes": 6050
+        },
+        {
+          "path": "plugin/scripts/pnpm-bootstrap.mjs",
+          "sha256": "6dd5ef073c7cf19bd2467d2907d6648ee228307007bc79934ef41b8a1dc09372",
+          "bytes": 17188
+        },
+        {
+          "path": "plugin/scripts/project-setup.mjs",
+          "sha256": "99360a188a18d4d908c7efefa9b8c9a7963d87d8af16da65861cde6c6db04b9a",
+          "bytes": 5468
+        },
+        {
+          "path": "plugin/scripts/set-project-id.mjs",
+          "sha256": "cae200389097f47630314f2d4e10fea503436dee5a2e833cf9c72861d002c91a",
+          "bytes": 2804
+        },
+        {
+          "path": "plugin/scripts/site-workflow.mjs",
+          "sha256": "8329131013e54a7d62124916e66be8991fe5429d10230557a445e4f2ea54b3da",
+          "bytes": 18159
+        },
+        {
+          "path": "plugin/scripts/validate-pnpm.mjs",
+          "sha256": "cde7d4a4ebbf489bd2f247a457303d87462c53c54ddb25d1508f46740ffff3df",
+          "bytes": 5610
+        },
+        {
+          "path": "plugin/scripts/workflow-metrics.mjs",
+          "sha256": "33ddaf60a96ab73c9c9673b5acf7015b2e84025454544d5869554b2b3e94ee17",
+          "bytes": 5553
+        },
+        {
+          "path": "references/app-integrations.md",
+          "sha256": "a80725b71e0e3308fa0827e21d6a3c9428d43685579d059a47091c376c91c220",
+          "bytes": 9147
+        },
+        {
+          "path": "references/browser-agent-support.md",
+          "sha256": "02aed5c7077d24745de1aefba14039873acb6a3920a82af4c3a8cde5fe1c8c7e",
+          "bytes": 3505
+        },
+        {
+          "path": "references/design/presentation-led.md",
+          "sha256": "e5ba3863c71d0397e90d7adee8424eb37feb10aab0245f46c3934f7f1cd2c00f",
+          "bytes": 985
+        },
+        {
+          "path": "references/identity-and-secrets.md",
+          "sha256": "0ade4af1dad4cef94ba104781bfdbd466a26f6a0227d366ec02c6447453d108f",
+          "bytes": 3714
+        },
+        {
+          "path": "references/local-development.md",
+          "sha256": "b597c8cf99750e8821858c5b2151a1123adaf7f5457e10782b38c04433ade26b",
+          "bytes": 3132
+        },
+        {
+          "path": "references/preview/local.md",
+          "sha256": "af6b2dc6d586233e43820194848522df4dd56fa4c411b7a25d1f2b47fa726545",
+          "bytes": 848
+        },
+        {
+          "path": "references/preview/managed.md",
+          "sha256": "5edbe06d3dd94872bc4ea352ba4ae295dd4138ec063af01c4b412f18b2db4cb0",
+          "bytes": 1071
+        },
+        {
+          "path": "references/recurring-updates.md",
+          "sha256": "08bd1618634109053e1316519a220c14b06333ff04acd2334e12f42f8ea00b01",
+          "bytes": 3411
+        },
+        {
+          "path": "references/site-mcp-server.md",
+          "sha256": "b1d304a65d7cdffab4a0b2234cebcddd44c6af52a84f8ee9ca360b1b2403999e",
+          "bytes": 2375
+        },
+        {
+          "path": "references/storage.md",
+          "sha256": "608efea142e68b80e88a466bd4b1523a19c6c4c74af6662aff9718caa605ce16",
+          "bytes": 1885
+        },
+        {
+          "path": "references/troubleshooting.md",
+          "sha256": "419f31d19da7541b46009788464916bae6bff9bc9b197ba9240ab79e5808f8ea",
+          "bytes": 1982
+        },
+        {
+          "path": "scripts/local-preview.mjs",
+          "sha256": "eee1e4eabd4a9c8c525ebff4ba6aa0bcdb4bf6ea6c662c2216d44a317875e1e3",
+          "bytes": 5512
+        },
+        {
+          "path": "scripts/prepare-site-build.cjs",
+          "sha256": "32496143dcc6f7e7c5410444e319469e2525c1d2eda0d2ed7c65e7c67995dbe3",
+          "bytes": 6809
+        },
+        {
+          "path": "templates/vinext-starter/.gitignore",
+          "sha256": "5ca3c39bdc1288c108a1931b3f6bc5795464b6253e9457390617774259deed0c",
+          "bytes": 614
+        },
+        {
+          "path": "templates/vinext-starter/.npmrc",
+          "sha256": "a3909ac0447c469fda12c57374993be70f47ce73e49fd3124678c7c047f2214d",
+          "bytes": 45
+        },
+        {
+          "path": "templates/vinext-starter/.openai/hosting.json",
+          "sha256": "d532abb65cf9ae20634b464d954cb4a08a0de9f3cd3cdf7f9c3ec8948826d947",
+          "bytes": 31
+        },
+        {
+          "path": "templates/vinext-starter/README.md",
+          "sha256": "6a8169063d2b024fcbe791837621e0f2bd9863968b5d654d2a0975e76e2ad7f8",
+          "bytes": 10934
+        },
+        {
+          "path": "templates/vinext-starter/app/chatgpt-auth.ts",
+          "sha256": "4265a2e7c2dcb3a6f4b7026f762bf5b6e4caec76cc13c0a45987ee9a9f2e42cc",
+          "bytes": 2550
+        },
+        {
+          "path": "templates/vinext-starter/app/globals.css",
+          "sha256": "8546d9b115f0addd582f7ceaaa6b1c069310bcc77c43ee7b8acfe0020be3afd7",
+          "bytes": 3928
+        },
+        {
+          "path": "templates/vinext-starter/app/layout.tsx",
+          "sha256": "fb20da0ae67bb49128afe28c32dba4ff1588e70d6c913a64ef8a0b95f94d63da",
+          "bytes": 523
+        },
+        {
+          "path": "templates/vinext-starter/app/page.tsx",
+          "sha256": "c2293d77b0cff0d149cc153eae96eb6f807f0967b12a177b387f8d9b695f6d7f",
+          "bytes": 4466
+        },
+        {
+          "path": "templates/vinext-starter/cloudflare-env.d.ts",
+          "sha256": "8b0eca84aa3364cc7ccc43cc3af6beb88dd34ebd410de08690bf094ce39fbcb0",
+          "bytes": 99
+        },
+        {
+          "path": "templates/vinext-starter/components/connector-error.tsx",
+          "sha256": "2d0d04559952ce9c9a327cca499f4b99f35d885cccfce375230e116695d3f155",
+          "bytes": 1082
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/accordion.tsx",
+          "sha256": "a4f153089ba886dfcf73fac26b5c01ca933fa12fbe88df6fb723912bfffdfbb0",
+          "bytes": 2048
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/alert-dialog.tsx",
+          "sha256": "9a8d950f2b9b4352d5ebb762fb44d5c28c2d353aa29712071973656a8736e311",
+          "bytes": 5439
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/alert.tsx",
+          "sha256": "2cc59b5f7bda91c1670884b1bf46bfc8a2a6f226cef184f5762acc037188885b",
+          "bytes": 1614
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/aspect-ratio.tsx",
+          "sha256": "b1c157886236782cb92d8fbcd4749532aaf6d8aabefd6e157ca40358f902f407",
+          "bytes": 274
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/attachment.tsx",
+          "sha256": "ae8a25dd1a896d3964e3ef54d97e51221b418cde287dfd794428b89951c5c790",
+          "bytes": 6002
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/avatar.tsx",
+          "sha256": "58a846bf1617b94b9681921db9b8461d0145f311424663d11678a06b6153cb34",
+          "bytes": 2916
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/badge.tsx",
+          "sha256": "46a0de5224f6a5d5d63d45246534288518dce888f031064bff925bbc7fe6ad97",
+          "bytes": 1776
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/breadcrumb.tsx",
+          "sha256": "d4c0831bba2212e778248f54a6ace6ef378df8bba4616d1abf27787a31eabae5",
+          "bytes": 2350
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/bubble.tsx",
+          "sha256": "870cc0c5cfc8a515053f7e41e706a6bd017a909b45f1305fd3b164a52cc4483b",
+          "bytes": 4699
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/button-group.tsx",
+          "sha256": "784c89d8ee683e1bc972ae69e6ea8225a7f63abe22aa1b5fc3423ae8a2a399c0",
+          "bytes": 2202
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/button.tsx",
+          "sha256": "cc36af0f8b5019c33cc039fbf03bb952a513072b15b55b53c592b78af3e5f4c4",
+          "bytes": 2392
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/calendar.tsx",
+          "sha256": "3855fbe0d3f8ad3a4b93071f98b76a9f6782d46ec8b05f5d2ddbee1e4e39bc84",
+          "bytes": 7832
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/card.tsx",
+          "sha256": "c48dd3b96be90a7066f1aebf294f0af9d00ebcdc367d5d4aca55429ade570c1c",
+          "bytes": 1987
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/carousel.tsx",
+          "sha256": "b7ea0dda3903d972c186f739e23da61f547bc83b5a0bf13b16856577846d5fc3",
+          "bytes": 5556
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/chart.tsx",
+          "sha256": "45aa5ea4a386f4fb5b8869ff4bab3a08cf89255190ee322043baf84c3e950b6a",
+          "bytes": 10614
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/checkbox.tsx",
+          "sha256": "b23ab9d4deeedf2ac8f512c368361ede681aa383437ef48563a6f9b7dbe95f27",
+          "bytes": 1214
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/collapsible.tsx",
+          "sha256": "c6598e5584f4258b5d9fefadbc5ad6a66888ad58729f4b634a0bb2d9c513188b",
+          "bytes": 795
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/combobox.tsx",
+          "sha256": "2d68e78b2dc7e38a085f222dede60a80b4f8229a6e91732c484605e204d46735",
+          "bytes": 9158
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/command.tsx",
+          "sha256": "361193df1e3d64a9e9b5048f045264782fcb387aab3f00f2b805fdcbf538b16a",
+          "bytes": 4818
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/context-menu.tsx",
+          "sha256": "2cf1fcf59df0649a3e2a126d1df2f639145f6b6bf5689ee54af1f40ab1245017",
+          "bytes": 8268
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/dialog.tsx",
+          "sha256": "dce39c6adc47d997bd2567f8b7a72f466b0134715105cd42f9194007b8ecdb14",
+          "bytes": 4303
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/direction.tsx",
+          "sha256": "84ae2ad658207f0e0f367978e5508cd8027cd00c29c41d3d13db21a708c3d1e6",
+          "bytes": 506
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/drawer.tsx",
+          "sha256": "cb6eaf58eb0757ca91af284e5d925b89a42ad7eb19cb3f44c575a3487aa9350f",
+          "bytes": 4255
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/dropdown-menu.tsx",
+          "sha256": "98f0dcdae38225b73734aceeb9213dd751fea2c72ea520df31003cd133deac8a",
+          "bytes": 8418
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/empty.tsx",
+          "sha256": "ae95bdcf367a076ae02e7925f14522a148798f72d9651749c6d55497dba584c0",
+          "bytes": 2396
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/field.tsx",
+          "sha256": "ba67d76f017ac059fc86cf8c344e0b2991c4322d3619e125498c19b87f6eefbd",
+          "bytes": 6159
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/form.tsx",
+          "sha256": "315b46bb75ab7d1c6061b5d750aa4bedf6e7a455e15e2d7f9182f053d5972b1e",
+          "bytes": 3757
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/hover-card.tsx",
+          "sha256": "f5d8df42c59370ec14d61bcc54f7d68e9bb7dfa0d6a872b2f7cffc2aafbf23b8",
+          "bytes": 1526
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/input-group.tsx",
+          "sha256": "6afbd58fea4c438e6252dc4568bddc122e84ababead4ad5cee50ace01100c9a0",
+          "bytes": 5065
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/input-otp.tsx",
+          "sha256": "161946daa89f0eda2575b9271c0494e35807c4ffb55598a49f67160c17fec299",
+          "bytes": 2254
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/input.tsx",
+          "sha256": "8c4612a7c41319ac5049daa3b34b080f9784b6245c17780eb87c127e58e473db",
+          "bytes": 962
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/item.tsx",
+          "sha256": "6e2144d6d87142dbbe56d568810bf546318c8aa661447ebb0d76ebbf382cb45f",
+          "bytes": 4486
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/kbd.tsx",
+          "sha256": "6088c3a5432338b1719c17e9b5d0e1fa74fd1f66060f248fc88909d33a82cd13",
+          "bytes": 862
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/label.tsx",
+          "sha256": "a476e41f08b9de5bd447de66a33d8bc2ad18f2fa6b96c064778bab4b6f439f4c",
+          "bytes": 606
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/marker.tsx",
+          "sha256": "3d798763f094b2bb5e7ade2d5cd1b9bab498bc8ca7fd4cfaf4e5835bdedc34a0",
+          "bytes": 1864
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/menubar.tsx",
+          "sha256": "9243af8afcea03703398ccd1c2a8c0a87ad6cbaf2bd272fb609f5b79fe46aebb",
+          "bytes": 8389
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/message-scroller.tsx",
+          "sha256": "bb7660a248e4e9589c3816c7c1c199ea1381a70d2c8476ae895b567a7a4d86cf",
+          "bytes": 3992
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/message.tsx",
+          "sha256": "9d2952bf3b641081f09aa2739535e6bbd1be0a4946789752a2c20d8aaef43185",
+          "bytes": 2232
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/native-select.tsx",
+          "sha256": "007516b111fca8c98a6c40c94ab91bb68cc5b52afce1ed1f5e510c3d86e7347c",
+          "bytes": 1995
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/navigation-menu.tsx",
+          "sha256": "889d358a77de88e9cb6f39ea4895ea4c76eaf01d731b74e44f1c41e97a78a044",
+          "bytes": 6658
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/pagination.tsx",
+          "sha256": "374ad135c3d4ff3ec080a0009cd9745cdd0e12faa89d2b0e86074f11e5127fd1",
+          "bytes": 2717
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/popover.tsx",
+          "sha256": "31c350309ff5d3034e6ecf1b0eda75ba8855bdbf987fc7ad6d71f0ef07c5a447",
+          "bytes": 2357
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/progress.tsx",
+          "sha256": "c8c26e8f5f041c3cdf4915347dc1d9c022f9448f149990fadcaf303e952fa57d",
+          "bytes": 755
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/radio-group.tsx",
+          "sha256": "fe5ce39636d0818c2bf9c4eebddff893d1225fa2c81b5fa4bb8cbb39a8c913ce",
+          "bytes": 1460
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/resizable.tsx",
+          "sha256": "bc63958467aa00557c551bb0d96a5ae4c965c1e1ba2380e595949d933b132f7c",
+          "bytes": 1815
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/scroll-area.tsx",
+          "sha256": "8bd9d986b2844c9a87de825c6de4787b6739b36c3dc9a05ccf3eb107160e4043",
+          "bytes": 1639
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/select.tsx",
+          "sha256": "0b796a108a4eb5ba52d9ad938b7aea36dc56ae66c703a6d0a23dbc24f96daff3",
+          "bytes": 6353
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/separator.tsx",
+          "sha256": "6da346505c8629a4668420d2a5ca48891383bbe0b0ceb14163537c671879427e",
+          "bytes": 694
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/sheet.tsx",
+          "sha256": "63863cf2df8f8973e52b3459ac9bdbf81be1262dbc70eb53d5271ffb03488e16",
+          "bytes": 4188
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/sidebar.tsx",
+          "sha256": "4a8d73e7730a2b1fcecfca31299ed26db65c2307b84197a59c6ec7c01c7ad28e",
+          "bytes": 21526
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/skeleton.tsx",
+          "sha256": "ba48dd5be5a6a1378bd4e011028654b5bf419f1e7d20ee4b9f8330c1264e7239",
+          "bytes": 276
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/slider.tsx",
+          "sha256": "0e37484f4b416e79ac18c655cac961aefacf6e67085cfc2b320ea8af545635a3",
+          "bytes": 1991
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/sonner.tsx",
+          "sha256": "13ccc9b0fe4248e622f83a1d3b2f0566b72b5e04162d7d0c8db8945ecc71b55f",
+          "bytes": 1034
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/spinner.tsx",
+          "sha256": "3e6e6e8d37fb4069f8e43e55318f8db06fbc36e6c8be0096da3c9337c1c798b9",
+          "bytes": 331
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/switch.tsx",
+          "sha256": "386d4d4deb39f34126f9700fe9bf5393d238485dd94018bba9d154dda84c62ae",
+          "bytes": 1408
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/table.tsx",
+          "sha256": "20e5a7f224959c6b75802995706a97e9da171f693d4b6b1b436388fcd9df96f3",
+          "bytes": 2478
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/tabs.tsx",
+          "sha256": "865d0194331b9b2be36723fa79d3575dc83078b4cb941cafee87cb72fc2cff46",
+          "bytes": 3782
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/textarea.tsx",
+          "sha256": "253cdeb487c73beaaccdf47fc163e36e7d5b7ae6ddf09a4f64998a109a112979",
+          "bytes": 759
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/toggle-group.tsx",
+          "sha256": "69f643e889e933f05c1439084480d8646f66a161c7d1cf0730ee926382ade35e",
+          "bytes": 2308
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/toggle.tsx",
+          "sha256": "ba4d0b0a2b2fee75dc36dfc19e32082e721024b919050c97fd5dc70faa924e16",
+          "bytes": 1565
+        },
+        {
+          "path": "templates/vinext-starter/components/ui/tooltip.tsx",
+          "sha256": "a0784eb77831a799fad7991df4f1b666f876201565a80175e1aa68733574a2e4",
+          "bytes": 1830
+        },
+        {
+          "path": "templates/vinext-starter/components.json",
+          "sha256": "31f4ca67a4a62572571003d3d5aac85ee6fbfca67a192924bac6b168d95e98fd",
+          "bytes": 420
+        },
+        {
+          "path": "templates/vinext-starter/db/index.ts",
+          "sha256": "dc7610b00b918e0ffff1360a63626f16655ced3064b2eaf96095a4101fb14bcd",
+          "bytes": 423
+        },
+        {
+          "path": "templates/vinext-starter/db/schema.ts",
+          "sha256": "13ddacbf0be50e054d450a6c642b7fdc1aa943fd6b99084711e07e58b600390d",
+          "bytes": 169
+        },
+        {
+          "path": "templates/vinext-starter/drizzle/meta/_journal.json",
+          "sha256": "90cb374e093894d0efce6f1830d873a42aadd8ba49d2f024495e5cb2e1c8c303",
+          "bytes": 61
+        },
+        {
+          "path": "templates/vinext-starter/drizzle.config.ts",
+          "sha256": "af081f7384aaeb0082cf422e29f139d137ca2f6a57c69b2c37b9fb1f8479867b",
+          "bytes": 148
+        },
+        {
+          "path": "templates/vinext-starter/eslint.config.mjs",
+          "sha256": "eeda7faabe9560fa9fdb26675b0011fa78461ca7061989732f5da9245b87e315",
+          "bytes": 791
+        },
+        {
+          "path": "templates/vinext-starter/examples/d1/app/api/notes/route.ts",
+          "sha256": "a3d4a74fd53b7bf53e2df41f169d9d9d44a8b22aeb6d92f4e754956079af8909",
+          "bytes": 1700
+        },
+        {
+          "path": "templates/vinext-starter/examples/d1/db/schema.ts",
+          "sha256": "d89eabd95716ce404f5f7ca2a254220435be8ddce7c899d7ef461ff22ec80454",
+          "bytes": 370
+        },
+        {
+          "path": "templates/vinext-starter/hooks/use-mobile.ts",
+          "sha256": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
+          "bytes": 565
+        },
+        {
+          "path": "templates/vinext-starter/lib/connector-context.ts",
+          "sha256": "bbddff68689cb0f6926fecd4b8b96f12f2054277c296e97b0df07d4ad5ece24e",
+          "bytes": 612
+        },
+        {
+          "path": "templates/vinext-starter/lib/connector-contract.mts",
+          "sha256": "e1a7b24a8793af34b595690d9b1300c897c7321c14f215cedf58ad95799d7c3e",
+          "bytes": 5362
+        },
+        {
+          "path": "templates/vinext-starter/lib/connector-errors.mts",
+          "sha256": "a22edf13d6873ae832c4a2a0d579fc666c73ec996ef0722d39172649d38f0871",
+          "bytes": 2717
+        },
+        {
+          "path": "templates/vinext-starter/lib/connector-preview.d.ts",
+          "sha256": "abd69a94f7f61f1359063bb557574faae35e8ff5a028cc4c04b9ee248ef52642",
+          "bytes": 433
+        },
+        {
+          "path": "templates/vinext-starter/lib/connectors.ts",
+          "sha256": "1c93d747e384c8e17e3e3dd5361b24412babf5eba2a11d2ae7a75f4e0924112c",
+          "bytes": 416
+        },
+        {
+          "path": "templates/vinext-starter/lib/utils.ts",
+          "sha256": "53f3d3d070f0a9082934da25b875f9499855c2b0693868dd28be8c23d8730f68",
+          "bytes": 177
+        },
+        {
+          "path": "templates/vinext-starter/next.config.ts",
+          "sha256": "614bce25b089c3f19b1e17a6346c74b858034040154c6621e7d35303004767cc",
+          "bytes": 133
+        },
+        {
+          "path": "templates/vinext-starter/package-lock.json",
+          "sha256": "eedaeab6870c0f70f9db869fcaa24abae9b0f945cbc9acb8a43b6e7ed6bcbfca",
+          "bytes": 504152
+        },
+        {
+          "path": "templates/vinext-starter/package.json",
+          "sha256": "eb7b53ec5bdce1db5a8576b2ffc3b63ddd8c5fdee0f97dcb341674abbf69843a",
+          "bytes": 2102
+        },
+        {
+          "path": "templates/vinext-starter/postcss.config.mjs",
+          "sha256": "dfac7ac2d86d326a0e5adb024e7943c181393ed17a5fcb8f0315b24c7da6ddde",
+          "bytes": 94
+        },
+        {
+          "path": "templates/vinext-starter/public/favicon.svg",
+          "sha256": "e6d2e59b7b5bbb0342e0fb496dfc262decbfe4426bbb7b047aec8d467d1dc6f7",
+          "bytes": 712
+        },
+        {
+          "path": "templates/vinext-starter/scripts/build-verified.sh",
+          "sha256": "2ae5329ac860076070c9217a43106a15cb5ecf907a0f7baeb9ef903f76b53c68",
+          "bytes": 661
+        },
+        {
+          "path": "templates/vinext-starter/scripts/connector-preview/connector-preview-session.mjs",
+          "sha256": "57224ad185a25115a14fccc68d3217e55b199260c3dd98a2c807beffec1a0a9b",
+          "bytes": 6855
+        },
+        {
+          "path": "templates/vinext-starter/scripts/connector-preview/host-binding.mjs",
+          "sha256": "9e44ab6864133a5c82f834a5904ebb7d6104cb783c24efba3c0fe1a161182cea",
+          "bytes": 7793
+        },
+        {
+          "path": "templates/vinext-starter/scripts/connector-preview/protocol.mjs",
+          "sha256": "111e062ebf08d3f180130f5bc3dcb3c1414c1d7be3c032c9d675a61c0c7513a8",
+          "bytes": 1781
+        },
+        {
+          "path": "templates/vinext-starter/scripts/connector-preview/worker.mjs",
+          "sha256": "bd9c98fc68f29d975fe10508dfc9029bb681dc5789a62861d5c938bdea2064bb",
+          "bytes": 618
+        },
+        {
+          "path": "templates/vinext-starter/scripts/execution-profile.mjs",
+          "sha256": "2e71116f4d2b70cff8bb70436f8dd5c709ec7ff62893424530f404e0193d3630",
+          "bytes": 624
+        },
+        {
+          "path": "templates/vinext-starter/scripts/install-ci.mjs",
+          "sha256": "4a5a92d60a08d0ba54effd8373da2da06284312c55b767287c68a0bec7200da7",
+          "bytes": 1685
+        },
+        {
+          "path": "templates/vinext-starter/scripts/install-ci.sh",
+          "sha256": "10d8764a61be50351dc3496e13588270de7956f0aa5f1189c49cabb2d89fe5c0",
+          "bytes": 6783
+        },
+        {
+          "path": "templates/vinext-starter/scripts/install-pnpm.sh",
+          "sha256": "a684c02c2b493dfbf262a66252a5cd36f81ca995a4024761728662ae63aa40c0",
+          "bytes": 9015
+        },
+        {
+          "path": "templates/vinext-starter/scripts/npm-install.mjs",
+          "sha256": "9715c6a32d1d4a0289ef6376a0e819c3b6a6416b8a9877733d9fb4339ce626b6",
+          "bytes": 7025
+        },
+        {
+          "path": "templates/vinext-starter/scripts/pnpm-install.mjs",
+          "sha256": "a83164e344c1947053def83b546be8115deaa827314bbaead7afe6b6451c5cdf",
+          "bytes": 10633
+        },
+        {
+          "path": "templates/vinext-starter/scripts/run-framework.mjs",
+          "sha256": "9bf9f41a29314cabe0238b8e9c540ec3f7b5a6adafc7c8fb6c3940722d061dca",
+          "bytes": 993
+        },
+        {
+          "path": "templates/vinext-starter/scripts/sites-env.mjs",
+          "sha256": "21d7bde6acb9f716287e652c1b0e43ae4803d79be367ca2192fcba14740b5338",
+          "bytes": 522
+        },
+        {
+          "path": "templates/vinext-starter/scripts/sites-env.sh",
+          "sha256": "d18af7b222db748c9de257d5955b9d7f77ec350dab6321f114f0bc44c20388ac",
+          "bytes": 1600
+        },
+        {
+          "path": "templates/vinext-starter/scripts/tool-environment.mjs",
+          "sha256": "6da99286e0eb7905595ca851e68983bedf94a0f93814819d61f2b1f3a0342ba2",
+          "bytes": 791
+        },
+        {
+          "path": "templates/vinext-starter/scripts/vite/connector-preview-plugin.mjs",
+          "sha256": "a6a9fe2086e302f94a3f91e3c1a68a45bb3aa07d4a79faf01b14732191eb4e80",
+          "bytes": 7211
+        },
+        {
+          "path": "templates/vinext-starter/scripts/vite/sites-vite-plugin.LICENSE",
+          "sha256": "7de1e115d165f176e68f962acdb809b5ab8d8ae78d3981e0701392b2ac50c713",
+          "bytes": 1063
+        },
+        {
+          "path": "templates/vinext-starter/scripts/vite/sites-vite-plugin.ts",
+          "sha256": "07af20e7097d9ed1d76f7c446d02997550b8fc5ca89668b249e25eabd62c6834",
+          "bytes": 7185
+        },
+        {
+          "path": "templates/vinext-starter/tsconfig.json",
+          "sha256": "a4c1cc83b63ef9d39641d3babaefffa063dccbbc93338e18017b5013d713163e",
+          "bytes": 893
+        },
+        {
+          "path": "templates/vinext-starter/vendor/shadcn-tailwind-4.13.0.LICENSE.md",
+          "sha256": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f",
+          "bytes": 1063
+        },
+        {
+          "path": "templates/vinext-starter/vendor/shadcn-tailwind-4.13.0.css",
+          "sha256": "bc7d83425702955b4cb67cb14ede9d603f9d912376d57a2d81d661094d2a782a",
+          "bytes": 16041
+        },
+        {
+          "path": "templates/vinext-starter/vite.config.ts",
+          "sha256": "22ff558b1636d251e076f74c1697c7166079861667af10922d6bc505cb8f8290",
+          "bytes": 2673
+        },
+        {
+          "path": "templates/vinext-starter/worker/index.ts",
+          "sha256": "a0a10229cdda6f5fdb32234e3539007412233bb4938a671866c9295a44a3bdb6",
+          "bytes": 1303
+        },
+        {
+          "path": "templates/worker-esm-starter/.gitignore",
+          "sha256": "d0fc69648a6324ef66f032712b68ae1f0f24a2a954daa8308da38a45c6a6057b",
+          "bytes": 18
+        },
+        {
+          "path": "templates/worker-esm-starter/.openai/hosting.json",
+          "sha256": "d532abb65cf9ae20634b464d954cb4a08a0de9f3cd3cdf7f9c3ec8948826d947",
+          "bytes": 31
+        },
+        {
+          "path": "templates/worker-esm-starter/README.md",
+          "sha256": "a96449d81e90c01df1eb3a51e1178df813577712d00ca3695b77bd9a81714e99",
+          "bytes": 954
+        },
+        {
+          "path": "templates/worker-esm-starter/package.json",
+          "sha256": "5314513e9a77e1bf5602ae4db24ef674bbaf6e6dbc9a006eccd852b33b66f5a5",
+          "bytes": 191
+        },
+        {
+          "path": "templates/worker-esm-starter/scripts/build.sh",
+          "sha256": "76bddebeb2accb38b37de0673778d7bf3119bc7da7ed5ae4c1d4c9884969848f",
+          "bytes": 366
+        },
+        {
+          "path": "templates/worker-esm-starter/scripts/validate-artifact.mjs",
+          "sha256": "39d9df53ac2461962466d5965c5f4d06f08024ceca40605952d8b753b88d41fd",
+          "bytes": 953
+        },
+        {
+          "path": "templates/worker-esm-starter/worker/index.js",
+          "sha256": "2917434bd856c428f5ea636148dfd0161804c14a2f81e019980d573af28ef883",
+          "bytes": 1346
+        }
+      ],
+      "omittedResources": [],
+      "localResourceStatus": "complete",
+      "resourceAdaptation": {
+        "sourceSkillSha256": "00750ea5ca37e2b49afd2a57fee2149d22ee4f48af40bc094e6d2cee3e7bd1ad",
+        "sourceKind": "account2 openai-curated-remote/sites plugin cache; not fixed ASAR members",
+        "sourcePluginVersion": "1.1.2",
+        "sourceIntegrityManifestSha256": "64f51adbdaab1f53a9ac7c46a4cf41d0d24290ed356633147d37b94de4779c97",
+        "changes": [
+          "Complete original templates, preparation helper, lifecycle scripts and pnpm metadata retained with source integrity checks",
+          "Three helper references relocated from plugin skills/sites layout into this installed skill",
+          "Loopback-only local preview added for buildless static sites and the original dependency-free Worker ESM starter"
+        ]
+      },
+      "localRuntime": {
+        "node": ">=22.13.0",
+        "workerEsmDependencies": [
+          "npm",
+          "Bash"
+        ],
+        "packagingDependencies": [
+          "tar"
+        ],
+        "vinextDependencies": "Exact package-lock.json dependencies; not installed in the ChatNPD source tree",
+        "validation": "Local setup/build/preview/archive; hosted registration, synchronization, storage, authentication, remix and deployment require actual native Sites tools"
+      }
+    },
+    {
+      "id": "sites-remix",
+      "kind": "skill",
+      "name": "sites-remix",
+      "description": "Remix a Site built with the Sites plugin into a new Site. Use when the user has identified the source Site and asks to remix it.",
+      "group": "Sites",
+      "source": "原版插件源码资源与本地路径适配",
+      "sourceVersion": "1.1.2",
+      "dependency": "本地 Worker ESM/静态建站需要 Node.js、npm、Bash（Worker 构建）和 tar（打包）；Vinext 需要锁定 npm 依赖；托管/云端 remix 需要实际 Sites 工具与账号",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ac1856073fabf573a5662dd7dd26ba87a74dd1103171ce5c2124fade1b576fae",
+          "bytes": 7764
+        },
+        {
+          "path": "sites/SKILL.md",
+          "sha256": "44d6bf44c480254ab44ff07492e74b96427446a70ba6e1a3bec2a30de4b9c7fa",
+          "bytes": 12718
+        },
+        {
+          "path": "sites/plugin/assets/pnpm/README.md",
+          "sha256": "2b704526a6f44d96095baab9729976b5231290385bab07df038ab6908b4e7b33",
+          "bytes": 7045
+        },
+        {
+          "path": "sites/plugin/assets/pnpm/vinext/bootstrap.json",
+          "sha256": "d9d776e4d3a8af7ef9f32b54c2496a11b845ae8450df1e14ebf25c5a7b75d115",
+          "bytes": 514
+        },
+        {
+          "path": "sites/plugin/assets/pnpm/vinext/pnpm-lock.yaml",
+          "sha256": "095ba6f301ba3997da2c251dfc4b805c220624bdf0921d905eaceee0d1fb29c9",
+          "bytes": 345021
+        },
+        {
+          "path": "sites/plugin/assets/pnpm/vinext/pnpm-workspace.yaml",
+          "sha256": "0d97e98adfc0ff79222d15602031ed6581e44becf49474a8e138f79a392e7df4",
+          "bytes": 680
+        },
+        {
+          "path": "sites/plugin/scripts/archive-path.mjs",
+          "sha256": "694d9c451b4fe748ccb12f7d6874b5a4c4dd31930753f4cc628c11c0e8726c42",
+          "bytes": 3931
+        },
+        {
+          "path": "sites/plugin/scripts/build-site.mjs",
+          "sha256": "051765bcef22b331b394ff71ea464c9f8bebaafce877855fad6cbee31c56cb1b",
+          "bytes": 817
+        },
+        {
+          "path": "sites/plugin/scripts/configure-execution-profile.mjs",
+          "sha256": "c4cb280899b966a7df0ad64b050d2b5f24c1ca4b2f39fd9606a984d7f96ec5bb",
+          "bytes": 2335
+        },
+        {
+          "path": "sites/plugin/scripts/install-dependencies.mjs",
+          "sha256": "7c2634d14a6db9fabd63ef79885722e9567b88e805589860ad29704c39a04765",
+          "bytes": 3629
+        },
+        {
+          "path": "sites/plugin/scripts/install-report.mjs",
+          "sha256": "237093a759fc0860253492f6c1d962b78bb54735e5f3ca9187a236e06c71a304",
+          "bytes": 5961
+        },
+        {
+          "path": "sites/plugin/scripts/package-manager.mjs",
+          "sha256": "7002c22cd4274e820e86f378fbe7411ca843f40f650a71a5bc268c59e7f3d86d",
+          "bytes": 5973
+        },
+        {
+          "path": "sites/plugin/scripts/package-site.mjs",
+          "sha256": "99fb7cafee61a3d297621ebc803f7390ea647df365e301ce77e9a55258488a3d",
+          "bytes": 6050
+        },
+        {
+          "path": "sites/plugin/scripts/pnpm-bootstrap.mjs",
+          "sha256": "6dd5ef073c7cf19bd2467d2907d6648ee228307007bc79934ef41b8a1dc09372",
+          "bytes": 17188
+        },
+        {
+          "path": "sites/plugin/scripts/project-setup.mjs",
+          "sha256": "99360a188a18d4d908c7efefa9b8c9a7963d87d8af16da65861cde6c6db04b9a",
+          "bytes": 5468
+        },
+        {
+          "path": "sites/plugin/scripts/set-project-id.mjs",
+          "sha256": "cae200389097f47630314f2d4e10fea503436dee5a2e833cf9c72861d002c91a",
+          "bytes": 2804
+        },
+        {
+          "path": "sites/plugin/scripts/site-workflow.mjs",
+          "sha256": "8329131013e54a7d62124916e66be8991fe5429d10230557a445e4f2ea54b3da",
+          "bytes": 18159
+        },
+        {
+          "path": "sites/plugin/scripts/validate-pnpm.mjs",
+          "sha256": "cde7d4a4ebbf489bd2f247a457303d87462c53c54ddb25d1508f46740ffff3df",
+          "bytes": 5610
+        },
+        {
+          "path": "sites/plugin/scripts/workflow-metrics.mjs",
+          "sha256": "33ddaf60a96ab73c9c9673b5acf7015b2e84025454544d5869554b2b3e94ee17",
+          "bytes": 5553
+        },
+        {
+          "path": "sites/references/app-integrations.md",
+          "sha256": "a80725b71e0e3308fa0827e21d6a3c9428d43685579d059a47091c376c91c220",
+          "bytes": 9147
+        },
+        {
+          "path": "sites/references/browser-agent-support.md",
+          "sha256": "02aed5c7077d24745de1aefba14039873acb6a3920a82af4c3a8cde5fe1c8c7e",
+          "bytes": 3505
+        },
+        {
+          "path": "sites/references/design/presentation-led.md",
+          "sha256": "e5ba3863c71d0397e90d7adee8424eb37feb10aab0245f46c3934f7f1cd2c00f",
+          "bytes": 985
+        },
+        {
+          "path": "sites/references/identity-and-secrets.md",
+          "sha256": "0ade4af1dad4cef94ba104781bfdbd466a26f6a0227d366ec02c6447453d108f",
+          "bytes": 3714
+        },
+        {
+          "path": "sites/references/local-development.md",
+          "sha256": "b597c8cf99750e8821858c5b2151a1123adaf7f5457e10782b38c04433ade26b",
+          "bytes": 3132
+        },
+        {
+          "path": "sites/references/preview/local.md",
+          "sha256": "af6b2dc6d586233e43820194848522df4dd56fa4c411b7a25d1f2b47fa726545",
+          "bytes": 848
+        },
+        {
+          "path": "sites/references/preview/managed.md",
+          "sha256": "5edbe06d3dd94872bc4ea352ba4ae295dd4138ec063af01c4b412f18b2db4cb0",
+          "bytes": 1071
+        },
+        {
+          "path": "sites/references/recurring-updates.md",
+          "sha256": "08bd1618634109053e1316519a220c14b06333ff04acd2334e12f42f8ea00b01",
+          "bytes": 3411
+        },
+        {
+          "path": "sites/references/site-mcp-server.md",
+          "sha256": "b1d304a65d7cdffab4a0b2234cebcddd44c6af52a84f8ee9ca360b1b2403999e",
+          "bytes": 2375
+        },
+        {
+          "path": "sites/references/storage.md",
+          "sha256": "608efea142e68b80e88a466bd4b1523a19c6c4c74af6662aff9718caa605ce16",
+          "bytes": 1885
+        },
+        {
+          "path": "sites/references/troubleshooting.md",
+          "sha256": "419f31d19da7541b46009788464916bae6bff9bc9b197ba9240ab79e5808f8ea",
+          "bytes": 1982
+        },
+        {
+          "path": "sites/scripts/local-preview.mjs",
+          "sha256": "eee1e4eabd4a9c8c525ebff4ba6aa0bcdb4bf6ea6c662c2216d44a317875e1e3",
+          "bytes": 5512
+        },
+        {
+          "path": "sites/scripts/prepare-site-build.cjs",
+          "sha256": "32496143dcc6f7e7c5410444e319469e2525c1d2eda0d2ed7c65e7c67995dbe3",
+          "bytes": 6809
+        },
+        {
+          "path": "sites/templates/vinext-starter/.gitignore",
+          "sha256": "5ca3c39bdc1288c108a1931b3f6bc5795464b6253e9457390617774259deed0c",
+          "bytes": 614
+        },
+        {
+          "path": "sites/templates/vinext-starter/.npmrc",
+          "sha256": "a3909ac0447c469fda12c57374993be70f47ce73e49fd3124678c7c047f2214d",
+          "bytes": 45
+        },
+        {
+          "path": "sites/templates/vinext-starter/.openai/hosting.json",
+          "sha256": "d532abb65cf9ae20634b464d954cb4a08a0de9f3cd3cdf7f9c3ec8948826d947",
+          "bytes": 31
+        },
+        {
+          "path": "sites/templates/vinext-starter/README.md",
+          "sha256": "6a8169063d2b024fcbe791837621e0f2bd9863968b5d654d2a0975e76e2ad7f8",
+          "bytes": 10934
+        },
+        {
+          "path": "sites/templates/vinext-starter/app/chatgpt-auth.ts",
+          "sha256": "4265a2e7c2dcb3a6f4b7026f762bf5b6e4caec76cc13c0a45987ee9a9f2e42cc",
+          "bytes": 2550
+        },
+        {
+          "path": "sites/templates/vinext-starter/app/globals.css",
+          "sha256": "8546d9b115f0addd582f7ceaaa6b1c069310bcc77c43ee7b8acfe0020be3afd7",
+          "bytes": 3928
+        },
+        {
+          "path": "sites/templates/vinext-starter/app/layout.tsx",
+          "sha256": "fb20da0ae67bb49128afe28c32dba4ff1588e70d6c913a64ef8a0b95f94d63da",
+          "bytes": 523
+        },
+        {
+          "path": "sites/templates/vinext-starter/app/page.tsx",
+          "sha256": "c2293d77b0cff0d149cc153eae96eb6f807f0967b12a177b387f8d9b695f6d7f",
+          "bytes": 4466
+        },
+        {
+          "path": "sites/templates/vinext-starter/cloudflare-env.d.ts",
+          "sha256": "8b0eca84aa3364cc7ccc43cc3af6beb88dd34ebd410de08690bf094ce39fbcb0",
+          "bytes": 99
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/connector-error.tsx",
+          "sha256": "2d0d04559952ce9c9a327cca499f4b99f35d885cccfce375230e116695d3f155",
+          "bytes": 1082
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/accordion.tsx",
+          "sha256": "a4f153089ba886dfcf73fac26b5c01ca933fa12fbe88df6fb723912bfffdfbb0",
+          "bytes": 2048
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/alert-dialog.tsx",
+          "sha256": "9a8d950f2b9b4352d5ebb762fb44d5c28c2d353aa29712071973656a8736e311",
+          "bytes": 5439
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/alert.tsx",
+          "sha256": "2cc59b5f7bda91c1670884b1bf46bfc8a2a6f226cef184f5762acc037188885b",
+          "bytes": 1614
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/aspect-ratio.tsx",
+          "sha256": "b1c157886236782cb92d8fbcd4749532aaf6d8aabefd6e157ca40358f902f407",
+          "bytes": 274
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/attachment.tsx",
+          "sha256": "ae8a25dd1a896d3964e3ef54d97e51221b418cde287dfd794428b89951c5c790",
+          "bytes": 6002
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/avatar.tsx",
+          "sha256": "58a846bf1617b94b9681921db9b8461d0145f311424663d11678a06b6153cb34",
+          "bytes": 2916
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/badge.tsx",
+          "sha256": "46a0de5224f6a5d5d63d45246534288518dce888f031064bff925bbc7fe6ad97",
+          "bytes": 1776
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/breadcrumb.tsx",
+          "sha256": "d4c0831bba2212e778248f54a6ace6ef378df8bba4616d1abf27787a31eabae5",
+          "bytes": 2350
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/bubble.tsx",
+          "sha256": "870cc0c5cfc8a515053f7e41e706a6bd017a909b45f1305fd3b164a52cc4483b",
+          "bytes": 4699
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/button-group.tsx",
+          "sha256": "784c89d8ee683e1bc972ae69e6ea8225a7f63abe22aa1b5fc3423ae8a2a399c0",
+          "bytes": 2202
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/button.tsx",
+          "sha256": "cc36af0f8b5019c33cc039fbf03bb952a513072b15b55b53c592b78af3e5f4c4",
+          "bytes": 2392
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/calendar.tsx",
+          "sha256": "3855fbe0d3f8ad3a4b93071f98b76a9f6782d46ec8b05f5d2ddbee1e4e39bc84",
+          "bytes": 7832
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/card.tsx",
+          "sha256": "c48dd3b96be90a7066f1aebf294f0af9d00ebcdc367d5d4aca55429ade570c1c",
+          "bytes": 1987
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/carousel.tsx",
+          "sha256": "b7ea0dda3903d972c186f739e23da61f547bc83b5a0bf13b16856577846d5fc3",
+          "bytes": 5556
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/chart.tsx",
+          "sha256": "45aa5ea4a386f4fb5b8869ff4bab3a08cf89255190ee322043baf84c3e950b6a",
+          "bytes": 10614
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/checkbox.tsx",
+          "sha256": "b23ab9d4deeedf2ac8f512c368361ede681aa383437ef48563a6f9b7dbe95f27",
+          "bytes": 1214
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/collapsible.tsx",
+          "sha256": "c6598e5584f4258b5d9fefadbc5ad6a66888ad58729f4b634a0bb2d9c513188b",
+          "bytes": 795
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/combobox.tsx",
+          "sha256": "2d68e78b2dc7e38a085f222dede60a80b4f8229a6e91732c484605e204d46735",
+          "bytes": 9158
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/command.tsx",
+          "sha256": "361193df1e3d64a9e9b5048f045264782fcb387aab3f00f2b805fdcbf538b16a",
+          "bytes": 4818
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/context-menu.tsx",
+          "sha256": "2cf1fcf59df0649a3e2a126d1df2f639145f6b6bf5689ee54af1f40ab1245017",
+          "bytes": 8268
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/dialog.tsx",
+          "sha256": "dce39c6adc47d997bd2567f8b7a72f466b0134715105cd42f9194007b8ecdb14",
+          "bytes": 4303
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/direction.tsx",
+          "sha256": "84ae2ad658207f0e0f367978e5508cd8027cd00c29c41d3d13db21a708c3d1e6",
+          "bytes": 506
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/drawer.tsx",
+          "sha256": "cb6eaf58eb0757ca91af284e5d925b89a42ad7eb19cb3f44c575a3487aa9350f",
+          "bytes": 4255
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/dropdown-menu.tsx",
+          "sha256": "98f0dcdae38225b73734aceeb9213dd751fea2c72ea520df31003cd133deac8a",
+          "bytes": 8418
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/empty.tsx",
+          "sha256": "ae95bdcf367a076ae02e7925f14522a148798f72d9651749c6d55497dba584c0",
+          "bytes": 2396
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/field.tsx",
+          "sha256": "ba67d76f017ac059fc86cf8c344e0b2991c4322d3619e125498c19b87f6eefbd",
+          "bytes": 6159
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/form.tsx",
+          "sha256": "315b46bb75ab7d1c6061b5d750aa4bedf6e7a455e15e2d7f9182f053d5972b1e",
+          "bytes": 3757
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/hover-card.tsx",
+          "sha256": "f5d8df42c59370ec14d61bcc54f7d68e9bb7dfa0d6a872b2f7cffc2aafbf23b8",
+          "bytes": 1526
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/input-group.tsx",
+          "sha256": "6afbd58fea4c438e6252dc4568bddc122e84ababead4ad5cee50ace01100c9a0",
+          "bytes": 5065
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/input-otp.tsx",
+          "sha256": "161946daa89f0eda2575b9271c0494e35807c4ffb55598a49f67160c17fec299",
+          "bytes": 2254
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/input.tsx",
+          "sha256": "8c4612a7c41319ac5049daa3b34b080f9784b6245c17780eb87c127e58e473db",
+          "bytes": 962
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/item.tsx",
+          "sha256": "6e2144d6d87142dbbe56d568810bf546318c8aa661447ebb0d76ebbf382cb45f",
+          "bytes": 4486
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/kbd.tsx",
+          "sha256": "6088c3a5432338b1719c17e9b5d0e1fa74fd1f66060f248fc88909d33a82cd13",
+          "bytes": 862
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/label.tsx",
+          "sha256": "a476e41f08b9de5bd447de66a33d8bc2ad18f2fa6b96c064778bab4b6f439f4c",
+          "bytes": 606
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/marker.tsx",
+          "sha256": "3d798763f094b2bb5e7ade2d5cd1b9bab498bc8ca7fd4cfaf4e5835bdedc34a0",
+          "bytes": 1864
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/menubar.tsx",
+          "sha256": "9243af8afcea03703398ccd1c2a8c0a87ad6cbaf2bd272fb609f5b79fe46aebb",
+          "bytes": 8389
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/message-scroller.tsx",
+          "sha256": "bb7660a248e4e9589c3816c7c1c199ea1381a70d2c8476ae895b567a7a4d86cf",
+          "bytes": 3992
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/message.tsx",
+          "sha256": "9d2952bf3b641081f09aa2739535e6bbd1be0a4946789752a2c20d8aaef43185",
+          "bytes": 2232
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/native-select.tsx",
+          "sha256": "007516b111fca8c98a6c40c94ab91bb68cc5b52afce1ed1f5e510c3d86e7347c",
+          "bytes": 1995
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/navigation-menu.tsx",
+          "sha256": "889d358a77de88e9cb6f39ea4895ea4c76eaf01d731b74e44f1c41e97a78a044",
+          "bytes": 6658
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/pagination.tsx",
+          "sha256": "374ad135c3d4ff3ec080a0009cd9745cdd0e12faa89d2b0e86074f11e5127fd1",
+          "bytes": 2717
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/popover.tsx",
+          "sha256": "31c350309ff5d3034e6ecf1b0eda75ba8855bdbf987fc7ad6d71f0ef07c5a447",
+          "bytes": 2357
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/progress.tsx",
+          "sha256": "c8c26e8f5f041c3cdf4915347dc1d9c022f9448f149990fadcaf303e952fa57d",
+          "bytes": 755
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/radio-group.tsx",
+          "sha256": "fe5ce39636d0818c2bf9c4eebddff893d1225fa2c81b5fa4bb8cbb39a8c913ce",
+          "bytes": 1460
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/resizable.tsx",
+          "sha256": "bc63958467aa00557c551bb0d96a5ae4c965c1e1ba2380e595949d933b132f7c",
+          "bytes": 1815
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/scroll-area.tsx",
+          "sha256": "8bd9d986b2844c9a87de825c6de4787b6739b36c3dc9a05ccf3eb107160e4043",
+          "bytes": 1639
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/select.tsx",
+          "sha256": "0b796a108a4eb5ba52d9ad938b7aea36dc56ae66c703a6d0a23dbc24f96daff3",
+          "bytes": 6353
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/separator.tsx",
+          "sha256": "6da346505c8629a4668420d2a5ca48891383bbe0b0ceb14163537c671879427e",
+          "bytes": 694
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/sheet.tsx",
+          "sha256": "63863cf2df8f8973e52b3459ac9bdbf81be1262dbc70eb53d5271ffb03488e16",
+          "bytes": 4188
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/sidebar.tsx",
+          "sha256": "4a8d73e7730a2b1fcecfca31299ed26db65c2307b84197a59c6ec7c01c7ad28e",
+          "bytes": 21526
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/skeleton.tsx",
+          "sha256": "ba48dd5be5a6a1378bd4e011028654b5bf419f1e7d20ee4b9f8330c1264e7239",
+          "bytes": 276
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/slider.tsx",
+          "sha256": "0e37484f4b416e79ac18c655cac961aefacf6e67085cfc2b320ea8af545635a3",
+          "bytes": 1991
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/sonner.tsx",
+          "sha256": "13ccc9b0fe4248e622f83a1d3b2f0566b72b5e04162d7d0c8db8945ecc71b55f",
+          "bytes": 1034
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/spinner.tsx",
+          "sha256": "3e6e6e8d37fb4069f8e43e55318f8db06fbc36e6c8be0096da3c9337c1c798b9",
+          "bytes": 331
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/switch.tsx",
+          "sha256": "386d4d4deb39f34126f9700fe9bf5393d238485dd94018bba9d154dda84c62ae",
+          "bytes": 1408
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/table.tsx",
+          "sha256": "20e5a7f224959c6b75802995706a97e9da171f693d4b6b1b436388fcd9df96f3",
+          "bytes": 2478
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/tabs.tsx",
+          "sha256": "865d0194331b9b2be36723fa79d3575dc83078b4cb941cafee87cb72fc2cff46",
+          "bytes": 3782
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/textarea.tsx",
+          "sha256": "253cdeb487c73beaaccdf47fc163e36e7d5b7ae6ddf09a4f64998a109a112979",
+          "bytes": 759
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/toggle-group.tsx",
+          "sha256": "69f643e889e933f05c1439084480d8646f66a161c7d1cf0730ee926382ade35e",
+          "bytes": 2308
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/toggle.tsx",
+          "sha256": "ba4d0b0a2b2fee75dc36dfc19e32082e721024b919050c97fd5dc70faa924e16",
+          "bytes": 1565
+        },
+        {
+          "path": "sites/templates/vinext-starter/components/ui/tooltip.tsx",
+          "sha256": "a0784eb77831a799fad7991df4f1b666f876201565a80175e1aa68733574a2e4",
+          "bytes": 1830
+        },
+        {
+          "path": "sites/templates/vinext-starter/components.json",
+          "sha256": "31f4ca67a4a62572571003d3d5aac85ee6fbfca67a192924bac6b168d95e98fd",
+          "bytes": 420
+        },
+        {
+          "path": "sites/templates/vinext-starter/db/index.ts",
+          "sha256": "dc7610b00b918e0ffff1360a63626f16655ced3064b2eaf96095a4101fb14bcd",
+          "bytes": 423
+        },
+        {
+          "path": "sites/templates/vinext-starter/db/schema.ts",
+          "sha256": "13ddacbf0be50e054d450a6c642b7fdc1aa943fd6b99084711e07e58b600390d",
+          "bytes": 169
+        },
+        {
+          "path": "sites/templates/vinext-starter/drizzle/meta/_journal.json",
+          "sha256": "90cb374e093894d0efce6f1830d873a42aadd8ba49d2f024495e5cb2e1c8c303",
+          "bytes": 61
+        },
+        {
+          "path": "sites/templates/vinext-starter/drizzle.config.ts",
+          "sha256": "af081f7384aaeb0082cf422e29f139d137ca2f6a57c69b2c37b9fb1f8479867b",
+          "bytes": 148
+        },
+        {
+          "path": "sites/templates/vinext-starter/eslint.config.mjs",
+          "sha256": "eeda7faabe9560fa9fdb26675b0011fa78461ca7061989732f5da9245b87e315",
+          "bytes": 791
+        },
+        {
+          "path": "sites/templates/vinext-starter/examples/d1/app/api/notes/route.ts",
+          "sha256": "a3d4a74fd53b7bf53e2df41f169d9d9d44a8b22aeb6d92f4e754956079af8909",
+          "bytes": 1700
+        },
+        {
+          "path": "sites/templates/vinext-starter/examples/d1/db/schema.ts",
+          "sha256": "d89eabd95716ce404f5f7ca2a254220435be8ddce7c899d7ef461ff22ec80454",
+          "bytes": 370
+        },
+        {
+          "path": "sites/templates/vinext-starter/hooks/use-mobile.ts",
+          "sha256": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
+          "bytes": 565
+        },
+        {
+          "path": "sites/templates/vinext-starter/lib/connector-context.ts",
+          "sha256": "bbddff68689cb0f6926fecd4b8b96f12f2054277c296e97b0df07d4ad5ece24e",
+          "bytes": 612
+        },
+        {
+          "path": "sites/templates/vinext-starter/lib/connector-contract.mts",
+          "sha256": "e1a7b24a8793af34b595690d9b1300c897c7321c14f215cedf58ad95799d7c3e",
+          "bytes": 5362
+        },
+        {
+          "path": "sites/templates/vinext-starter/lib/connector-errors.mts",
+          "sha256": "a22edf13d6873ae832c4a2a0d579fc666c73ec996ef0722d39172649d38f0871",
+          "bytes": 2717
+        },
+        {
+          "path": "sites/templates/vinext-starter/lib/connector-preview.d.ts",
+          "sha256": "abd69a94f7f61f1359063bb557574faae35e8ff5a028cc4c04b9ee248ef52642",
+          "bytes": 433
+        },
+        {
+          "path": "sites/templates/vinext-starter/lib/connectors.ts",
+          "sha256": "1c93d747e384c8e17e3e3dd5361b24412babf5eba2a11d2ae7a75f4e0924112c",
+          "bytes": 416
+        },
+        {
+          "path": "sites/templates/vinext-starter/lib/utils.ts",
+          "sha256": "53f3d3d070f0a9082934da25b875f9499855c2b0693868dd28be8c23d8730f68",
+          "bytes": 177
+        },
+        {
+          "path": "sites/templates/vinext-starter/next.config.ts",
+          "sha256": "614bce25b089c3f19b1e17a6346c74b858034040154c6621e7d35303004767cc",
+          "bytes": 133
+        },
+        {
+          "path": "sites/templates/vinext-starter/package-lock.json",
+          "sha256": "eedaeab6870c0f70f9db869fcaa24abae9b0f945cbc9acb8a43b6e7ed6bcbfca",
+          "bytes": 504152
+        },
+        {
+          "path": "sites/templates/vinext-starter/package.json",
+          "sha256": "eb7b53ec5bdce1db5a8576b2ffc3b63ddd8c5fdee0f97dcb341674abbf69843a",
+          "bytes": 2102
+        },
+        {
+          "path": "sites/templates/vinext-starter/postcss.config.mjs",
+          "sha256": "dfac7ac2d86d326a0e5adb024e7943c181393ed17a5fcb8f0315b24c7da6ddde",
+          "bytes": 94
+        },
+        {
+          "path": "sites/templates/vinext-starter/public/favicon.svg",
+          "sha256": "e6d2e59b7b5bbb0342e0fb496dfc262decbfe4426bbb7b047aec8d467d1dc6f7",
+          "bytes": 712
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/build-verified.sh",
+          "sha256": "2ae5329ac860076070c9217a43106a15cb5ecf907a0f7baeb9ef903f76b53c68",
+          "bytes": 661
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/connector-preview/connector-preview-session.mjs",
+          "sha256": "57224ad185a25115a14fccc68d3217e55b199260c3dd98a2c807beffec1a0a9b",
+          "bytes": 6855
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/connector-preview/host-binding.mjs",
+          "sha256": "9e44ab6864133a5c82f834a5904ebb7d6104cb783c24efba3c0fe1a161182cea",
+          "bytes": 7793
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/connector-preview/protocol.mjs",
+          "sha256": "111e062ebf08d3f180130f5bc3dcb3c1414c1d7be3c032c9d675a61c0c7513a8",
+          "bytes": 1781
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/connector-preview/worker.mjs",
+          "sha256": "bd9c98fc68f29d975fe10508dfc9029bb681dc5789a62861d5c938bdea2064bb",
+          "bytes": 618
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/execution-profile.mjs",
+          "sha256": "2e71116f4d2b70cff8bb70436f8dd5c709ec7ff62893424530f404e0193d3630",
+          "bytes": 624
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/install-ci.mjs",
+          "sha256": "4a5a92d60a08d0ba54effd8373da2da06284312c55b767287c68a0bec7200da7",
+          "bytes": 1685
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/install-ci.sh",
+          "sha256": "10d8764a61be50351dc3496e13588270de7956f0aa5f1189c49cabb2d89fe5c0",
+          "bytes": 6783
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/install-pnpm.sh",
+          "sha256": "a684c02c2b493dfbf262a66252a5cd36f81ca995a4024761728662ae63aa40c0",
+          "bytes": 9015
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/npm-install.mjs",
+          "sha256": "9715c6a32d1d4a0289ef6376a0e819c3b6a6416b8a9877733d9fb4339ce626b6",
+          "bytes": 7025
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/pnpm-install.mjs",
+          "sha256": "a83164e344c1947053def83b546be8115deaa827314bbaead7afe6b6451c5cdf",
+          "bytes": 10633
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/run-framework.mjs",
+          "sha256": "9bf9f41a29314cabe0238b8e9c540ec3f7b5a6adafc7c8fb6c3940722d061dca",
+          "bytes": 993
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/sites-env.mjs",
+          "sha256": "21d7bde6acb9f716287e652c1b0e43ae4803d79be367ca2192fcba14740b5338",
+          "bytes": 522
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/sites-env.sh",
+          "sha256": "d18af7b222db748c9de257d5955b9d7f77ec350dab6321f114f0bc44c20388ac",
+          "bytes": 1600
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/tool-environment.mjs",
+          "sha256": "6da99286e0eb7905595ca851e68983bedf94a0f93814819d61f2b1f3a0342ba2",
+          "bytes": 791
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/vite/connector-preview-plugin.mjs",
+          "sha256": "a6a9fe2086e302f94a3f91e3c1a68a45bb3aa07d4a79faf01b14732191eb4e80",
+          "bytes": 7211
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/vite/sites-vite-plugin.LICENSE",
+          "sha256": "7de1e115d165f176e68f962acdb809b5ab8d8ae78d3981e0701392b2ac50c713",
+          "bytes": 1063
+        },
+        {
+          "path": "sites/templates/vinext-starter/scripts/vite/sites-vite-plugin.ts",
+          "sha256": "07af20e7097d9ed1d76f7c446d02997550b8fc5ca89668b249e25eabd62c6834",
+          "bytes": 7185
+        },
+        {
+          "path": "sites/templates/vinext-starter/tsconfig.json",
+          "sha256": "a4c1cc83b63ef9d39641d3babaefffa063dccbbc93338e18017b5013d713163e",
+          "bytes": 893
+        },
+        {
+          "path": "sites/templates/vinext-starter/vendor/shadcn-tailwind-4.13.0.LICENSE.md",
+          "sha256": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f",
+          "bytes": 1063
+        },
+        {
+          "path": "sites/templates/vinext-starter/vendor/shadcn-tailwind-4.13.0.css",
+          "sha256": "bc7d83425702955b4cb67cb14ede9d603f9d912376d57a2d81d661094d2a782a",
+          "bytes": 16041
+        },
+        {
+          "path": "sites/templates/vinext-starter/vite.config.ts",
+          "sha256": "22ff558b1636d251e076f74c1697c7166079861667af10922d6bc505cb8f8290",
+          "bytes": 2673
+        },
+        {
+          "path": "sites/templates/vinext-starter/worker/index.ts",
+          "sha256": "a0a10229cdda6f5fdb32234e3539007412233bb4938a671866c9295a44a3bdb6",
+          "bytes": 1303
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/.gitignore",
+          "sha256": "d0fc69648a6324ef66f032712b68ae1f0f24a2a954daa8308da38a45c6a6057b",
+          "bytes": 18
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/.openai/hosting.json",
+          "sha256": "d532abb65cf9ae20634b464d954cb4a08a0de9f3cd3cdf7f9c3ec8948826d947",
+          "bytes": 31
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/README.md",
+          "sha256": "a96449d81e90c01df1eb3a51e1178df813577712d00ca3695b77bd9a81714e99",
+          "bytes": 954
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/package.json",
+          "sha256": "5314513e9a77e1bf5602ae4db24ef674bbaf6e6dbc9a006eccd852b33b66f5a5",
+          "bytes": 191
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/scripts/build.sh",
+          "sha256": "76bddebeb2accb38b37de0673778d7bf3119bc7da7ed5ae4c1d4c9884969848f",
+          "bytes": 366
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/scripts/validate-artifact.mjs",
+          "sha256": "39d9df53ac2461962466d5965c5f4d06f08024ceca40605952d8b753b88d41fd",
+          "bytes": 953
+        },
+        {
+          "path": "sites/templates/worker-esm-starter/worker/index.js",
+          "sha256": "2917434bd856c428f5ea636148dfd0161804c14a2f81e019980d573af28ef883",
+          "bytes": 1346
+        }
+      ],
+      "omittedResources": [],
+      "localResourceStatus": "complete",
+      "resourceAdaptation": {
+        "sourceSkillSha256": "34a249750d98e38f676fa391819593ab5c14e5f46f9137832a8c49180d47022d",
+        "sourceKind": "account2 openai-curated-remote/sites plugin cache; not fixed ASAR members",
+        "sourcePluginVersion": "1.1.2",
+        "sourceIntegrityManifestSha256": "64f51adbdaab1f53a9ac7c46a4cf41d0d24290ed356633147d37b94de4779c97",
+        "changes": [
+          "Complete original templates, preparation helper, lifecycle scripts and pnpm metadata retained with source integrity checks",
+          "Three helper references relocated from plugin skills/sites layout into this installed skill",
+          "Loopback-only local preview added for buildless static sites and the original dependency-free Worker ESM starter",
+          "Sites support tree included in this standalone remix skill; relative references point inside that tree"
+        ]
+      },
+      "localRuntime": {
+        "node": ">=22.13.0",
+        "workerEsmDependencies": [
+          "npm",
+          "Bash"
+        ],
+        "packagingDependencies": [
+          "tar"
+        ],
+        "vinextDependencies": "Exact package-lock.json dependencies; not installed in the ChatNPD source tree",
+        "validation": "Local setup/build/preview/archive; hosted registration, synchronization, storage, authentication, remix and deployment require actual native Sites tools"
+      }
+    },
+    {
+      "id": "maintain-space",
+      "kind": "skill",
+      "name": "maintain-space",
+      "description": "Reconcile new evidence into existing ChatGPT Pages or a Space when the user requests upkeep. For a direct text correction, use write-page. Do not use for ordinary chat drafts, writing, or advice, or treat a selected Page as a request to save. Schedule future upkeep only when requested.",
+      "group": "云页面",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.26",
+      "dependency": "原版云页面工具及账号服务",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "53570e6cb8663d370dce15ed0d67208876c3b13015832c352daa759213e7378e",
+          "bytes": 6600
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "3c7b43e378888955e9be6f02133b7522a0614f94f86d7066d72322ce2dc71325",
+          "bytes": 239
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "manage-schedules",
+      "kind": "skill",
+      "name": "manage-schedules",
+      "description": "Review a ChatGPT Space page and its schedules, recommend useful recurring work, and create, update, or remove scheduled automations.",
+      "group": "云页面",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.26",
+      "dependency": "原版云页面工具及账号服务",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e0a464a83f15a6e896c5536cab775f667ebd0dd61eb64fe3c877a41935d64bd9",
+          "bytes": 7719
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "502b266f394596a35919f7d77948e803fecc8f0ab7044893918b87a6fa8e45f6",
+          "bytes": 201
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "organize-space",
+      "kind": "skill",
+      "name": "organize-space",
+      "description": "Organize existing ChatGPT Pages and Space structure when the user requests changes to that structure. Do not use for ordinary chat drafts or advice; a selected Page alone does not authorize reorganization. A narrow text edit does not need this workflow.",
+      "group": "云页面",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.26",
+      "dependency": "原版云页面工具及账号服务",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "fe553fb15809c972ae528d64917489e958f8cbf9432629caa79fd6da6b207da4",
+          "bytes": 8959
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "a6e28b204d44f1312cdf715a73c9dacfda8b3d742ed5a57ef926bf4a15219f8f",
+          "bytes": 235
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "write-page",
+      "kind": "skill",
+      "name": "write-page",
+      "description": "Create or edit requested Page/Space content, or use for prose you have already decided to save as a standalone Markdown file, only if the user did not explicitly request a Markdown file. Honor established formats, destinations, and repository documentation. A selected Page alone does not authorize a write.",
+      "group": "云页面",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.26",
+      "dependency": "原版云页面工具及账号服务",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "39cb2ab7aa056cd00a38067f833cf5a7f19206e104e58320fc113ba699c14493",
+          "bytes": 10721
+        },
+        {
+          "path": "writing_quality.md",
+          "sha256": "13923774ee99756b3cce6ee94b7378f6db94fc5f632bb814ff4cba82c73eee8a",
+          "bytes": 7719
+        },
+        {
+          "path": "references/edit-requests.md",
+          "sha256": "b57bcdede9f3ebd132949a0171f0506e5dafa32c6a2b44d67618e35aef7bf2e9",
+          "bytes": 11486
+        },
+        {
+          "path": "references/page-content.md",
+          "sha256": "9b8dda798dee0bca977746111fac1bd21a7486a55dd828d371f34dca3dee7e07",
+          "bytes": 21478
+        },
+        {
+          "path": "references/artifact-runtime.md",
+          "sha256": "862275f55b7937cda4618d07dd612a515b48619c01e5bd95b05a492a0eb546b6",
+          "bytes": 1588
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "b33464c83ab6cf5506a5097fb96ff13a0e3956a4ddf852b5c538b46580fa27a0",
+          "bytes": 252
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "create-pet",
+      "kind": "skill",
+      "name": "create-pet",
+      "description": "Create, repair, validate, preview, upload, or activate an animated v2 pet in ChatGPT Work mode from a character idea, brand cue, or reference image. Use for new ChatGPT Pets, custom mascots, non-pixel styles, and unattached sprite sheets requiring nine animation states plus sixteen look directions. Preserve Library artifacts and Pets MCP lifecycle behavior. Exclude real pets, standalone images, and other-app pets; clarify before invoking.",
+      "group": "工作宠物",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.6",
+      "dependency": "本地处理需要 Python 3.10+ 与 Pillow；新图像需要支持的图像模型；上传、创建和启用需要已连接的工作宠物工具与账号权限",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "16690f3d631222d7479bd052c7fda536b4553224a61109fe663f414605d3e27a",
+          "bytes": 219
+        },
+        {
+          "path": "references/animation-rows.md",
+          "sha256": "d27b08d599e73cf6a65a03d2b8ad49e9ad408e18292636164e7b2d2f1815615f",
+          "bytes": 2583
+        },
+        {
+          "path": "references/sprite-sheet-contract.md",
+          "bytes": 22252,
+          "sha256": "88d05bfbc76c3a2a64d128cafe5792cc43f78170fee85496d50cb3925934d093"
+        },
+        {
+          "path": "references/upload-session.md",
+          "bytes": 1215,
+          "sha256": "59afd4f37755ce5cda6a49ec2f31c6f8c5f3df271c18f6c4073012b70d37e6e6"
+        },
+        {
+          "path": "scripts/assemble_extended_atlas.py",
+          "bytes": 21681,
+          "sha256": "a8684c22e9409f1add388688218c8fa7e267b88b91fcb3edc3280dc87ebf1c3e"
+        },
+        {
+          "path": "scripts/combine_direction_blind_verdicts.py",
+          "bytes": 1962,
+          "sha256": "4dad56adaad032a4e6d070494b0ab2ca316429cf69363450f9fbf7135d1c2d42"
+        },
+        {
+          "path": "scripts/compose_atlas.py",
+          "bytes": 5756,
+          "sha256": "d690f42252746b3306007b269168e62cff08b36d58e9aef246b78d986b6a10d5"
+        },
+        {
+          "path": "scripts/compose_cardinal_anchor_strip.py",
+          "bytes": 1401,
+          "sha256": "e67ac9816a909cad136189bf23eddf8b16e0fcb430ade2262556bbd12db2bca5"
+        },
+        {
+          "path": "scripts/derive_running_left_from_running_right.py",
+          "bytes": 5183,
+          "sha256": "ae42859720220fe8a407fc0dfff06e8344e535c6c8019220b1f63db7714baa77"
+        },
+        {
+          "path": "scripts/despill_chroma_edges.py",
+          "bytes": 10839,
+          "sha256": "dc93a5e752f4100e55010205462a8e7272bac451ee7e29b525abd6157a7fe309"
+        },
+        {
+          "path": "scripts/extract_cardinal_anchors.py",
+          "bytes": 5006,
+          "sha256": "55434d06bc328b1879d98c821f2586963910f89926f4dcbe92682b25555a8cde"
+        },
+        {
+          "path": "scripts/extract_strip_frames.py",
+          "bytes": 14090,
+          "sha256": "af2cfea385189df30674c91f4658a49e5b51e58471057fbca0b3319cf932c75e"
+        },
+        {
+          "path": "scripts/inspect_frames.py",
+          "bytes": 9456,
+          "sha256": "d8a43f01970c511c74f77d256c2c81d41e70cfb7ec234f5bbd76b60b3ebbdfe4"
+        },
+        {
+          "path": "scripts/make_contact_sheet.py",
+          "bytes": 3450,
+          "sha256": "721399a805ae58d91a85a4d27e8bb3503eb20f4132fe4261e83acc166adc6a56"
+        },
+        {
+          "path": "scripts/make_direction_blind_qa_sheet.py",
+          "bytes": 5370,
+          "sha256": "52f2a29251872449fed51c7744c3f9f503274ee288eb23efc29a2c568b0d52bd"
+        },
+        {
+          "path": "scripts/make_direction_qa_sheet.py",
+          "bytes": 4929,
+          "sha256": "ed09a31b3bc9b68f929a7a85be367c5b7d5639215260f98af6c97df896197908"
+        },
+        {
+          "path": "scripts/measure_direction_continuity.py",
+          "bytes": 6706,
+          "sha256": "e24b7065af82eab5638f1fcdeb627d497391a2f1e9ba19801827d1db3a6d8c2d"
+        },
+        {
+          "path": "scripts/prepare_pet_run.py",
+          "bytes": 51327,
+          "sha256": "cf806ef4bed67b6ca0a568fdc3a47b178272a82d1ce5949ebc2b3c59e4f253d9"
+        },
+        {
+          "path": "scripts/render_animation_previews.py",
+          "bytes": 2549,
+          "sha256": "5fe50707052f815964cc5bfc35addc79b2d55f3331fc7562645e56835211a400"
+        },
+        {
+          "path": "scripts/validate_atlas.py",
+          "bytes": 10678,
+          "sha256": "cd28f7e3ed4fc7d879239cbf4d4a5ae1fb603f457b14560ef2c8e15899507b6b"
+        },
+        {
+          "path": "scripts/validate_direction_blind_verdicts.py",
+          "bytes": 3836,
+          "sha256": "7871667432918e0ffcdbb9beaf88a01c0af4b9e2809c5000f7b533a9ddc6e13d"
+        },
+        {
+          "path": "scripts/validate_pet_quality.py",
+          "bytes": 12965,
+          "sha256": "2e83db1c5a2a16d4ddc3ef22c4c9856310c438a8426bad99f962f99e9597e555"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "47d82bfa069bec655ab5104808a7152971e2f0841647c75fb8f27e50784388a3",
+          "bytes": 17775
+        }
+      ],
+      "omittedResources": [],
+      "localResourceStatus": "complete",
+      "resourceAdaptation": {
+        "sourceSkillSha256": "841354fb8116f8fdfd3b643b30828f5180196c594d3fed9b669b948b88892af1",
+        "changes": [
+          "Shared Markdown contracts copied into the skill directory and relative links rewritten",
+          "Python 3.10+ runtime requirement made explicit; all 18 original scripts copied without edits"
+        ]
+      },
+      "localRuntime": {
+        "python": ">=3.10",
+        "pythonPackages": [
+          "Pillow"
+        ],
+        "validation": "local preparation and structural checks; image generation and remote pet lifecycle require their actual tools"
+      }
+    },
+    {
+      "id": "pets",
+      "kind": "skill",
+      "name": "pets",
+      "description": "List, inspect, select, download, or delete animated pets in ChatGPT Work mode. Use for an explicit pet in ChatGPT or established ChatGPT Pets context. Exclude real-world and other-app pets; clarify before invoking.",
+      "group": "工作宠物",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.6",
+      "dependency": "工作宠物工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1bf5d45fd6a6390aab777229293fb05cef7cf898aac882f8955e40c378e52fcd",
+          "bytes": 3552
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "2570b140c41a0080edcdb323235690ae8f18b0e3c40dbe08a7dc57ce006b8cf2",
+          "bytes": 204
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "update-pet",
+      "kind": "skill",
+      "name": "update-pet",
+      "description": "Inspect, validate, preview, repair, or update a custom pet in ChatGPT Work mode, including its name, description, or sprite sheet. Use for a pet in ChatGPT or established ChatGPT Pets context. Exclude real-world and other-app pets; clarify before invoking.",
+      "group": "工作宠物",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.6",
+      "dependency": "本地校验和预览需要 Python 3.10+、Pillow 与 create-pet 脚本；下载、更新和启用需要已连接的工作宠物工具与账号权限",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "b031edf7b860302fc56ff938ee90906dd09e9d6c3e44447847a068417eaf80b9",
+          "bytes": 220
+        },
+        {
+          "path": "references/sprite-sheet-contract.md",
+          "bytes": 22252,
+          "sha256": "88d05bfbc76c3a2a64d128cafe5792cc43f78170fee85496d50cb3925934d093"
+        },
+        {
+          "path": "references/upload-session.md",
+          "bytes": 1215,
+          "sha256": "59afd4f37755ce5cda6a49ec2f31c6f8c5f3df271c18f6c4073012b70d37e6e6"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "724c7f6aa35c93748f5531d4ce50b590054526987ed4005ad3d33eb454e58e6c",
+          "bytes": 4260
+        }
+      ],
+      "omittedResources": [],
+      "localResourceStatus": "complete",
+      "resourceAdaptation": {
+        "sourceSkillSha256": "c63c98d67b6ad781a72a8f9837ba1fb5e2d2a8054a2562e4025890a97d8a0e67",
+        "changes": [
+          "Shared Markdown contracts copied into the skill directory and relative links rewritten"
+        ]
+      },
+      "localRuntime": {
+        "python": ">=3.10",
+        "pythonPackages": [
+          "Pillow"
+        ],
+        "validation": "local preparation and structural checks; image generation and remote pet lifecycle require their actual tools"
+      }
+    },
+    {
+      "id": "plugin-management",
+      "kind": "skill",
+      "name": "plugin-management",
+      "description": "Discover and suggest relevant plugins, inspect app permissions and dependencies, and manage plugin connections or removal. Use when the user asks about plugins or when a task would materially benefit from an external app, account, service, or data source that available tools cannot access.",
+      "group": "插件管理",
+      "source": "原版技能资源",
+      "sourceVersion": "0.1.0",
+      "dependency": "原插件管理工具",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "653841cc21205269f08b0ce135891e1518dac616a766bcfb0b57d788d3f68b10",
+          "bytes": 2983
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "lark-approval",
+      "kind": "skill",
+      "name": "lark-approval",
+      "description": "飞书审批：查询和处理审批待办/已办/实例，搜索可发起审批定义、查看定义详情并发起原生审批实例。当用户要处理审批任务、查看审批实例、搜索或发起审批时使用。审批待办不是飞书任务；非审批类待办走 lark-task。不负责创建审批定义；三方审批定义不走原生提单。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.2.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "aeab55c521448ca51081e5802b7a1d764bd5a449f99c7d4ff8db8200e7b0666e",
+          "bytes": 7275
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-apps",
+      "kind": "skill",
+      "name": "lark-apps",
+      "description": "妙搭（Spark/Miaoda）应用开发与托管：应用创建、本地全栈开发、云端生成迭代、创意设计（UI mockup / 可交互原型 / 线框图 / 落地页 / 仪表盘 / 幻灯片 deck / 视觉探索）、AI相关能力和飞书平台能力或者其他外部能力集成、日志/Trace/监控指标/PV/UV 查询、环境变量管理、应用协作者与协作权限设置、应用角色与成员管理、自动化触发器（定时/记录变更/Webhook/飞书审批）。当用户要开发/新建一个系统·工具·平台·应用，或要本地开发 / 云端开发 / 修改 / 部署 / 发布 / 上线 / 拿可分享链接，或用 HTML 做页面·网站·部署到妙搭，或要设计 / design / mockup / prototype / wireframe / 做 PPT / deck / 视觉探索，或提到妙搭/Spark/Miaoda（应用运行时域名形如 *.aiforce.cloud）、应用数据库、应用文件存储、开放 API Key、可见范围、应用协作者/开发权限、应用角色/角色成员、线上日志、接口请求量、错误量、延迟、访问量、环境变量、给妙搭应用配自动化任务/定时触发/审批通过后自动触发时使用。不负责普通云盘文件上传（lark-drive）、飞书文档编辑（lark-doc）、原生幻灯片创建（lark-slides）。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ff9f4fe39258c4330f8f691512bd050080b7cc3412272a403181b935642ad5f8",
+          "bytes": 25342
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-attendance",
+      "kind": "skill",
+      "name": "lark-attendance",
+      "description": "飞书考勤打卡：查询自己的考勤打卡记录",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "374245f0ea245369be517a7a652ccf31ffb798d553247008a7dc33ef8514540d",
+          "bytes": 1928
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-base",
+      "kind": "skill",
+      "name": "lark-base",
+      "description": "飞书多维表格（Base）操作：建表、字段、记录、视图、统计、公式/lookup、表单、仪表盘、应用模式（BaseApp/AppMode 页面与组件）、Workspace 目录、workflow、角色权限、模板中心（多维表格模板分类/列表/搜索）；遇到 Base/多维表格/bitable、BaseApp/AppMode、/base/ 或 /app/ 链接时使用。BaseApp 不走 lark-apps；文件导入/导出转 lark-drive，认证/授权转 lark-shared。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.2.21",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "5b2ea7c715896cf3cdccf142cc3b05fead98c49215b113b9cd7b370bbd754d48",
+          "bytes": 24077
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-calendar",
+      "kind": "skill",
+      "name": "lark-calendar",
+      "description": "飞书日历：管理日历日程和会议室。查看/搜索日程、创建/更新日程、管理参会人、查询忙闲和推荐时段、预定会议室。当用户需要查看日程安排、创建/修改会议、查询/预定会议室时使用。不负责：查询过去的视频会议记录（走 lark-meeting）、待办任务（走 lark-task）。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "72bf051a308df24db601060c62ce92a35ac25099c064add0d0b541b2c25fa686",
+          "bytes": 18172
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-contact",
+      "kind": "skill",
+      "name": "lark-contact",
+      "description": "飞书 / Lark 通讯录:按姓名 / 邮箱解析成 open_id,或按 open_id 反查姓名 / 部门 / 邮箱 / 联系方式 / 个人状态 / 签名,以及按关键词搜索当前用户可见的机器人 / 智能体(agent)。当用户提到一个名字要下一步发消息 / 排日程,或拿到 open_id 想查具体信息时使用。不负责部门树遍历、按部门列员工、组织架构图,这类需求走原生 OpenAPI。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "b78ee5c17d4eff720ce72222c3b44e1171bb9bd596ac136fbc41640ff167fb3b",
+          "bytes": 4065
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-doc",
+      "kind": "skill",
+      "name": "lark-doc",
+      "description": "飞书云文档（Docx / Wiki）内容操作：读取、创建、编辑文档，插入或下载图片附件，以及操作思维笔记。用户提供文档 URL/token（包括 doubao.com 的 /docx/、/wiki/）时使用；按 URL 路径/token 而非域名路由。文档内嵌资源按读取参考中的统一规则分流。独立评论操作走 lark-drive；随正文读取评论使用 docs +fetch。表格或 Base 内部数据操作不在本 skill。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.94",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "9139c157e050d8b5bd8faace8d4e35a7e850db943c254427893202ec62b042e1",
+          "bytes": 4310
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-drive",
+      "kind": "skill",
+      "name": "lark-drive",
+      "description": "飞书云空间（云盘/云存储）：管理 Drive 文件和文件夹，包含上传/下载、创建文件夹、复制/移动/删除、查看元数据、查询权限设置、评论/权限/订阅、标题、版本、飞书文档密级标签（secure labels）和本地文件导入。用户需要整理云盘目录、处理云空间资源 URL/token、判断链接类型/真实 token/标题，或导入 Word/Markdown/Excel/CSV/PPTX/.base 为 docx/sheet/bitable/slides 时使用；doubao.com 云空间 URL/token 也按资源路径和 token 路由，不回退 WebFetch。不负责：文档内容编辑（走 lark-doc）、表格/Base 表内数据操作（走 lark-sheets/lark-base）、知识空间节点/成员管理（走 lark-wiki）、原生 Markdown 文件读写/patch/diff（走 lark-markdown）。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "9aadf8ef06f7dc59f24b1a35512c75f3174e06554ae9832552d82fcd6808f9c5",
+          "bytes": 25552
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-event",
+      "kind": "skill",
+      "name": "lark-event",
+      "description": "Lark/Feishu real-time event listening / subscribing / consuming: stream events as NDJSON via `lark-cli event consume <EventKey>` (covers IM messages/reactions/chat changes, Approval status changes, Task updates, VC meeting started/joined/ended, Minutes generated, Whiteboard updated, etc.). Use for Lark bots, real-time message processing, long-running subscribers, streaming webhook/push handlers. Supports `--max-events` / `--timeout` bounded runs and a stderr ready-marker contract — designed for AI agents running as subprocesses.",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "fb9e0825742b9fb23113469aeec817e94efad28a2021186632ac65b869fc2757",
+          "bytes": 11778
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-im",
+      "kind": "skill",
+      "name": "lark-im",
+      "description": "飞书即时通讯：收发消息和管理群聊。发送和回复消息、搜索聊天记录、管理群聊成员、上传下载图片和文件、管理表情回复、发送应用内/短信/电话加急、发送和处理交互卡片（Interactive Card）、监听卡片按钮回调（card.action.trigger）。当用户需要发消息、查看或搜索聊天记录、下载聊天中的文件、查看群成员、搜索群、创建群聊或话题群、管理标记数据、管理 Feed 置顶（添加/移除/查询置顶会话）、管理标签数据、处理卡片回调时使用。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ead9206827b79482c938db0255a1dbc1bb33fecae7bc4e74d96df40595addaa7",
+          "bytes": 24840
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-mail",
+      "kind": "skill",
+      "name": "lark-mail",
+      "description": "飞书邮箱：Use when user mentions 起草邮件、写邮件、草稿、发送/回复/转发邮件、查阅邮件、看邮件、搜索邮件、邮件文件夹、邮件标签、邮件联系人、监听新邮件、邮件收信规则等；use for mail/email intent only. Do not use for docs/sheets/calendar/auth setup/pure contact lookup/IM chat tasks.",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "d195b91112065cf10f046e82ea093f5b90e770a718d23c22a6f3b650fcddcb77",
+          "bytes": 26223
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-markdown",
+      "kind": "skill",
+      "name": "lark-markdown",
+      "description": "飞书 Markdown：查看、创建、上传、编辑和比较飞书中的原生 Markdown 文件。当用户要操作飞书 Markdown 文件，或比较其远端版本及本地草稿时使用。纯本地 Markdown 文件操作不触发本 skill。不负责将 Markdown 导入为飞书在线文档，也不负责文件搜索、权限、评论、移动、删除等云空间管理操作。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.2.2",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "db51089173f00e5e26f60e8302ed043a8513dd4d55bc52c6e3b904c6e2b5a1a5",
+          "bytes": 5279
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-meeting",
+      "kind": "skill",
+      "name": "lark-meeting",
+      "description": "飞书视频会议：查询会议记录与会议产物(纪要/逐字稿/妙记)、妙记搜索/上传/下载/编辑、机器人参与会议；查询进行中的会议、实时会议内容(发言/聊天/共享文档)问答(会上/会里)、发送会中聊天/表情；基于 meeting_id、meeting_no、event_id、note_id、minute_token、vc-node-id 或妙记 URL 查询相关信息。预约会议、忙闲和会议室管理走 lark-calendar。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "7c02edd6c35bb7960735da37a3b39a224eea6e928a540d6323991930263104e2",
+          "bytes": 12446
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-minutes",
+      "kind": "skill",
+      "name": "lark-minutes",
+      "description": "仅当用户或上游配置显式指定 lark-minutes 时使用，相关请求统一交由 lark-meeting 技能处理。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0ed48d55199438e6650c2b9213d6922d0397b349590476254e623ec37a5c4665",
+          "bytes": 769
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-note",
+      "kind": "skill",
+      "name": "lark-note",
+      "description": "仅当用户或上游配置显式指定 lark-note 时使用，相关请求统一交由 lark-meeting 技能处理。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "286183e42b23f6f2ae8d8afd80307713ec19e81c1c1850d2101d4a00370e138d",
+          "bytes": 760
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-okr",
+      "kind": "skill",
+      "name": "lark-okr",
+      "description": "飞书 OKR：管理目标与关键结果。查看和编辑 OKR 周期、目标、关键结果、对齐关系、量化指标和进展记录。当用户需要查看或创建 OKR、管理目标和关键结果、查看对齐关系时使用。不负责：待办任务管理（lark-task）、日程/会议安排（lark-calendar）、绩效评估",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "3c6ff6c1a3a904cffac585608256412911413ecf67e303f660f324bb898f4bf6",
+          "bytes": 15476
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-openapi-explorer",
+      "kind": "skill",
+      "name": "lark-openapi-explorer",
+      "description": "飞书/Lark 原生 OpenAPI 探索：从官方文档库中挖掘未经 CLI 封装的原生 OpenAPI 接口。当用户的需求无法被现有 lark-* skill 或 lark-cli 已注册命令满足，需要查找并调用原生飞书 OpenAPI 时使用。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "a40c2b18ae712a7a29c093cb9ce219604a988313e7c330aa4388c324ed3e1c2d",
+          "bytes": 5241
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-shared",
+      "kind": "skill",
+      "name": "lark-shared",
+      "description": "Use for lark-cli setup/auth tasks: auth login/status/logout, user vs bot identity, business-domain permissions (--domain, including all/docs/drive), missing scopes, revoking authorization, or handling _notice JSON.",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.1.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1d13df5c9f0dd0f5118026489a000dfb6625b4f44ccb6208b18894bfa5fc4a08",
+          "bytes": 4586
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-sheets",
+      "kind": "skill",
+      "name": "lark-sheets",
+      "description": "飞书电子表格：创建和操作电子表格。支持创建表格、管理工作表与行列结构（增删/合并/调整尺寸/隐藏/冻结）、读写单元格（值/公式/样式/批注/单元格图片）、查找替换、多操作批量更新，以及图表、透视表、条件格式、筛选器、迷你图、浮动图片等对象的创建与维护。当用户需要创建电子表格、管理工作表、批量读写或编辑数据、统计汇总与可视化、表格美化、公式计算（含 Excel 公式迁移）、金融/财务建模（DCF、三张表、预算、Sensitivity 等）等任务时使用。若用户是想按名称或关键词搜索云空间（云盘/云存储）里的表格文件，请改用 lark-drive 的 drive +search 先定位资源。当用户给出 doubao.com 的 /sheets/ URL/token 时，也应直接使用本 skill，不要因为域名不是飞书而回退到 WebFetch；路由依据是 URL 路径模式和 token，而不是域名。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "3.1.8",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c3c44a326a94619e152ef37cd03c2c90fcdb35f3dbecda088fb272a551caac9d",
+          "bytes": 46549
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-skill-maker",
+      "kind": "skill",
+      "name": "lark-skill-maker",
+      "description": "创建 lark-cli 的自定义 Skill。当用户需要把飞书 API 操作封装成可复用的 Skill（包装原子 API 或编排多步流程）时使用。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "17c8e075c66930633b409cfe1bdf4a61a38116b6331eb3edbe6f8e6af90e251e",
+          "bytes": 2769
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-slides",
+      "kind": "skill",
+      "name": "lark-slides",
+      "description": "飞书幻灯片：创建和编辑幻灯片。创建演示文稿、读取幻灯片内容、管理幻灯片页面（创建、删除、读取、局部替换）。当用户需要创建或编辑幻灯片、读取或修改单个页面时使用。当用户给出 doubao.com 的 /slides/ URL/token 时，也应直接使用本 skill，不要因为域名不是飞书而回退到 WebFetch；路由依据是 URL 路径模式和 token，而不是域名。不负责：云文档内容编辑（走 lark-doc）、云文档里的独立画板对象（走 lark-whiteboard）、上传或下载普通文件（走 lark-drive）。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "09a38196aef899728201b41afe29db0da9a4357f2d8fab9d1c52eba8782f47e2",
+          "bytes": 28791
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-task",
+      "kind": "skill",
+      "name": "lark-task",
+      "description": "飞书任务：管理任务、清单和任务智能体。创建待办任务、查看和更新任务状态、拆分子任务、组织任务清单、分配协作成员、上传任务附件、注册或注销任务智能体、更新任务智能体的主页数据、写入智能体任务记录。当用户需要创建待办事项、查看任务列表、跟踪任务进度、管理项目清单或给他人分配任务、为任务上传附件文件、注册注销任务智能体、更新智能体主页数据、写入任务记录时使用。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1fc7c59b74a6af0fd8a3a9fcaf32acd157a0cfa3f9d3c32c151884c8e0f32985",
+          "bytes": 13871
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-vc",
+      "kind": "skill",
+      "name": "lark-vc",
+      "description": "仅当用户或上游配置显式指定 lark-vc 时使用，相关请求统一交由 lark-meeting 技能处理。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "f455d6ed481a8ddee13f2ddd1d99fd1234ba41e1e2a79cafa33922edee0300ef",
+          "bytes": 754
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-vc-agent",
+      "kind": "skill",
+      "name": "lark-vc-agent",
+      "description": "仅当用户或上游配置显式指定 lark-vc-agent 时使用，相关请求统一交由 lark-meeting 技能处理。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "37cc7232a1959cc05c529c815b7590f5bf2a6be04b797b8f4dae1f7eb4a8e3fc",
+          "bytes": 772
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-whiteboard",
+      "kind": "skill",
+      "name": "lark-whiteboard",
+      "description": "飞书画板：查询和编辑飞书云文档中的画板。支持导出画板为预览图片、导出原始节点结构、使用多种格式更新画板内容。 当用户需要查看画板内容、导出画板图片、编辑画板时使用此 skill。不负责：飞书云文档内容编辑（lark-doc）、文档内嵌电子表格/Base（lark-sheets / lark-base）。\n",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "334d48a82aa4d0bdddb318583f2314272ffaa85d1297aa90e8573005d729b280",
+          "bytes": 3422
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-wiki",
+      "kind": "skill",
+      "name": "lark-wiki",
+      "description": "飞书知识库：管理知识空间、空间成员和文档节点。创建和查询知识空间、查看和管理空间成员、管理节点层级结构、在知识库中组织文档和快捷方式。当用户需要在知识库中查找或创建文档、浏览知识空间结构、查看或管理空间成员、移动或复制节点时使用。当用户给出 doubao.com 的 /wiki/ URL/token 时，也应直接使用本 skill，不要因为域名不是飞书而回退到 WebFetch；路由依据是 URL 路径模式和 token，而不是域名。不负责：上传文件到知识库节点下（走 lark-drive）、编辑文档/表格/Base 内容（走 lark-doc / lark-sheets / lark-base）。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.3",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c8693360e898d67c79a448aace05c0582246f566b1b4246433ecdf5862153cad",
+          "bytes": 13078
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-workflow-meeting-summary",
+      "kind": "skill",
+      "name": "lark-workflow-meeting-summary",
+      "description": "会议纪要整理工作流：汇总指定时间范围内的会议纪要并生成结构化报告。当用户需要整理会议纪要、生成会议周报、回顾一段时间内的会议内容时使用。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "fb525842222cf75d25987fed0ed820ce0ab20b28ba2f0fb02ef1c86425f59d13",
+          "bytes": 7472
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "lark-workflow-standup-report",
+      "kind": "skill",
+      "name": "lark-workflow-standup-report",
+      "description": "日程待办摘要：编排 calendar +agenda 和 task +get-my-tasks，生成指定日期的日程与未完成任务摘要。适用于了解今天/明天/本周的安排。",
+      "group": "飞书 CLI",
+      "source": "lark-cli 内嵌技能",
+      "sourceVersion": "1.0.0",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "95b62e79ce982e7a0fb3764fe4147d6380dc0dc0afe0cbc454988a3be3852298",
+          "bytes": 4947
+        }
+      ],
+      "omittedResources": [],
+      "runtimeReferences": "lark-cli skills read <skill> <relative-path>"
+    },
+    {
+      "id": "feishu-cli-first",
+      "kind": "skill",
+      "name": "飞书 CLI 优先",
+      "description": "飞书文档、知识库、OKR、消息、表格与云盘任务优先使用本机官方 CLI。",
+      "group": "飞书 CLI",
+      "source": "本机用户技能",
+      "sourceVersion": "current",
+      "dependency": "lark-cli；业务操作需要用户现有授权",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "804cf013e2bc736a93fb99a2652ec1ae4b3107c495b22452d6f98a399e90a71d",
+          "bytes": 1886
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "dingtalk-mcp-tools",
+      "kind": "skill",
+      "name": "钉钉 MCP 操作",
+      "description": "钉钉通讯录、子部门查询与指定成员文本通知。",
+      "group": "国内 MCP",
+      "source": "ChatNPD 能力适配",
+      "sourceVersion": "1.0.0",
+      "dependency": "已配置并连接的钉钉 MCP",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 1295,
+          "sha256": "c6b4c90b87eddc18bea88ed774d29f4c1f08b6db283b46d6c94b5d16cc9921c4"
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "wecom-mcp-tools",
+      "kind": "skill",
+      "name": "企业微信 MCP 操作",
+      "description": "企业微信成员、部门与指定成员应用文本消息。",
+      "group": "国内 MCP",
+      "source": "ChatNPD 能力适配",
+      "sourceVersion": "1.0.0",
+      "dependency": "已配置并连接的企业微信 MCP",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 1144,
+          "sha256": "7514e310cfd0496ce08ebb0f7da3345d682a7c83351340ab77d3369527e99794"
+        }
+      ],
+      "omittedResources": []
+    },
+    {
+      "id": "comein-mcp-first",
+      "kind": "skill",
+      "name": "进门 MCP 优先",
+      "description": "进门云文档、研报、纪要及财经数据工具选择。",
+      "group": "国内 MCP",
+      "source": "ChatNPD 能力适配",
+      "sourceVersion": "1.0.0",
+      "dependency": "用户已有进门 MCP 与权限",
+      "serviceDependent": true,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 811,
+          "sha256": "863a8e1d8efcfe51f0fc18d51f4b297f058da7102f4e21db4640d002c51ec382"
+        }
+      ],
+      "omittedResources": []
+    }
+  ],
+  "adapters": {
+    "chinaMcp": {
+      "path": "adapters/rea-capability-china-mcp.cjs",
+      "sha256": "163b1264bb426d3eaf4c9afa71882736f97034135392e74783288309dd97b8b5"
+    }
+  }
+}

@@ -13,8 +13,11 @@ const app = path.join(root, manifest.app);
 const resources = path.join(app, "Contents/Resources");
 const executable = path.join(app, "Contents/MacOS/Electron");
 const action = process.argv[2] ?? "check";
+const inspectUi = action === "launch" && process.argv[3] === "--inspect-ui";
 assert.ok(["check", "status", "live-read", "launch"].includes(action),
-  "Use: node scripts/chatnpd.mjs check|status|live-read [thread UUID]|launch");
+  "Use: node scripts/chatnpd.mjs check|status|live-read [thread UUID]|launch [--inspect-ui]");
+if (action === "launch") assert.ok(process.argv.length <= (inspectUi ? 4 : 3),
+  "Use: node scripts/chatnpd.mjs launch [--inspect-ui]");
 
 async function digest(file) {
   const hash = createHash("sha256");
@@ -26,9 +29,11 @@ for (const [file, expected] of [
   [executable, manifest.electronSha256],
   [path.join(resources, "codex-cli/CodexCLI.app/Contents/MacOS/codex"), manifest.cliSha256],
   [path.join(resources, "rea-mobile-remote/bridge_v18_compat.py"), manifest.mobileAdapterSha256],
+  ...(manifest.mobileChatHistoryAdapterSha256 ? [[path.join(resources, "rea-mobile-remote/bridge_chat_history.py"), manifest.mobileChatHistoryAdapterSha256]] : []),
   [path.join(resources, "ChatNPD.icns"), manifest.iconSha256],
   [path.join(resources, "native/REA Local Dictation.app/Contents/MacOS/REA Local Dictation"),
     manifest.dictationHelperSha256],
+  ...(manifest.channelCryptoHelperSha256 ? [[path.join(resources, "native/rea-channel-crypto/REA Channel Crypto"), manifest.channelCryptoHelperSha256]] : []),
 ]) {
   assert.ok((await stat(file)).isFile(), `Missing packaged file: ${file}`);
   assert.equal(await digest(file), expected, `Packaged file changed: ${file}`);
@@ -73,9 +78,13 @@ if (action === "check") {
     .some(line => line.startsWith(executable));
   // Launch Services gives the app regular activation policy and a Dock icon.
   // Launching the Mach-O directly can leave it as a Dock-less accessory app.
-  const opened = spawnSync("/usr/bin/open", ["-g", "-a", app],
+  // An explicit development launch enables the existing GUI inspection path.
+  // A running process keeps its current startup flags; it is never restarted.
+  const opened = spawnSync("/usr/bin/open", ["-g", "-a", app,
+    ...inspectUi ? ["--args", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=18791"] : []],
     { encoding: "utf8", timeout: 15000 });
   assert.equal(opened.status, 0, opened.stderr);
   console.log(JSON.stringify({ status: alreadyRunning ? "already-running" : "launch-requested",
-    app, alreadyRunning, background: true }));
+    app, alreadyRunning, background: true, inspectionRequested: inspectUi,
+    inspectionAppliesOnNewProcess: inspectUi && !alreadyRunning }));
 }

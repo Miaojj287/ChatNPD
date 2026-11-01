@@ -8,6 +8,7 @@ const path = require("node:path");
 const trustedTeamId = "2DC432GLL2";
 const trustedPeerIdentifiers = new Set(["codex", "node"]);
 let loggedAcceptedLineage = false;
+let lastRejectedLineage = null;
 
 function authorize(addon, socketFd, devMode) {
   const result = addon.authorizeSocketPeer(socketFd, devMode);
@@ -34,7 +35,16 @@ function authorize(addon, socketFd, devMode) {
   } catch {
     return { ...result, reason: "lab-lineage-check-unavailable" };
   }
-  if (!check.authorized) return { ...result, reason: `lab-lineage-${check.reason}` };
+  if (!check.authorized) {
+    const fields = ["peerPid", "parentPid", "grandparentPid", "peerPathMatches", "parentPathMatches", "ownerMatches", "peerIdentityValid", "parentIdentityValid"];
+    const observation = { reason: check.reason };
+    for (const field of fields) if (typeof check[field] === "boolean" || Number.isSafeInteger(check[field])) observation[field] = check[field];
+    if (lastRejectedLineage !== JSON.stringify(observation)) {
+      lastRejectedLineage = JSON.stringify(observation);
+      console.warn("[chatnpd-peer-authorization] local tool lineage rejected", lastRejectedLineage);
+    }
+    return { ...result, reason: `lab-lineage-${check.reason}` };
+  }
   if (!loggedAcceptedLineage) {
     console.warn("[rea-peer-authorization] verified signed peer lineage for local lab", JSON.stringify({
       teamId: result.teamId, signingIdentifier: result.signingIdentifier,

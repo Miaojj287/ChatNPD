@@ -1,0 +1,162 @@
+{
+  "sourcePlugin": "figma",
+  "sourceVersion": "17.0.0",
+  "sourceBoundary": "Matching public account2 plugin-cache resources, read-only; separate from fixed desktop ASAR, no credentials or MCP configuration copied",
+  "originalResources": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "65ee2aa9fd565b47bf627b773986f3c121616825d01c9ded78ea314532f5d10c",
+      "installedSha256": "01527e85407a47018eb910a9a89c4b45827725ccd4f72a001df35fbc03e6440d",
+      "sourceBytes": 24944,
+      "installedBytes": 25261,
+      "sourceMatch": false,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/code-connect-setup.md",
+      "sourceSha256": "878ebecb9f274e172835951b8ffec4dccd51914f09dc95c4f8d16cf925973648",
+      "installedSha256": "878ebecb9f274e172835951b8ffec4dccd51914f09dc95c4f8d16cf925973648",
+      "sourceBytes": 13334,
+      "installedBytes": 13334,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/component-creation.md",
+      "sourceSha256": "dbb955c20d4d041832369c0e086ef31352f9b46c92d12ea2a449695a83166ba9",
+      "installedSha256": "dbb955c20d4d041832369c0e086ef31352f9b46c92d12ea2a449695a83166ba9",
+      "sourceBytes": 38754,
+      "installedBytes": 38754,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/discovery-phase.md",
+      "sourceSha256": "61dc150ac47ea4d227eb78d3e8720e21d51f18bc060c7af3c2f2baeceb8c3e0e",
+      "installedSha256": "61dc150ac47ea4d227eb78d3e8720e21d51f18bc060c7af3c2f2baeceb8c3e0e",
+      "sourceBytes": 21839,
+      "installedBytes": 21839,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/documentation-creation.md",
+      "sourceSha256": "16559b87b5922d249611087e3063f0e64c7b593e34d353f63979630f0bb5c932",
+      "installedSha256": "16559b87b5922d249611087e3063f0e64c7b593e34d353f63979630f0bb5c932",
+      "sourceBytes": 29037,
+      "installedBytes": 29037,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/error-recovery.md",
+      "sourceSha256": "d78ff587d288391ad0811024f9ea0db25bc411c5ba83a0a8cea3ba65f423abfc",
+      "installedSha256": "d78ff587d288391ad0811024f9ea0db25bc411c5ba83a0a8cea3ba65f423abfc",
+      "sourceBytes": 16250,
+      "installedBytes": 16250,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/naming-conventions.md",
+      "sourceSha256": "eae21ca0c6b8d2fa2452d359f3b76a1112cf081cf0096cc29e48fbd60c860369",
+      "installedSha256": "eae21ca0c6b8d2fa2452d359f3b76a1112cf081cf0096cc29e48fbd60c860369",
+      "sourceBytes": 18994,
+      "installedBytes": 18994,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "references/token-creation.md",
+      "sourceSha256": "15b3d4c84d2c677ff6a340e232b8142b7553962ccaf9664226b4b2e64d7118f4",
+      "installedSha256": "15b3d4c84d2c677ff6a340e232b8142b7553962ccaf9664226b4b2e64d7118f4",
+      "sourceBytes": 32717,
+      "installedBytes": 32717,
+      "sourceMatch": true,
+      "restoredMissing": false
+    },
+    {
+      "path": "scripts/bindVariablesToComponent.js",
+      "sourceSha256": "f6492ad075b38bab0ae9a7a0dfb60c58e23a4258f67261f1b166098df58f115c",
+      "installedSha256": "f6492ad075b38bab0ae9a7a0dfb60c58e23a4258f67261f1b166098df58f115c",
+      "sourceBytes": 4026,
+      "installedBytes": 4026,
+      "sourceMatch": true,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/cleanupOrphans.js",
+      "sourceSha256": "525583dc4a560cfd7f725685140210e649dd1c73c7fd076a5ce03fe9e17fddaa",
+      "installedSha256": "525583dc4a560cfd7f725685140210e649dd1c73c7fd076a5ce03fe9e17fddaa",
+      "sourceBytes": 2204,
+      "installedBytes": 2204,
+      "sourceMatch": true,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/createComponentWithVariants.js",
+      "sourceSha256": "3a97251335e4bb5dd833acdd86c1a158d1e4ad2b6780587f1bc453d88aa53d31",
+      "installedSha256": "3a97251335e4bb5dd833acdd86c1a158d1e4ad2b6780587f1bc453d88aa53d31",
+      "sourceBytes": 4679,
+      "installedBytes": 4679,
+      "sourceMatch": true,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/createDocumentationPage.js",
+      "sourceSha256": "28cb9b86c2c26ed91b3fdb688d18e07928c7abc073e1b72dd6c0f0995225381d",
+      "installedSha256": "28cb9b86c2c26ed91b3fdb688d18e07928c7abc073e1b72dd6c0f0995225381d",
+      "sourceBytes": 4738,
+      "installedBytes": 4738,
+      "sourceMatch": true,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/createSemanticTokens.js",
+      "sourceSha256": "e390eb77e996cddcf62fb889eb146cb37f83407c4c83659297d4d1a34c26020f",
+      "installedSha256": "e390eb77e996cddcf62fb889eb146cb37f83407c4c83659297d4d1a34c26020f",
+      "sourceBytes": 3688,
+      "installedBytes": 3688,
+      "sourceMatch": true,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/createVariableCollection.js",
+      "sourceSha256": "7fed413cd2d09acdb80e9a92e20a9afd581aeba4d4754d605862926df8b146d0",
+      "installedSha256": "7fed413cd2d09acdb80e9a92e20a9afd581aeba4d4754d605862926df8b146d0",
+      "sourceBytes": 1408,
+      "installedBytes": 1408,
+      "sourceMatch": true,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/inspectFileStructure.js",
+      "sourceSha256": "d4c73a074cfef2bfe6dc31998b3e9fb4861bfd4e0ae61bcda6165ab05c9f3118",
+      "installedSha256": "4003c6d2dde093da100342114725cc9b97a1be303d6b21dacf40ab0741795d1f",
+      "sourceBytes": 3718,
+      "installedBytes": 2481,
+      "sourceMatch": false,
+      "restoredMissing": true
+    },
+    {
+      "path": "scripts/validateCreation.js",
+      "sourceSha256": "dae970b4d80c4d0994f14c89ad01c04115604444b916a0b8fc342ed262fdfa97",
+      "installedSha256": "fe91d2b91a788ab79a8208ac6ff6ef7651ab25c558332edfa4d5a0110fe124ad",
+      "sourceBytes": 2718,
+      "installedBytes": 2749,
+      "sourceMatch": false,
+      "restoredMissing": true
+    }
+  ],
+  "localAdaptations": [
+    "Restored all eight JavaScript helpers from matching public figma17.0.0 cache; six are byte-identical originals",
+    "validateCreation now awaits getNodeByIdAsync, as required by the bundled PluginAPI declarations",
+    "inspectFileStructure uses one inventory section, exact pageId for components, at most one page selection, and asynchronous style lookup",
+    "Added standalone README covering embedding, object-to-ID projection, fonts, companion skills and actual remote-tool dependencies; corrected the collection return shape in SKILL.md"
+  ],
+  "additionalLocalDocumentation": [
+    "README.md",
+    "resource-provenance.json"
+  ],
+  "remoteOperationsVerified": false
+}

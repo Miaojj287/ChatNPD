@@ -1,0 +1,50 @@
+import {YNt as jsxRuntime, XVt as reactRuntime} from "./app-shared-2cae01273bae.js";
+const messageOf=error=>String(error?.message||"消息内容暂时无法读取，请打开桌面聊天查看。").replace(/^Error invoking remote method '[^']+': (?:Error: )?/,"").slice(0,2000);
+
+export function ChannelMessageContents({channelId,receipt,request,button,openDesktop,onSaved,onSent}){
+ const R=reactRuntime(),J=jsxRuntime(),h=J.jsx,hs=J.jsxs;
+ const [expanded,setExpanded]=R.useState(false),[content,setContent]=R.useState(null),[loading,setLoading]=R.useState(false),[error,setError]=R.useState("");
+ const epoch=R.useRef(0),requestRef=R.useRef(request),pending=R.useRef(false);requestRef.current=request;
+ R.useEffect(()=>{
+  const version=++epoch.current;pending.current=false;
+  if(!expanded)return;
+  setLoading(true);setError("");setContent(null);
+  Promise.resolve().then(()=>requestRef.current({type:"read-message",channelId,receiptId:receipt.id})).then(result=>{
+   if(epoch.current!==version)return;
+   if(result.receiptId!==receipt.id)throw Error("消息记录已变化，请重新打开。");
+   setContent(result);
+  }).catch(cause=>{if(epoch.current===version)setError(messageOf(cause));}).finally(()=>{if(epoch.current===version)setLoading(false);});
+  return()=>{epoch.current++;};
+ },[expanded,channelId,receipt.id,receipt.updatedAt]);
+ const more=async()=>{
+  if(pending.current||loading||content?.pagination?.nextCursor==null)return;
+  const version=epoch.current,cursor=content.pagination.nextCursor;pending.current=true;setLoading(true);setError("");
+  try{
+   const result=await requestRef.current({type:"read-message",channelId,receiptId:receipt.id,cursor});
+   if(epoch.current!==version)return;
+   if(result.receiptId!==receipt.id||result.replyError||result.pagination?.cursor!==cursor||result.pagination.totalCharacters!==content.pagination.totalCharacters)throw Error(result.replyError?.message||"回复内容已变化，请重新打开。");
+   setContent(current=>current?.pagination?.nextCursor===cursor?{...result,text:current.text+result.text}:current);
+  }catch(cause){if(epoch.current===version)setError(messageOf(cause));}
+  finally{if(epoch.current===version){pending.current=false;setLoading(false);}}
+ };
+ const section=(title,text)=>hs("section",{className:"rea-message-channels-record-section",children:[h("h3",{className:"rea-message-channels-section-label",children:title}),h("pre",{className:"rea-message-channels-record-text",children:text})]});
+ const replyMessage=content?.replyError?.message||content?.notice?.text||content?.error||(["queued","running"].includes(receipt.status)?"回复完成后可在这里查看。":receipt.status==="stopped"?"回复已停止，可打开桌面聊天查看已生成的内容。":"此记录没有保存的文本回复。");
+ return hs("div",{className:"rea-message-channels-record",children:[
+  hs("div",{className:"rea-message-channels-inline-actions",children:[button(expanded?"收起内容":"查看消息与回复",async()=>setExpanded(value=>!value),{color:"ghost"}),receipt.sessionId?button("打开桌面聊天",openDesktop,{color:"ghost"}):null]}),
+  expanded?hs("div",{className:"rea-message-channels-record-content",children:[
+   content?.outputFiles?.length?hs("section",{className:"rea-message-channels-record-section",children:[h("h3",{className:"rea-message-channels-section-label",children:"结果文件"}),...content.outputFiles.map(file=>hs("div",{className:"rea-message-channels-output-file",children:[
+    hs("div",{children:[h("p",{className:"rea-message-channels-label",children:file.name}),h("p",{className:"rea-message-channels-hint",children:(file.bytes<1024?file.bytes+" B":(file.bytes/1024).toFixed(1)+" KB")+(file.source.server?" · "+file.source.server:"")})]}),
+    hs("div",{className:"rea-message-channels-inline-actions",children:[button("保存文件",async()=>{const result=await requestRef.current({type:"save-output",channelId,receiptId:receipt.id,outputId:file.id});if(result.saved)onSaved?.();},{color:"secondary"}),receipt.canSendOutput?button((receipt.outputDeliveries??content.outputDeliveries)?.[file.id]?.status==="sent"?((receipt.outputDeliveries??content.outputDeliveries)?.[file.id]?.platformAccepted?"已提交到平台":"文件已发送"):(receipt.outputDeliveries??content.outputDeliveries)?.[file.id]?.status==="sending"?"正在发送":"发回原平台",async()=>{const result=await requestRef.current({type:"send-output",channelId,receiptId:receipt.id,outputId:file.id});if(result.sent)onSent?.(result);},{color:"ghost",disabled:file.outputAvailability?.available===false||(receipt.outputDeliveries??content.outputDeliveries)?.[file.id]!=null}):null]}),
+    receipt.canSendOutput&&file.outputAvailability?.available===false&&!(receipt.outputDeliveries??content.outputDeliveries)?.[file.id]?h("p",{className:"rea-message-channels-hint",children:file.outputAvailability.reason}):null,
+    (receipt.outputDeliveries??content.outputDeliveries)?.[file.id]?.status==="unconfirmed"?h("p",{className:"rea-message-channels-hint",children:"文件发送结果未确认，请检查原平台；不会重复上传。"}):null
+   ]},file.id))]}):null,
+   content?.outputFileWarnings?.length?h("p",{className:"rea-message-channels-hint",children:content.outputFileWarnings.join(" ")}):null,
+   content?hs(R.Fragment,{children:[content.input?.available?section("收到的消息",content.input.text||"此消息只有附件，没有文字。"):h("p",{className:"rea-message-channels-hint",children:content.input?.message||"这条记录未保存提问原文。"}),
+    typeof content.text==="string"&&content.text.length?section("桌面回复",content.text):h("p",{role:"status",className:"rea-message-channels-hint",children:replyMessage}),
+    hs("div",{className:"rea-message-channels-inline-actions",children:[content.pagination?.nextCursor!=null?button("继续读取回复",more,{disabled:loading,loading,color:"secondary"}):content.pagination?.complete&&content.text?button("复制回复",async()=>navigator.clipboard.writeText(content.text),{color:"ghost"}):null]}),
+    content.pagination?.nextCursor!=null?h("p",{className:"rea-message-channels-hint",children:"较长回复分段读取；当前尚未显示全部内容。"}):null]}) :null,
+   loading?h("p",{role:"status",className:"rea-message-channels-hint",children:"正在读取消息内容…"}):null,
+   error?hs("div",{role:"alert",className:"rea-message-channels-feedback text-danger",children:[error,h("p",{className:"rea-message-channels-hint",children:"可以收起后重新打开，或查看对应桌面聊天。"})]}):null
+  ]}):null
+ ]});
+}

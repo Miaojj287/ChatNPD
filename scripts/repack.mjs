@@ -55,6 +55,39 @@ try {
     "Rebuild the native dictation helper after changing its Swift source");
   assert.equal(await digest(dictationBinary), dictationBuild.binarySha256,
     "Native dictation helper differs from its recorded source build");
+  const channelCryptoSource = path.join(source, "native/rea-channel-crypto");
+  const channelCryptoBuild = JSON.parse(await readFile(path.join(channelCryptoSource, "native-build.json"), "utf8"));
+  const channelCryptoBinary = path.join(channelCryptoSource, channelCryptoBuild.binary);
+  assert.equal(channelCryptoBuild.binary, "REA Channel Crypto");
+  assert.equal(await digest(path.join(channelCryptoSource, "main.swift")), channelCryptoBuild.sourceSha256,
+    "Rebuild the channel crypto helper after changing its Swift source");
+  assert.equal(await digest(channelCryptoBinary), channelCryptoBuild.binarySha256,
+    "Channel crypto helper differs from its recorded build");
+  await run("/usr/bin/codesign", ["--verify", "--strict", channelCryptoBinary], { timeout: 10000 });
+  const fileIconSource = path.join(source, "native/rea-download-file-icon");
+  const fileIconBuild = JSON.parse(await readFile(path.join(fileIconSource, "native-build.json"), "utf8"));
+  assert.equal(fileIconBuild.binary, "REA Download File Icon");
+  const fileIconBinary = path.join(fileIconSource, fileIconBuild.binary);
+  assert.equal(await digest(path.join(fileIconSource, "main.swift")), fileIconBuild.sourceSha256,
+    "Rebuild the download file icon helper after changing its Swift source");
+  assert.equal(await digest(fileIconBinary), fileIconBuild.binarySha256,
+    "Download file icon helper differs from its recorded source build");
+  await run("/usr/bin/codesign", ["--verify", "--strict", fileIconBinary], { timeout: 10000 });
+  const signedRuntimeSource = path.join(source, "native/rea-runtime-identities");
+  const signedRuntimes = JSON.parse(await readFile(path.join(signedRuntimeSource, "manifest.json"), "utf8"));
+  assert.equal(signedRuntimes.version, 1);
+  assert.deepEqual(signedRuntimes.entries.map(entry => entry.targetBundle), [
+    "codex-cli/CodexCLI.app", "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
+  ]);
+  for (const entry of signedRuntimes.entries) {
+    assert.ok(!entry.sourceMetadata.includes(path.sep));
+    assert.equal(entry.targetMetadata, entry.targetBundle + "/Contents/Info.plist");
+    assert.ok(entry.targetExecutable.startsWith(entry.targetBundle + "/Contents/MacOS/"));
+    assert.equal(await digest(path.join(signedRuntimeSource, entry.sourceMetadata)), entry.metadataSha256,
+      "The signed runtime metadata differs from its reference");
+    assert.equal(await digest(path.join(resources, entry.targetExecutable)), entry.executableSha256,
+      "The bundled runtime binary differs from its original signature source");
+  }
   const {stdout: importCheck}=await run(process.execPath,
     [path.join(root,"scripts/validate-source-imports.mjs")], {timeout:30000,maxBuffer:1024*1024});
   assert.equal(JSON.parse(importCheck).status,"renderer-imports-valid");
@@ -107,6 +140,8 @@ try {
   const mobileRoot = path.join(resources, "rea-mobile-remote");
   const mobileWeb = path.join(source, "mobile-web");
   const bridgeSource = path.join(mobileRoot, "codex-mobile-bridge-extracted");
+  await cp(path.join(source, "mobile-web/chat-control.js"), path.join(bridgeSource, "web/chat-control.js"));
+  await cp(path.join(source, "mobile-web/index.html"), path.join(bridgeSource, "web/index.html"));
   if (!desktopOnly) {
   const mobileEntries = await readdir(mobileWeb, { withFileTypes: true });
   for (const entry of mobileEntries) {
@@ -134,18 +169,21 @@ try {
   assert.match(treeDigest.trim(), /^[a-f0-9]{64}$/);
   adapter = adapter.replace(/BRIDGE_SOURCE_TREE_SHA256 = '[a-f0-9]{64}'/,
     `BRIDGE_SOURCE_TREE_SHA256 = '${treeDigest.trim()}'`);
+  const chatHistoryAdapter = path.join(source, "mobile-remote/bridge_chat_history.py");
+  const chatHistoryAdapterSha256 = await digest(chatHistoryAdapter);
+  assert.equal((adapter.match(/CHAT_HISTORY_ADAPTER_SHA256 = '[a-f0-9]{64}'/g) ?? []).length, 1);
+  adapter = adapter.replace(/CHAT_HISTORY_ADAPTER_SHA256 = '[a-f0-9]{64}'/,
+    `CHAT_HISTORY_ADAPTER_SHA256 = '${chatHistoryAdapterSha256}'`);
+  await cp(chatHistoryAdapter, path.join(mobileRoot, "bridge_chat_history.py"));
   await writeFile(adapterSource, adapter);
   await writeFile(path.join(mobileRoot, "bridge_v18_compat.py"), adapter);
   const plist = path.join(app, "Contents/Info.plist");
   await run("/usr/bin/python3", ["-c", "import plistlib,sys;from pathlib import Path;p=Path(sys.argv[1]);v=plistlib.loads(p.read_bytes());v['CFBundleURLTypes']=[{'CFBundleURLName':'com.miaoyijun.chatnpd','CFBundleURLSchemes':['chatnpd'],'CFBundleTypeRole':'Editor'}];p.write_bytes(plistlib.dumps(v))", plist]);
-  // macOS permission prompts can use the nested helper's bundle display name.
-  // Keep bundle identifiers and executable paths stable for existing permissions.
-  for (const [relative, displayName] of [
-    ["codex-cli/CodexCLI.app/Contents/Info.plist", "ChatNPD"],
-    ["cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/Info.plist", "ChatNPD Computer Use"],
-  ]) {
-    await run("/usr/bin/python3", ["-c", "import plistlib,sys;from pathlib import Path;p=Path(sys.argv[1]);v=plistlib.loads(p.read_bytes());v['CFBundleDisplayName']=sys.argv[2];v['CFBundleName']=sys.argv[2];p.write_bytes(plistlib.dumps(v))",
-      path.join(resources, relative), displayName]);
+  // The host has its own ChatNPD identity. Nested signed runtime metadata is
+  // sealed by its original signature and must retain those exact bytes.
+  for (const entry of signedRuntimes.entries) {
+    await cp(path.join(signedRuntimeSource, entry.sourceMetadata), path.join(resources, entry.targetMetadata));
+    await run("/usr/bin/codesign", ["--verify", "--strict", path.join(resources, entry.targetBundle)], { timeout: 15000 });
   }
   // Stage within the destination filesystem before replacing the live archive.
   await assertDesktopStopped();
@@ -154,6 +192,18 @@ try {
   await cp(dictationBinary, dictationTarget);
   await chmod(dictationTarget, 0o755);
   assert.equal(await digest(dictationTarget), dictationBuild.binarySha256);
+  const channelCryptoTarget = path.join(resources, "native/rea-channel-crypto/REA Channel Crypto");
+  await mkdir(path.dirname(channelCryptoTarget), { recursive: true, mode: 0o755 });
+  await cp(channelCryptoBinary, channelCryptoTarget);
+  await chmod(channelCryptoTarget, 0o755);
+  await cp(path.join(channelCryptoSource, "native-build.json"), path.join(path.dirname(channelCryptoTarget), "native-build.json"));
+  assert.equal(await digest(channelCryptoTarget), channelCryptoBuild.binarySha256);
+  const fileIconTarget = path.join(resources, "native/rea-download-file-icon/REA Download File Icon");
+  await mkdir(path.dirname(fileIconTarget), { recursive: true, mode: 0o755 });
+  await cp(fileIconBinary, fileIconTarget);
+  await chmod(fileIconTarget, 0o755);
+  await cp(path.join(fileIconSource, "native-build.json"), path.join(path.dirname(fileIconTarget), "native-build.json"));
+  assert.equal(await digest(fileIconTarget), fileIconBuild.binarySha256);
   const nextArchive = path.join(resources, "app.build.asar");
   await cp(archive, nextArchive);
   const nextUnpacked = path.join(resources, "app.build.asar.unpacked");
@@ -170,13 +220,26 @@ try {
   await rm(path.join(resources, "app.asar.next.unpacked"), { recursive: true, force: true });
   await run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", app], { timeout: 60000 });
   await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], { timeout: 45000 });
+  assert.equal(await digest(fileIconTarget), fileIconBuild.binarySha256,
+    "Signing changed the download file icon helper identity");
+  for (const entry of signedRuntimes.entries) {
+    await run("/usr/bin/codesign", ["--verify", "--strict", path.join(resources, entry.targetBundle)], { timeout: 15000 });
+    assert.equal(await digest(path.join(resources, entry.targetMetadata)), entry.metadataSha256);
+    assert.equal(await digest(path.join(resources, entry.targetExecutable)), entry.executableSha256);
+  }
   const manifest = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
   Object.assign(manifest, { asarSha256,
     electronSha256: await digest(path.join(app, "Contents/MacOS/Electron")),
     cliSha256: await digest(path.join(resources, "codex-cli/CodexCLI.app/Contents/MacOS/codex")),
     mobileAdapterSha256: await digest(path.join(mobileRoot, "bridge_v18_compat.py")),
+    mobileChatHistoryAdapterSha256: chatHistoryAdapterSha256,
     iconSha256: await digest(path.join(resources, "ChatNPD.icns")),
     dictationHelperSha256: await digest(dictationTarget),
+    channelCryptoHelperSha256: await digest(channelCryptoTarget),
+    downloadFileIconHelperSha256: await digest(fileIconTarget),
+    signedRuntimeIdentities: signedRuntimes.entries.map(entry => ({
+      bundle: entry.targetBundle, metadataSha256: entry.metadataSha256, executableSha256: entry.executableSha256,
+    })),
     packagedAt: new Date().toISOString(),
   });
   await writeFile(path.join(root, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");

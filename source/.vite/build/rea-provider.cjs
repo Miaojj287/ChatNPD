@@ -10,6 +10,8 @@ const { randomUUID } = require("node:crypto");
 const { parse: parseToml } = require("./rea-vendor-smol-toml.cjs");
 const { gatewayBaseUrl, startGateway } = require("./rea-chat-gateway.cjs");
 const { adapter: anthropicAdapter } = require("./rea-anthropic-gateway.cjs");
+const { createWorkResearchBridge } = require("./rea-work-research.cjs");
+const { modelReasoningFields } = require("./rea-model-reasoning.cjs");
 
 const home = process.env.REA_PROVIDER_HOME;
 if (!home || !path.isAbsolute(home) || home !== process.env.CODEX_HOME ||
@@ -44,6 +46,8 @@ const fileApprovalBegin = "# REA_LOCAL_MODEL_FILE_APPROVAL_BEGIN";
 const fileApprovalEnd = "# REA_LOCAL_MODEL_FILE_APPROVAL_END";
 let pendingRestart = false;
 let saveInProgress = false;
+let sharedProviderCatalog = null;
+let workModelRouting = null;
 
 function text(value, label, max = 120) {
   if (typeof value !== "string" || value.trim().length < 1 || value.length > max || /[\r\n\0]/.test(value)) {
@@ -106,6 +110,19 @@ function loadSettings() {
   } catch (error) {
     if (error.code === "ENOENT") return { name: "", model: "", baseUrl: "", wireApi: "responses", contextWindow: 32768,
       supportsImages: false, supportsFileEdits: false, multiAgentV2: false, hasApiKey: false };
+    throw error;
+  }
+}
+function loadCatalogDefaultSettings() {
+  // Listing the Chat catalogue needs only presence metadata. Resolve a real
+  // key through existingSecret only when that default connection is selected.
+  try {
+    const parsed = normalize(JSON.parse(fs.readFileSync(paths.settings, "utf8")));
+    const key = fs.lstatSync(paths.secret, { throwIfNoEntry: false });
+    if (key && (!key.isFile() || key.isSymbolicLink() || key.uid !== process.getuid() || key.mode & 0o077)) throw Error("默认模型密钥文件身份无效");
+    return { ...parsed, hasApiKey: !!key?.size };
+  } catch (error) {
+    if (error.code === "ENOENT") return { name: "", model: "", baseUrl: "", wireApi: "responses", hasApiKey: false };
     throw error;
   }
 }
@@ -224,7 +241,7 @@ function configToml(data, hasApiKey, previous = "") {
   }
   const root = [
     rootBegin,
-    `model = ${q(data.model)}`,
+    `model = ${q(sharedProviderCatalog?.workModels().find(row => JSON.stringify(row.selection) === JSON.stringify(sharedProviderCatalog.publicSnapshot().defaultSelection))?.workModelId ?? data.model)}`,
     'model_provider = "rea_custom"',
     `model_catalog_json = ${q(paths.catalog)}`,
     rootEnd,
@@ -233,12 +250,11 @@ function configToml(data, hasApiKey, previous = "") {
     providerBegin,
     "[model_providers.rea_custom]",
     `name = ${q(data.name)}`,
-    `base_url = ${q(data.wireApi === "responses" ? data.baseUrl : gatewayBaseUrl(home))}`,
+    `base_url = ${q(gatewayBaseUrl(home))}`,
     'wire_api = "responses"',
     "requires_openai_auth = false",
     "supports_websockets = false",
-    ...(hasApiKey || data.wireApi !== "responses"
-      ? ['env_key = "REA_MODEL_API_KEY"'] : []),
+    'env_key = "REA_MODEL_API_KEY"',
     providerEnd,
   ].join("\n");
   const result = `${root}\n${approvalSection ? `\n${approvalSection}\n` : ""}\n${other ? `${other}\n\n` : ""}${provider}\n${filtered.extra ? `\n${filtered.extra}\n` : ""}${agents.extra ? `\n${agents.extra}\n` : ""}`;
@@ -261,7 +277,8 @@ function configToml(data, hasApiKey, previous = "") {
   return result;
 }
 function modelCatalog(data) {
-  const model = { ...modelTemplate,
+  if (sharedProviderCatalog) return sharedProviderCatalog.workCatalogJSON();
+  const model = { ...modelTemplate, ...modelReasoningFields(data.model),
     slug: data.model,
     display_name: data.model,
     context_window: data.contextWindow,
@@ -500,23 +517,61 @@ catch (error) {
   console.warn("[rea-provider] saved model settings are unreadable", error.message);
   current = { wireApi: "responses", baseUrl: "" };
 }
-if (["openai-chat-completions", "anthropic-messages"].includes(current.wireApi) && current.baseUrl) {
-  const startupProviderKey = existingSecret();
-  const gateway = startGateway({ home, upstreamBaseUrl: current.baseUrl,
-    model: current.model, readKey: () => startupProviderKey,
-    ...(current.wireApi === "anthropic-messages" ? { adapter: anthropicAdapter } : {}) });
+function syncWorkModelConfiguration() {
+  if (!sharedProviderCatalog) return;
+  const snapshot = sharedProviderCatalog.publicSnapshot();
+  const rows = sharedProviderCatalog.workModels(), chosen = rows.find(row => JSON.stringify(row.selection) === JSON.stringify(snapshot.defaultSelection)) ?? rows[0];
+  const settings = loadSettings();
+  if (!chosen && (!settings.model || !settings.baseUrl)) return;
+  const data = { ...settings, model: chosen?.workModelId ?? settings.model, name: settings.name || "ChatNPD", contextWindow: settings.contextWindow ?? 32768 };
+  const previous = fs.existsSync(paths.config) ? fs.readFileSync(paths.config, "utf8") : "";
+  const next = configToml(data, true, previous);
+  const write = (filename, contents) => {
+    if (fs.existsSync(filename) && fs.readFileSync(filename, "utf8") === contents) return;
+    const temporary = `${filename}.${randomUUID()}.tmp`;
+    try { fs.writeFileSync(temporary, contents, { mode: 0o600, flag: "wx" }); fs.renameSync(temporary, filename); }
+    finally { try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; } }
+  };
+  sharedProviderCatalog.syncWorkCatalog();
+  write(paths.catalog, sharedProviderCatalog.workCatalogJSON());
+  write(paths.config, next);
+}
+sharedProviderCatalog = require("./rea-chat-provider-catalog.cjs").createChatProviderCatalog({ home,
+  loadDefaultSettings: loadCatalogDefaultSettings, readDefaultKey: existingSecret,
+  onChanged: snapshot => {
+    syncWorkModelConfiguration();
+    for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send("rea:chat:event", { type: "model-catalog", catalog: snapshot });
+  } });
+workModelRouting = require("./rea-work-model-routing.cjs").createWorkModelRouting({ catalog: sharedProviderCatalog,
+  loadDefaultSettings: loadCatalogDefaultSettings, readDefaultKey: existingSecret });
+{
+  const gateway = startGateway({ home, resolveRequest: body => workModelRouting.resolveRequest(body) });
   activeGatewayToken = gateway.token;
   process.env.REA_MODEL_API_KEY = activeGatewayToken;
-} else {
-  const secret = existingSecret();
-  if (secret) process.env.REA_MODEL_API_KEY = secret;
+  require("./rea-native-lifetime.cjs").ownCleanup(() => gateway.server.close());
 }
-ipcMain.handle("chatnpd:help:task-manager", event => { trusted(event); app.showTaskManager(); return true; });
+syncWorkModelConfiguration();
+const providerReturnRoutes = new Map();
+const workResearch = createWorkResearchBridge({ app, home });
+require("./rea-native-lifetime.cjs").ownCleanup(() => { void workResearch.close(); });
+async function getWorkResearchConfigOverrides(context) {
+  try { return await workResearch.configOverrides(context); }
+  catch { console.warn("[rea-work-research] read-only lookup tools unavailable for this local Work connection"); return []; }
+}
+ipcMain.handle("rea:provider:open", (event, input) => {
+  trusted(event);
+  const returnTo = typeof input?.returnTo === "string" && /^\/(?:settings\/models)?$/.test(input.returnTo) ? input.returnTo : "/settings/models";
+  providerReturnRoutes.set(event.sender.id, returnTo);
+  event.sender.send("codex_desktop:message-for-view", { type:"navigate-to-route", path:"/login?reaSettings=1" });
+  return true;
+});
 ipcMain.handle("rea:provider:get", (event) => { trusted(event); return loadSettings(); });
 ipcMain.handle("rea:provider:test", (event, input) => { trusted(event); return test(input); });
 ipcMain.handle("rea:provider:close", (event) => {
   trusted(event);
-  event.sender.send("codex_desktop:message-for-view", { type: "navigate-to-route", path: "/" });
+  const returnTo = providerReturnRoutes.get(event.sender.id) ?? "/";
+  providerReturnRoutes.delete(event.sender.id);
+  event.sender.send("codex_desktop:message-for-view", { type: "navigate-to-route", path: returnTo });
 });
 ipcMain.handle("rea:provider:save", async (event, input) => {
   trusted(event);
@@ -542,5 +597,21 @@ Menu.setApplicationMenu = function (menu) {
   return setApplicationMenu.call(this, menu);
 };
 
+try {
+  const providerCatalog = require("./rea-chat-provider-catalog.cjs").installChatProviderCatalog({ ipcMain, trusted, home,
+    catalog: sharedProviderCatalog, loadDefaultSettings: loadCatalogDefaultSettings, readDefaultKey: existingSecret });
+  require("./rea-chat-modes.cjs").installChatModes({ app, ipcMain, home, loadSettings, readKey: existingSecret, trusted, providerCatalog });
+}
+catch { console.warn("[rea-chat] local chat service unavailable; existing history retained"); }
+
+try { require("./rea-capability-catalog.cjs").installCapabilityCatalog({ ipcMain, home, trusted, nodeExecutable: path.join(process.resourcesPath, "rea-artifact-runtime/bin/node") }); }
+catch { console.warn("[rea-capability] capability catalogue unavailable"); }
+
+try { require("./rea-skill-workbench.cjs").installSkillsWorkbench({ ipcMain, home, trusted }); }
+catch { console.warn("[rea-skills] skill workbench unavailable"); }
+try { require("./rea-plugin-workbench.cjs").installPluginWorkbench({ ipcMain, home, trusted, nodeExecutable: path.join(process.resourcesPath, "rea-artifact-runtime/bin/node") }); }
+catch { console.warn("[rea-plugins] plugin workbench unavailable"); }
+
 module.exports = { normalize, configToml, modelCatalog, loadSettings, save, test,
+  getWorkResearchConfigOverrides,
   ...require("./rea-responses-runtime.cjs") };

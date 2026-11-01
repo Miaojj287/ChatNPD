@@ -1,0 +1,7 @@
+.rea-chat-history-search{box-sizing:border-box;width:100%;margin:.5rem 0;padding:.55rem .75rem;border:1px solid var(--color-border,color-mix(in srgb,currentColor 14%,transparent));border-radius:.65rem;background:transparent;color:inherit;font:inherit;font-size:.85rem}
+.rea-chat-history-search:focus-visible,.rea-chat-history-rename input:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}
+.rea-chat-history-result{padding:.2rem 0;border-bottom:1px solid color-mix(in srgb,currentColor 6%,transparent)}
+.rea-chat-history-result:last-of-type{border-bottom:0}
+.rea-chat-history-snippet{margin:.15rem .65rem .5rem;font-size:.75rem;line-height:1.45;color:var(--color-text-tertiary);overflow-wrap:anywhere}
+.rea-chat-history-rename{display:flex;gap:.3rem;align-items:center;padding:.2rem 0}
+.rea-chat-history-rename input{box-sizing:border-box;flex:1;min-width:0;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:.5rem;background:transparent;color:inherit;padding:.4rem .6rem;font:inherit;font-size:.85rem}

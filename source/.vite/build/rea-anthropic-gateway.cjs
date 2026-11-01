@@ -25,7 +25,9 @@ function contentBlocks(content) {
 }
 
 function toAnthropicRequest(request, definitions) {
-  const chat = toChatRequest(request, definitions);
+  // Internal conversion mode retains native tool_result image blocks instead
+  // of Chat Completions' model-request-only user image carrier.
+  const chat = toChatRequest(request, definitions, { toolOutputProtocol: "anthropic-messages" });
   const system = [];
   const messages = [];
   const append = (role, content) => {
@@ -223,6 +225,10 @@ async function relayAnthropic(response, upstream, model, definitions) {
       usage.output_tokens = event.usage?.output_tokens ?? usage.output_tokens;
     } else if (type === "message_stop") {
       stopped = true;
+      // This is the provider's final message event. Do not wait for EOF
+      // after an already complete message; the guards below still reject
+      // missing start, open blocks and unsupported stop reasons.
+      break;
     } else throw Error(`Unsupported Anthropic stream event: ${type}`);
   }
   if (!started || !stopped || blocks.size ||

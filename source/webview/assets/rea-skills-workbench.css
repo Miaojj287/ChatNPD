@@ -1,0 +1,8 @@
+.rea-skills-workbench{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden;padding:1.5rem}
+.rea-skills-workbench-list{display:flex;flex:1;flex-direction:column;gap:1rem;min-width:0;min-height:0}
+.rea-skills-workbench-detail{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden}
+.rea-skills-workbench-detail-actions{position:absolute;top:1.5rem;inset-inline-end:1.5rem;z-index:1;display:flex;align-items:center;gap:.5rem}
+.rea-skills-workbench-detail ._header_zt50y_12{padding-inline-end:10rem}
+.rea-skills-workbench-detail ._scroll_zt50y_101 pre{max-width:100%;overflow-x:auto}
+.rea-skills-workbench-empty{display:flex;flex:1;flex-direction:column;justify-content:center;align-items:center;gap:.75rem;text-align:center}
+@media(max-width:680px){.rea-skills-workbench{padding:1rem}.rea-skills-workbench-detail-actions{top:1rem;inset-inline-end:1rem}.rea-skills-workbench-detail ._header_zt50y_12{padding-inline-end:7rem}}

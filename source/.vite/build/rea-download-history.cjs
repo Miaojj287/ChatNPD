@@ -10,7 +10,7 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const states = new WeakMap();
 
 function safeState(item) {
-  try { return item.getState(); } catch { return "progressing"; }
+  try { return require("./rea-extension-download-conflicts.cjs").queryState(item); } catch { return "progressing"; }
 }
 
 function snapshot(item, guid, previous) {
@@ -18,11 +18,15 @@ function snapshot(item, guid, previous) {
   const state = safeState(item);
   const startTime = item.getStartTime?.() || previous?.startTime || now;
   const endTime = item.getEndTime?.() || (state === "progressing" ? 0 : now);
-  const savePath = item.getSavePath?.() || previous?.savePath || "";
+  const savePath = require("./rea-extension-download-conflicts.cjs").targetPath(item) || previous?.savePath || "";
   const filename = savePath ? path.basename(savePath) : item.getFilename?.() || previous?.filename || "";
+  const urlChain = item.getURLChain?.() ?? previous?.urlChain;
+  const mimeType = item.getMimeType?.() ?? previous?.mimeType;
   return {
     guid,
     url: item.getURL?.() || previous?.url || "",
+    ...(Array.isArray(urlChain) && urlChain.every(value => typeof value === "string") ? { urlChain: [...urlChain] } : {}),
+    ...(typeof mimeType === "string" ? { mimeType } : {}),
     filename,
     savePath,
     state,

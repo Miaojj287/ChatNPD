@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "reference": "reference/fixed-26.1021.31345/ChatGPT.app",
+  "referenceAsarSha256": "130145706a912db74e4d260ad7538f10f1e05e88af955f9afba42cdf01e64606",
+  "purpose": "Preserve original signed nested runtime metadata while the ChatNPD host owns independent branding and data",
+  "entries": [
+    {
+      "sourceMetadata": "CodexCLI.Info.plist",
+      "targetBundle": "codex-cli/CodexCLI.app",
+      "targetMetadata": "codex-cli/CodexCLI.app/Contents/Info.plist",
+      "metadataSha256": "c40b0e6b87b94ef5a232ab8312678c5db2156428f57c3f3d6c32525373be7f59",
+      "targetExecutable": "codex-cli/CodexCLI.app/Contents/MacOS/codex",
+      "executableSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e",
+      "bundleIdentifier": "com.openai.codex.cli",
+      "changedOnlyNameFields": [
+        "CFBundleDisplayName",
+        "CFBundleName"
+      ]
+    },
+    {
+      "sourceMetadata": "ComputerUse.Info.plist",
+      "targetBundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
+      "targetMetadata": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/Info.plist",
+      "metadataSha256": "0e425f0c98afa3da6672115cfae418e8f424a97b2d8a8eb61489318ba243f666",
+      "targetExecutable": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService",
+      "executableSha256": "47ad8bdd901e4e55de649c319e8590eda3308f5f69c11d75486e13bd90bedeb7",
+      "bundleIdentifier": "com.openai.sky.CUAService",
+      "changedOnlyNameFields": [
+        "CFBundleDisplayName",
+        "CFBundleName"
+      ]
+    }
+  ]
+}
