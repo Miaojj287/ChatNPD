@@ -181,6 +181,10 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     // User-pasted links may be rendered in the in-app browser profile (2026-11-12 agent read parity).
     turnText: threadId => { const messages = store.read(threadId)?.messages ?? []; const last = messages.findLast(message => message?.role === "user"); return typeof last?.text === "string" ? last.text : ""; },
     browserReader: require("./rea-chat-browser-read.cjs").createBrowserReader(),
+    larkReader: require("./rea-chat-lark-read.cjs").createLarkReader({ home }),
+    memory: require("./rea-chat-memory.cjs").createChatMemory({ home }),
+    imageGen: require("./rea-chat-image-gen.cjs").createImageGenerator({ listEnabledModels: () => providerCatalog?.publicSnapshot().enabledModels ?? [],
+      resolveSelection: selection => providerCatalog.resolve(selection), fetchImpl: async (url, options) => { await app.whenReady(); return require("electron").net.fetch(url, options); } }),
     // Local sandboxed Python for analysis and generated files (2026-11-12 agent parity).
     python: require("./rea-chat-python.cjs").createChatPython({ home, threadFiles: threadId => (store.read(threadId)?.messages ?? []).flatMap(message => message?.role === "user" ? message.files ?? [] : []) }) });
   const pluginClientPool = createChatPluginClientPool({ home, samplingSupported:true, onServerRequest:(message,context)=>message?.method==="sampling/createMessage" ? (context?.allowMcpSampling===true&&typeof context.mcpSamplingHandler==="function"?context.mcpSamplingHandler(message,context):Promise.reject(Error("采样没有当前父工具归属"))) : typeof context?.mcpAppFormHandler==="function"?context.mcpAppFormHandler(message,context):elicitation.request(message,context), onServerNotification:elicitation.onServerNotification, onServerReply:elicitation.onServerReply });
@@ -734,7 +738,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
             const toolId = progress.id || `${progress.name}:${activity.tools.length}`;
             let tool = activity.tools.find(tool => tool.id === toolId);
             if (!tool && activity.tools.length < 64) { tool = { id: toolId, name: progress.name, status: "in_progress", startedAt: Date.now() }; activity.tools.push(tool); activity.entries.push({ kind: "tool", id: toolId }); }
-            if (tool) { tool.status = progress.status; if (typeof progress.detail === "string") tool.detail = progress.detail.slice(0, 500); if (Array.isArray(progress.sources)) tool.sources = progress.sources.slice(0, 30); if (typeof progress.label === "string") tool.label = progress.label.slice(0,300); if (["complete", "partial", "error"].includes(progress.status)) tool.endedAt = Date.now(); if (typeof progress.error === "string") tool.error = progress.error.slice(0, 500); }
+            if (tool) { tool.status = progress.status; if (typeof progress.detail === "string") tool.detail = progress.detail.slice(0, 500); if (typeof progress.code === "string") tool.code = progress.code.slice(0, 20000); if (Array.isArray(progress.sources)) tool.sources = progress.sources.slice(0, 30); if (typeof progress.label === "string") tool.label = progress.label.slice(0,300); if (["complete", "partial", "error"].includes(progress.status)) tool.endedAt = Date.now(); if (typeof progress.error === "string") tool.error = progress.error.slice(0, 500); }
             if (tool) applyToolActivity(tool, progress);
           }
           if (progress.citation) addSources([progress.citation]);

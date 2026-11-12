@@ -1,12 +1,12 @@
 {
   "app": "ChatNPD.app",
   "bundleId": "com.miaoyijun.chatnpd",
-  "asarSha256": "4a198423903fb56f4a021671b1cd020633abccba2b0f0f07046c368205d7139b",
+  "asarSha256": "cfa8fbca065587d935300be7386bc8d7a4ea0b9ec1228374ba6ca42d13af9194",
   "electronSha256": "b5698d08ea51a819403dadddafc053c4714a2c27c84bc0cc0faefad2757bb8f0",
   "cliSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e",
-  "mobileAdapterSha256": "501c185bc70acbb7d2dcb8ffb465f3644395ad38e7e425852f5e2b7f9dad22f1",
+  "mobileAdapterSha256": "073f5c298a26aecb5fb96c7637e0f9b7da5c2579089ade2a2d3d9fd0399b7464",
   "iconSha256": "aba16029b5c7417a4faabcfef4c54be7b80ee25d68ff969ad66c4159e325dd9f",
-  "packagedAt": "2026-11-12T11:01:56.002Z",
+  "packagedAt": "2026-11-12T13:37:02.239Z",
   "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c",
   "channelCryptoHelperSha256": "2b4f367f7437302cb232f35fabb803135660098927670833d44dc061f97ba2fe",
   "signedRuntimeIdentities": [
@@ -17,8 +17,8 @@
     },
     {
       "bundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
-      "metadataSha256": "0e425f0c98afa3da6672115cfae418e8f424a97b2d8a8eb61489318ba243f666",
-      "executableSha256": "47ad8bdd901e4e55de649c319e8590eda3308f5f69c11d75486e13bd90bedeb7"
+      "metadataSha256": "afdcd423645523a82fd4edad76ad8c79486e4aab7e3f83af9a953c69e3c824c0",
+      "executableSha256": "469500545c940ecb20541d71a979461ea6bd22e92b513a87fa57eab90cd1061a"
     }
   ],
   "mobileChatHistoryAdapterSha256": "051a0b3c01775b4f5411c23a8279f6929ac5b8c0359293be0904def0a227545d",
@@ -26,8 +26,8 @@
   "safeStorageHelperSha256": "7e81a2c1a1322f6cda15f719aebe34437c1c710fc37fe5c18ad25b4548066524",
   "originalRuntime": {
     "version": "156.0.8078.48",
-    "frameworkSha256": "c9fb4dc95be974c6fe28782468295ef4c996e0ec83313f4c4533485ab23af16e",
-    "launcherSha256": "68e82baebb4d6a8ec2b7f1c8a0cb3b4fec473c8acf9f21f3ffa6497a6ae9d416",
+    "frameworkSha256": "8abcc5583adda4ea4706ccbd16888bd12194b2d1e1f0fa53c2c46a89b06a90bc",
+    "launcherSha256": "cdf8bdfceea929551c9fec4401951e80a1477f03fe08a682884c8a34afbe4e77",
     "entryAlignment": {
       "nameChanged": false,
       "launcherChanged": false,
@@ -40,8 +40,8 @@
     },
     "integrity": {
       "originalFrameworkSha256": "317689e7db4e669bc796ab829396049f28663c00bec3536ca45900cae9987d93",
-      "integrityDigest": "da14d3562327d7aca6aa2a1493d24c2b47610567d164c1313235cef411589f60",
-      "headerSha256": "a3e2a571a9981d4741ffb36848533c90ac2edd6a89f53ae869c98d772b90ecc3",
+      "integrityDigest": "675aaa3b80fad4f052be595eb9f8e03a45387e2c91b9b88305f44ec6228c75be",
+      "headerSha256": "05343a7b9ab3b24d30969ad23998971dcb7770ffbbc94c95f1477dfa900bc15d",
       "controls": "0101",
       "exactMetadataBytes": 32,
       "code": [

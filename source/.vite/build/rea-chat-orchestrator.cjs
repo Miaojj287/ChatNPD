@@ -52,7 +52,8 @@ function requestFor(settings, messages, { definitions = [], now = new Date(), co
   });
   const input = require("./rea-chat-mcp-context.cjs").injectMcpAppContexts(imageMessages(withFileText(nativeAssistantMessages(history)), settings.wireApi, settings.supportsImages), history, settings.wireApi, settings.supportsImages);
   const instructions = chatInstructions({ now, savedReportOnly, profile: savedReportOnly ? null : instructionProfile, toolNames: [...definitions.map(tool => tool.name),...(settings.wireApi==="responses"&&settings.supportsImageGeneration===true?["image_generation"]:[])] })
-    + (savedReportOnly ? "\n\n" + SAVED_REPORT_NOTE : "");
+    + (savedReportOnly ? "\n\n" + SAVED_REPORT_NOTE : "")
+    + (!savedReportOnly && definitions.some(tool => tool.name === "update_memory") ? require("./rea-chat-memory.cjs").savedMemoryPrompt() : "");
   const tools = protocolTools(definitions, settings.wireApi, settings);
   if (settings.wireApi === "responses" && settings.supportsImageGeneration === true) tools.push({type:"image_generation"});
   let suffix, body;
@@ -789,6 +790,11 @@ async function streamChat({ settings, key, messages, compactedContext = null, si
       }
       let modelResult = call.name === "native_research_view" && !isError ? researchViewModelResult(result) : result;
       if (call.name === "python" && !isError) modelResult = require("./rea-chat-python.cjs").modelResultOf(result);
+      if (call.name === "generate_image" && !isError) {
+        const imageGen = require("./rea-chat-image-gen.cjs");
+        pendingImageOutputs.push({ value: imageGen.asImageOutputs(result, toolId), roundIndex, responseId: null });
+        modelResult = imageGen.imageModelResult(result);
+      }
       if (call.name === "native_report_view" && !isError) {
         // The fixed, source-bound carrier is delivered only to the owning
         // transcript. The model receives the outcome, not code to copy again.
@@ -812,7 +818,7 @@ async function streamChat({ settings, key, messages, compactedContext = null, si
       if (admission?.note && !isError && modelResult && typeof modelResult === "object" && !Array.isArray(modelResult)) modelResult = { ...modelResult, clientBudgetNote: admission.note };
       const resultText = JSON.stringify(modelResult);
       if (typeof resultText !== "string" || Buffer.byteLength(resultText) > 1024 * 1024) throw Error("工具结果超过本次上下文限制");
-      research.push({ tool: call.name, toolCallId: toolId, ...(["web_search", "read_webpage"].includes(call.name) ? { arguments: call.arguments } : {}), queriedAt, isError, result: call.name === "python" && !isError ? require("./rea-chat-python.cjs").modelResultOf(result) : result });
+      research.push({ tool: call.name, toolCallId: toolId, ...(["web_search", "read_webpage"].includes(call.name) ? { arguments: call.arguments } : {}), queriedAt, isError, result: call.name === "python" && !isError ? require("./rea-chat-python.cjs").modelResultOf(result) : call.name === "generate_image" && !isError ? require("./rea-chat-image-gen.cjs").imageModelResult(result) : result });
       if (Buffer.byteLength(JSON.stringify(research)) > 1024 * 1024) throw Error("本次累计查询结果超过保存限制");
       onResearch?.(research);
       // Only the owning transcript service can accept a tool's UI binding.

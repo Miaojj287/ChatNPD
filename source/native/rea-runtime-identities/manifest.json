@@ -21,9 +21,9 @@
       "sourceMetadata": "ComputerUse.Info.plist",
       "targetBundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
       "targetMetadata": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/Info.plist",
-      "metadataSha256": "0e425f0c98afa3da6672115cfae418e8f424a97b2d8a8eb61489318ba243f666",
+      "metadataSha256": "afdcd423645523a82fd4edad76ad8c79486e4aab7e3f83af9a953c69e3c824c0",
       "targetExecutable": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService",
-      "executableSha256": "47ad8bdd901e4e55de649c319e8590eda3308f5f69c11d75486e13bd90bedeb7",
+      "executableSha256": "469500545c940ecb20541d71a979461ea6bd22e92b513a87fa57eab90cd1061a",
       "bundleIdentifier": "com.openai.sky.CUAService",
       "changedOnlyNameFields": [
         "CFBundleDisplayName",

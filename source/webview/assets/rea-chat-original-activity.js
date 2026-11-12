@@ -102,7 +102,7 @@ function toolItem(tool) {
   // mixed CJK label to its ASCII words); plugin MCP tools use the original
   // server/tool naming.
   return { type: "mcp-tool-call", id, chatGptWorkActivityId: workId, threadId: "chatgpt", callId: workId, functionName: `${server}__${toolName}`,
-    invocation: { server, tool: pair ? toolName : text(tool.name) || toolName, arguments: {} }, ...(pair ? {} : { toolDisplay: { title: label } }),
+    invocation: { server, tool: pair ? toolName : text(tool.name) || toolName, arguments: typeof tool.code === "string" && tool.code ? { code: tool.code } : {} }, ...(pair ? {} : { toolDisplay: { title: label } }),
     appContext: null, mcpAppResourceUri: undefined, result: toolResult(tool),
     source: null, durationMs: finite(tool.endedAt) != null && finite(tool.startedAt) != null ? Math.max(0, tool.endedAt - tool.startedAt) : null,
     completed, chatnpdStatus: tool.status, chatnpdStartedAt: finite(tool.startedAt) };
