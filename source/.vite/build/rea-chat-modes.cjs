@@ -196,6 +196,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   require("./rea-channel-chat-approvals.cjs").registerChannelChatApprovals({ store, running, toolApproval });
   require("./rea-channel-result-files.cjs").registerChannelChatOutputs({ store });
   ipcMain.handle("rea:chat:tool-connections", event => { trusted(event); return pluginRegistry.inventory(); });
+  require("./rea-chat-browser-tabs.cjs").installChatBrowserTabs({ ipcMain, trusted });
   ipcMain.handle("rea:chat:tools", async (event, input) => {
     trusted(event); const threadId = id(input?.id);
     if (running.has(threadId)) throw Error("请等待回复结束后再调整工具连接");
@@ -473,7 +474,8 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
         queue.receipts = [...queue.receipts, { id: queued.id, operationId: queued.operationId, status: "sent", requestId }].slice(-64);
       } else if (!planDecision) { thread.draft = ""; thread.draftImages = []; thread.draftFiles = []; delete thread.draftSelectedTextAttachments; delete thread.draftMcpAppSources; }
       if (!thread.messages.length) thread.title = (text || files[0]?.name || images[0]?.name || "附件聊天").slice(0, 60);
-      const user = { id: randomUUID(), role: "user", text, images, files, ...(channelClientMessageId ? { channelClientMessageId } : {}), ...(phoneClientMessageId ? { phoneClientMessageId, phoneAttachmentIds: input.phoneAttachmentIds ?? [] } : {}), ...(pendingSelections.length ? { selectedTextAttachments: pendingSelections } : {}), ...(mcpAppSource ? { mcpAppSource } : {}), ...(mcpAppDraftSources.length ? { mcpAppDraftSources } : {}), createdAt: Date.now(), status: "complete" };
+      const systemHint = regeneration || promptEdit ? null : require("./rea-chat-composer-hints.cjs").checkedSystemHint(input?.systemHint ?? null);
+      const user = { id: randomUUID(), role: "user", text, images, files, ...(systemHint ? { systemHint } : {}), ...(channelClientMessageId ? { channelClientMessageId } : {}), ...(phoneClientMessageId ? { phoneClientMessageId, phoneAttachmentIds: input.phoneAttachmentIds ?? [] } : {}), ...(pendingSelections.length ? { selectedTextAttachments: pendingSelections } : {}), ...(mcpAppSource ? { mcpAppSource } : {}), ...(mcpAppDraftSources.length ? { mcpAppDraftSources } : {}), createdAt: Date.now(), status: "complete" };
       if (planDecision) proposedPlans.commit(thread,planDecision,user,assistant); else proposedPlans.supersede(thread);
       thread.messages.push(user, assistant);
     });
@@ -599,7 +601,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
         presentationContext = { prompt: providedResearchContext.prompt, assessment: providedResearchContext.assessment };
         research = structuredClone(providedResearchContext.observations);
       }
-      await modelStreamChat({ settings, key, messages: regenerateWebSearchHistory(history, webSearch), beforeInputCount:currentInputCompaction?.beforeRound, compactedContext:resumeCheckpoint?null:contextCompaction.context(transcript,settings,key), ...(anthropicTurn?{canonicalHooks:anthropicTurn}:{}), tools: chatTools, beforeModelRound: chatTools.beforeModelRound, signal: controller.signal, assistantId, nativeReportOwner: { threadId, requestId }, providedResearchContext, requestStartedAt: transcript.messages.find(message => message.id === assistantId)?.createdAt,
+      await modelStreamChat({ settings, key, messages: regenerateWebSearchHistory(require("./rea-chat-composer-hints.cjs").systemHintHistory(history), webSearch), beforeInputCount:currentInputCompaction?.beforeRound, compactedContext:resumeCheckpoint?null:contextCompaction.context(transcript,settings,key), ...(anthropicTurn?{canonicalHooks:anthropicTurn}:{}), tools: chatTools, beforeModelRound: chatTools.beforeModelRound, signal: controller.signal, assistantId, nativeReportOwner: { threadId, requestId }, providedResearchContext, requestStartedAt: transcript.messages.find(message => message.id === assistantId)?.createdAt,
         onPresentationSupplement: text => { if (running.get(threadId)?.requestId === requestId) presentationSupplement = text; },
         onResearchAssessment: value => { presentationContext = value; },
         ...(resumeCheckpoint ? { resumeCheckpoint } : {}),

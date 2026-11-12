@@ -2364,3 +2364,6 @@ export { wYr as reaOriginalSelectedTextAttachments, EYr as reaOriginalSelectedTe
 
 export { $2r as reaOriginalComposerExpansion, e4r as reaOriginalComposerExpansionControl,
   i4r as reaOriginalComposerExpansionInit };
+
+// Chat composer system hint chips (original ini/cni with removable tool label).
+export { ini as reaOriginalSystemHintChips, uni as reaOriginalSystemHintChipsInit };

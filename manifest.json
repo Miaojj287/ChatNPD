@@ -1,12 +1,12 @@
 {
   "app": "ChatNPD.app",
   "bundleId": "com.miaoyijun.chatnpd",
-  "asarSha256": "cfa8fbca065587d935300be7386bc8d7a4ea0b9ec1228374ba6ca42d13af9194",
+  "asarSha256": "65f2fa344b597def57602a480b3e322f2a9e9084a38067c1149654869def4401",
   "electronSha256": "b5698d08ea51a819403dadddafc053c4714a2c27c84bc0cc0faefad2757bb8f0",
   "cliSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e",
-  "mobileAdapterSha256": "073f5c298a26aecb5fb96c7637e0f9b7da5c2579089ade2a2d3d9fd0399b7464",
+  "mobileAdapterSha256": "047cc6ac1c31227452c949e5c1087f21403d3bcbdf5b02b6625b53c5b6651d1e",
   "iconSha256": "aba16029b5c7417a4faabcfef4c54be7b80ee25d68ff969ad66c4159e325dd9f",
-  "packagedAt": "2026-11-12T13:37:02.239Z",
+  "packagedAt": "2026-11-12T15:58:44.305Z",
   "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c",
   "channelCryptoHelperSha256": "2b4f367f7437302cb232f35fabb803135660098927670833d44dc061f97ba2fe",
   "signedRuntimeIdentities": [
@@ -26,8 +26,8 @@
   "safeStorageHelperSha256": "7e81a2c1a1322f6cda15f719aebe34437c1c710fc37fe5c18ad25b4548066524",
   "originalRuntime": {
     "version": "156.0.8078.48",
-    "frameworkSha256": "8abcc5583adda4ea4706ccbd16888bd12194b2d1e1f0fa53c2c46a89b06a90bc",
-    "launcherSha256": "cdf8bdfceea929551c9fec4401951e80a1477f03fe08a682884c8a34afbe4e77",
+    "frameworkSha256": "02ef33694c4c55b3dd84a661ff240c81558d4b2854f0cdf3cbf1160023b580ef",
+    "launcherSha256": "10d409d220d700e5b30292ce80a7da68536a2cab494eb524c1e050953b6215dc",
     "entryAlignment": {
       "nameChanged": false,
       "launcherChanged": false,
@@ -40,8 +40,8 @@
     },
     "integrity": {
       "originalFrameworkSha256": "317689e7db4e669bc796ab829396049f28663c00bec3536ca45900cae9987d93",
-      "integrityDigest": "675aaa3b80fad4f052be595eb9f8e03a45387e2c91b9b88305f44ec6228c75be",
-      "headerSha256": "05343a7b9ab3b24d30969ad23998971dcb7770ffbbc94c95f1477dfa900bc15d",
+      "integrityDigest": "c0b3f76eded00d100477282c17cc53df314128be762d4c6e4c579ea928d516aa",
+      "headerSha256": "e2cbc77c11ab0ea0388103a640799febf5ca0a7dfe28d7d87916ed81112b9dbc",
       "controls": "0101",
       "exactMetadataBytes": 32,
       "code": [

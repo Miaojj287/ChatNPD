@@ -2728,3 +2728,6 @@ export { _1 as reaOriginalBlobDownload, Z7o as reaOriginalImageDataBlob };
 
 // Local Chat turn status: original conversation atoms read by Mqr (Edn/wFt).
 export { cP as reaOriginalConversationError, uP as reaOriginalConversationLoaded, yP as reaOriginalConversationStreamRequestId };
+
+// Chat composer system hints (original chatgptConversations composer: search / picture_v2 chips and icons).
+export { rPr as reaOriginalSystemHintIcons, zL as reaOriginalSystemHintIconsInit, Uys as reaOriginalRegisterSlashCommand, Vj as reaOriginalComposerControllerContext, Hj as reaOriginalComposerControllerContextInit };

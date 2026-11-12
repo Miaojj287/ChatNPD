@@ -84,7 +84,7 @@ function createBrowserReader({ electron = () => require("electron"), profiles = 
       contextIsolation: true, nodeIntegration: false, javascript: true, backgroundThrottling: false, spellcheck: false } });
     try {
       const contents = win.webContents;
-      contents.setAudioMuted(true); contents.setFrameRate?.(15);
+      contents.__chatnpdReader = true; contents.setAudioMuted(true); contents.setFrameRate?.(15);
       contents.setWindowOpenHandler(() => ({ action: "deny" }));
       const abort = () => { try { contents.stop(); } catch {} };
       signal?.addEventListener?.("abort", abort, { once: true });

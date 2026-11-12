@@ -29,6 +29,7 @@ import { createOriginalChatUI } from "./rea-chat-original-ui.js";
 import { USE_STOPPING_STATE, stopRequestKey } from "./rea-chat-original-reply-rules.js";
 import { ChatModelMenu } from "./rea-chat-model-menu.js";
 import { ChatToolConnections, ChatToolApproval } from "./rea-chat-plugin-tools.js";
+import { ComposerSystemHints, ChatComposerSuggestions, ChatBrowserTabs, chatSlashCommand, imageGenerationAvailable } from "./rea-chat-composer-tools.js";
 import { ChatOutputFiles } from "./rea-chat-output-files.js";
 import { applyOutputDocumentUpdate, outputDocumentUpdateFromResult } from "./rea-chat-output-document-edit.js";
 import { pendingChatUserInput, ChatUserInput, ChatUserInputHistory } from "./rea-chat-user-input.js";
@@ -186,7 +187,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   const confirmedNative = React.useRef(null);
   const [composerController] = React.useState(() => {
     initializeComposerController();
-    return createComposerController(session.id ? "" : newDraft(), { plainTextMode: true, enableFileMentions: false, enableSkillMentions: false, enableSlashCommands: false, enterBehavior: "enter" });
+    return createComposerController(session.id ? "" : newDraft(), { plainTextMode: true, enableFileMentions: false, enableSkillMentions: false, enableSlashCommands: true, enterBehavior: "enter" });
   });
   const [thread, setThread] = React.useState(null), [threads, setThreads] = React.useState([]);
   const [subagentSelection,setSubagentSelection]=React.useState(null);
@@ -836,7 +837,8 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       if (active.draftMcpAppSources?.length) await api.draft({ id: expectedId, text: submittedDraft, images, files });
       const nativeContexts = await nativeContextsFor(expectedId);
       if (composerController.getText() !== submittedDraft || inlineState.current?.imagesValue !== images || inlineState.current?.filesValue !== files || selectedReplies.ref.current !== selections) throw Error("输入内容已变化，请确认当前草稿后再发送。");
-      const pending = api.send({ id: expectedId, text, images, files, nativeContexts, selectedTextAttachments: selections });
+      const pending = api.send({ id: expectedId, text, images, files, nativeContexts, selectedTextAttachments: selections, ...(systemHint ? { systemHint } : {}) });
+      setSystemHint(null);
       clearedDraft = true;
       fileControl.clear(); imageControl.clear(); selectedReplies.clear(); composerController.setText(""); draftRef.current = ""; saveNewDraft(""); setDraft("");
       const completed = await pending; if (isCurrentSurface() && threadRef.current?.id === expectedId) { adopt(reconcileChatReplySnapshot(threadRef.current, completed), { preserveDraft: true }); await refresh(); }
@@ -1048,6 +1050,17 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   const history = showHistory ? jsx(ChatHistory, { React, jsx, jsxs, api, threads, activeId: thread?.id, disabled: busy || imageControl.loading || fileControl.loading, onOpen: (id, hit) => action(() => openChat(id, hit)), onArchive: item => action(() => archive(item)), onRenamed: async value => { if (threadRef.current?.id === value.id) { threadRef.current = { ...threadRef.current, title: value.title }; setThread(previous => previous?.id === value.id ? { ...previous, title: value.title } : previous); } await refresh(); } }) : null;
   const pendingAppForm=messages.some(message=>(message.mcpAppElicitations??[]).some(row=>["pending","submitted"].includes(row.status)));
   const [modelMenuOpen, setModelMenuOpen] = React.useState(false);
+  // Original composer system hint (search / picture_v2) and browser tab picker.
+  const [systemHint, setSystemHint] = React.useState(null), [showBrowserTabs, setShowBrowserTabs] = React.useState(false);
+  const imageHintAvailable = imageGenerationAvailable(catalog, effectiveModel);
+  React.useEffect(() => { if (systemHint === "picture_v2" && !imageHintAvailable) setSystemHint(null); }, [systemHint, imageHintAvailable]);
+  // Chat slash commands, passed to the original suggestion overlay (not the shared Work registry).
+  const chatSlashCommands = React.useMemo(() => [
+    chatSlashCommand({ id: "chatnpd-search", title: "网页搜索", description: "这条消息先联网搜索", hint: "search", onSelect: () => setSystemHint("search") }),
+    chatSlashCommand({ id: "chatnpd-image", title: "创建图片", description: imageHintAvailable ? "用已配置的图片模型生成图片" : "需要先在设置中添加图片模型", hint: "picture_v2", enabled: imageHintAvailable, onSelect: () => setSystemHint("picture_v2"), dependencies: [imageHintAvailable] }),
+    chatSlashCommand({ id: "chatnpd-model", title: "模型", description: "切换当前聊天的模型", onSelect: () => setModelMenuOpen(true) }),
+    chatSlashCommand({ id: "chatnpd-browser-tabs", title: "添加浏览器标签页", description: "把内置浏览器中打开的网页加入这条消息", onSelect: () => setShowBrowserTabs(true) }),
+  ], [imageHintAvailable]);
   const blocked = loadingHistory || queueSaving || insertingAppDraft || selectedReplies.saving || attachmentTransfer.loading || imageControl.loading || fileControl.loading || thread?.archived === true || pendingAppForm;
   const hasAttachments = imageControl.images.length > 0 || fileControl.files.length > 0;
   const submitReady = Boolean(configured && !blocked && (draft.trim() || hasAttachments));
@@ -1150,21 +1163,24 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       onResolved: token => { resolveToolApproval(token); void approvalRecovery.current?.synchronize(); }, disabled: loadingHistory }) : jsx(ui.Composer, { composerController, conversationId: thread?.id ?? null, message: messages.at(-1), surface: messages.length ? "thread" : "home", busy, queueReady: busy && !!runningChatRequest(thread), disabled: blocked, submitReady, disableAutoFocus: false,
       interaction: attachmentTransfer.interaction,
       callbacks: { onChange: updateDraft, onSubmit: text => busy ? void enqueueDraft() : void submit(text), onStop: chatBusy(thread) ? stopReply : undefined },
-      slots: { inputIntegrations, attachments, hasVisibleAttachments: hasAttachments || selectedReplies.attachments.length > 0,
+      slots: { header: jsx(ChatComposerSuggestions, { composerController, commands: chatSlashCommands, disabled: loadingHistory }), inputIntegrations, attachments, hasVisibleAttachments: hasAttachments || selectedReplies.attachments.length > 0,
         primaryAction: busy ? jsxs("div", { className: "flex items-center gap-2", children: [
           submitReady && runningChatRequest(thread) ? jsx(ui.PrimaryAction, { ariaLabel: "加入消息队列", disabled: blocked, submitReady, onSubmit: () => void enqueueDraft() }) : null,
           jsx(ui.PrimaryAction, { busy: true, stopping, disabled: loadingHistory || queueSaving, onStop: stopReply }),
         ] }) : undefined,
-        leadingActions: jsx(ui.AttachmentAction, { disabled: imageControl.loading || fileControl.loading, items: [
+        leadingActions: jsxs(React.Fragment, { children: [jsx(ui.AttachmentAction, { disabled: imageControl.loading || fileControl.loading, items: [
           { id: "images", label: imageControl.loading ? "读取图片…" : "添加图片", disabled: blocked || busy && !runningChatRequest(thread) || effectiveModel?.supportsImages !== true, onSelect: () => imageControl.picker.current?.click() },
           { id: "files", label: fileControl.loading ? "读取文件内容…" : "添加文件", disabled: blocked || busy && !runningChatRequest(thread), onSelect: () => fileControl.picker.current?.click() },
+          { id: "web-search", label: "网页搜索", disabled: blocked, onSelect: () => setSystemHint("search") },
+          { id: "create-image", label: "创建图片", disabled: blocked || !imageHintAvailable, onSelect: () => setSystemHint("picture_v2") },
+          { id: "browser-tabs", label: "添加浏览器标签页", disabled: blocked || fileControl.loading || busy && !runningChatRequest(thread), onSelect: () => setShowBrowserTabs(true) },
           { id: "tools", label: thread?.toolConnections?.length ? `聊天工具（${thread.toolConnections.length}）` : "聊天工具", disabled: busy || blocked, onSelect: () => setShowTools(true) },
           { id: "compact-context", label: "压缩上下文", disabled: busy || blocked || !messages.length || !(effectiveModel?.wireApi === "responses" || effectiveModel?.wireApi === "anthropic-messages" && effectiveModel.anthropicCompactionSupported === true && messages.at(-1)?.anthropicCanonical) || !!draft.trim() || hasAttachments || !!selectedReplies.attachments.length || !!thread?.draftMcpAppSources?.length || !!pendingProposedPlan(thread), onSelect: () => void compactContext() },
           ...(thread?.activeCompactionId ? [{ id: "restore-context", label: "使用完整聊天上下文", disabled: busy || blocked, onSelect: () => void compactContext(null, true) }] : []),
           { id: "history", label: "聊天历史", onSelect: () => { setShowHistory(!showHistory); action(refresh); } },
           { id: "find-chat", label: "在聊天中查找", disabled: !messages.length, onSelect: find.open },
           { id: "new-chat", label: "新会话", onSelect: () => action(newChat) },
-        ] }),
+        ] }), systemHint ? jsx(ComposerSystemHints, { hint: systemHint, onRemove: () => setSystemHint(null) }) : null] }),
         modelControl: jsx(ChatPowerPicker, { catalog, selection: thread?.modelSelection, effort: currentReasoning(effectiveModel, selectedEffort), onSelectModel: value => void selectModel(value), onSelectEffort: effort => void selectReasoning(effort), disabled: busy || blocked,
           open: modelMenuOpen, onOpenChange: setModelMenuOpen, pendingImageCount: imageControl.images.length }),
         secondaryActions: jsx(ReaLocalDictation, { composer: composerController, ownerKey: `chat:${session.entryId}`, disabled: busy || blocked }),
@@ -1190,6 +1206,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       ...nativeConfirmation.confirmation, canConfirm: !busy && !loadingHistory && !imageControl.loading && !fileControl.loading && thread?.archived !== true,
       onCancel: nativeConfirmation.cancel, onConfirm: nativeConfirmation.confirm,
     } }),
+    jsx(ChatBrowserTabs, { open: showBrowserTabs, api, disabled: busy || blocked, onClose: () => setShowBrowserTabs(false), onAttach: files => fileControl.add(files) }),
     jsx(ChatToolConnections, { open: showTools, api, selected: thread?.toolConnections ?? [], disabled: busy || blocked, onClose: () => setShowTools(false), onSave: selectTools, onConfigure: () => { setShowTools(false); navigate("/settings/mcp-settings"); } }),
     ui.SourcesPanelHost ? jsx(ui.SourcesPanelHost, { open: sourcesSelection?.threadId === thread?.id && messages.some(message => message.id === sourcesSelection.messageId), title: sourcesSelection?.title, onClose: () => setSourcesSelection(null), children: jsx(ui.SourcesPanel, { message: messages.find(message => message.id === sourcesSelection?.messageId), threadId: thread?.id, sourceContext: sourceContexts.get(sourcesSelection?.messageId) ?? [] }) }) : null,
     planSelection?.threadId===thread?.id&&messages.some(message=>readProposedPlan(message,thread.id)?.id===planSelection.planId)?jsx(ui.SourcesPanelHost,{open:true,title:"计划",closeLabel:"关闭计划",width:480,onClose:()=>void closePlan(),children:jsx(ChatPlanPanel,{React,api,
