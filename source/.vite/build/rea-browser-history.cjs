@@ -9,8 +9,7 @@ const pages = new WeakMap();
 const DAY = 86400000;
 
 function browserSession(session) {
-  return typeof session?.getStoragePath === "function" &&
-    path.basename(session.getStoragePath() || "") === "codex-browser-app";
+  return require("./rea-browser-profiles.cjs").isBrowserSession(session);
 }
 
 function normalizeURL(value) {
@@ -66,10 +65,15 @@ function importVisits(session, rows) {
 }
 
 function attach(session, electron, root) {
-  if (!browserSession(session) || typeof session.searchHistory === "function") return sessions.get(session) ?? null;
+  if (!browserSession(session)) return sessions.get(session) ?? null;
   const existing = sessions.get(session); if (existing) return existing;
+  const nativeSearch = session.searchHistory?.bind(session);
+  const nativeRemoveEntries = session.removeBrowsingHistoryEntries?.bind(session);
+  const nativeTopSites = session.topSites;
+  const nativeFavicons = session.faviconService;
+  const compat = require("./rea-browser-data-compat.cjs");
   if (typeof root !== "string" || !path.isAbsolute(root)) throw new Error("Browser history requires an absolute profile root");
-  const directory = path.join(root, "browser-history");
+  const directory = path.join(require("./rea-browser-profiles.cjs").dataHomeForSession(session, root), "browser-history");
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const file = path.join(directory, "history.sqlite");
   const db = new Database(file);
@@ -84,12 +88,13 @@ function attach(session, electron, root) {
   CREATE TABLE IF NOT EXISTS favicons (url TEXT PRIMARY KEY, icon_url TEXT NOT NULL, png BLOB);`);
   const topSites = new EventEmitter();
   let closed = false;
-  const state = { db, file, session, electron, topSites, pendingIcons: new Map(), iconControllers: new Map(), disposers: new Set(), closed: () => closed };
+  const state = { db, file, session, electron, topSites, nativeHistory: !!nativeSearch, pendingIcons: new Map(), iconControllers: new Map(), disposers: new Set(), closed: () => closed };
   sessions.set(session, state);
   const changed = () => {
     if (closed) return;
     session.emit("browsing-history-changed");
     topSites.emit("changed", getTopSites());
+    nativeTopSites?.emit?.("changed");
   };
   function getTopSites() {
     if (closed) return [];
@@ -99,20 +104,31 @@ function attach(session, electron, root) {
   }
   topSites.get = async () => getTopSites();
   topSites.addBlockedUrl = async url => {
+    if (closed) throw Error("Browser history is closed");
     const normalized = normalizeURL(url); if (!normalized) throw new TypeError("Invalid top site URL");
     db.prepare("INSERT OR IGNORE INTO blocked_top_sites VALUES (?)").run(normalized); changed();
   };
   topSites.removeBlockedUrl = async url => {
+    if (closed) throw Error("Browser history is closed");
     const normalized = normalizeURL(url); if (!normalized) throw new TypeError("Invalid top site URL");
     db.prepare("DELETE FROM blocked_top_sites WHERE url=?").run(normalized); changed();
   };
   session.topSites ??= topSites;
+  if (nativeTopSites) {
+    const get = nativeTopSites.get?.bind(nativeTopSites), add = nativeTopSites.addBlockedUrl?.bind(nativeTopSites), remove = nativeTopSites.removeBlockedUrl?.bind(nativeTopSites);
+    if (get) nativeTopSites.get = async (...args) => {
+      const native = await get(...args); if (closed) return native;
+      return compat.topSites(native, getTopSites(), db.prepare("SELECT url FROM blocked_top_sites").all().map(row => row.url));
+    };
+    if (add) nativeTopSites.addBlockedUrl = async url => { const normalized = normalizeURL(url); if (!normalized) throw TypeError("Invalid top site URL"); await add(normalized); await topSites.addBlockedUrl(normalized); };
+    if (remove) nativeTopSites.removeBlockedUrl = async url => { const normalized = normalizeURL(url); if (!normalized) throw TypeError("Invalid top site URL"); await remove(normalized); await topSites.removeBlockedUrl(normalized); };
+  }
   session.getBrowsingDataSettings ??= async () => ({
     history: { enabled: true }, dataRemovalPermitted: { history: true, downloads: true },
     nativeTimeRangeSupported: false,
     siteSettingsTimeRangeSupported: true,
   });
-  session.searchHistory = async (options = {}) => {
+  const legacySearch = async (options = {}) => {
     if (closed) throw new Error("Browser history is closed");
     const { startTime = 0, endTime = Number.MAX_SAFE_INTEGER, maxResults = 100,
       offset = 0, text = "", visitSource = "all", deduplicateByDay = false } = options;
@@ -135,6 +151,16 @@ function attach(session, electron, root) {
     }
     return result;
   };
+  session.searchHistory = nativeSearch ? async (options = {}) => {
+    // Apply pagination and day deduplication after combining both stores so
+    // neither store can consume the other store's first page.
+    const { offset: _offset, ...nativeOptions } = options;
+    const [native, legacy] = await Promise.all([
+      nativeSearch({ ...nativeOptions, maxResults: 0, deduplicateByDay: false }),
+      legacySearch({ ...options, maxResults: 0, offset: 0, deduplicateByDay: false }),
+    ]);
+    return compat.visits(native, legacy, options);
+  } : legacySearch;
   session.removeBrowsingHistoryEntries = async entries => {
     if (closed || !Array.isArray(entries)) throw new TypeError("Invalid browser history deletion");
     const selected = entries.map(entry => {
@@ -143,17 +169,22 @@ function attach(session, electron, root) {
       return { url, day: dayBounds(entry.visitTime) };
     });
     const remove = db.prepare("DELETE FROM visits WHERE url=? AND visit_time>=? AND visit_time<?");
+    // Native deletion must succeed before deleting the compatibility rows.
+    // Otherwise a failed original operation must leave the old records visible.
+    if (nativeRemoveEntries) await nativeRemoveEntries(entries);
+    if (closed) throw Error("Browser history is closed");
     db.transaction(() => { for (const entry of selected) remove.run(entry.url, ...entry.day); })();
     db.prepare("DELETE FROM favicons WHERE url NOT IN (SELECT url FROM visits)").run();
     changed();
   };
   const originalClear = session.clearData?.bind(session);
   session.clearData = async options => {
-    require("./rea-browsing-data.cjs").normalize(options);
+    require("./rea-browsing-data.cjs").normalize(options, { originalHost: !!nativeSearch });
     const clearHistory = options?.dataTypes == null || options.dataTypes.includes("history");
     const range = clearHistory ? interval(options?.timeRange) : null;
     const nativeTypes = options?.dataTypes?.filter(type => type !== "history");
-    if (nativeTypes == null || nativeTypes.length) await originalClear?.(nativeTypes == null ? options : { ...options, dataTypes: nativeTypes });
+    if (nativeSearch) await originalClear?.(options);
+    else if (nativeTypes == null || nativeTypes.length) await originalClear?.(nativeTypes == null ? options : { ...options, dataTypes: nativeTypes });
     if (range && !closed) {
       db.prepare("DELETE FROM visits WHERE visit_time>=? AND visit_time<?").run(range.start, range.end);
       db.prepare("DELETE FROM favicons WHERE url NOT IN (SELECT url FROM visits)").run(); changed();
@@ -198,6 +229,20 @@ function attach(session, electron, root) {
       return row ? row.png ? image(row) : favicon(row.url) : empty();
     },
   };
+  if (nativeFavicons) {
+    for (const method of ["getFavicon", "getFaviconForIconURL"]) {
+      const get = nativeFavicons[method]?.bind(nativeFavicons);
+      if (!get) continue;
+      nativeFavicons[method] = async (...args) => {
+        const icon = await get(...args);
+        if (closed) return icon ?? empty();
+        if (icon && !icon.isEmpty()) return icon;
+        if (method === "getFavicon") return favicon(args[0]);
+        const row = db.prepare("SELECT url,png FROM favicons WHERE icon_url=? LIMIT 1").get(args[0]);
+        return row ? row.png ? image(row) : favicon(row.url) : icon ?? empty();
+      };
+    }
+  }
   state.changed = changed;
   state.dispose = require("./rea-native-lifetime.cjs").ownCleanup(() => {
     if (closed) return; closed = true;
@@ -205,12 +250,16 @@ function attach(session, electron, root) {
     for (const dispose of [...state.disposers]) dispose();
     topSites.removeAllListeners(); db.close();
   });
+  require("./rea-profile-service-lifecycle.cjs").registerProfileCleanup(session, state.dispose);
   return state;
 }
 
 function track(contents, electron, root) {
   if (!contents || contents.isDestroyed() || pages.has(contents) || !browserSession(contents.session)) return;
   const state = attach(contents.session, electron, root); if (!state || state.closed()) return;
+  // The original runtime records new visits itself. Keep the old SQLite as a
+  // compatibility store without recording every native visit a second time.
+  if (state.nativeHistory) return;
   let visit = null;
   const navigate = (_event, rawURL, isMainFrame = true) => {
     if (!isMainFrame || state.closed()) return;

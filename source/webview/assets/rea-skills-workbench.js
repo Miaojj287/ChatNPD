@@ -1,6 +1,6 @@
 import { Bst as appScope, rCt as useOriginalScope, GSt as useLocation, qSt as useNavigate, ZN as OriginalSwitch, QN as initializeSwitch,
   T6 as OriginalButton, D6 as initializeButtons, UN as OriginalDropdown, GN as OriginalMenu, XN as initializeDropdown,
-  tP as OriginalScroll, nP as initializeScroll, hU as OriginalChevron } from "./app-shared-2cae01273bae.js";
+  tP as OriginalScroll, nP as initializeScroll, hU as OriginalChevron, cH as OriginalRefreshIcon } from "./app-shared-2cae01273bae.js";
 import { QYt as initializeSkills, $Yt as useInstalledSkills, irr as originalSkillRpc,
   Gl as OriginalSkillTitle, Kl as initializeSkillContents } from "./app-initial-feb30b196d11.js";
 import { m as OriginalDetailContent, h as initializeDetailContent } from "./src-409e8b274f16.js";
@@ -9,6 +9,7 @@ import { t as OriginalCardTile, n as initializeCardTile } from "./card-tile-3c6b
 import { t as OriginalSkillIcon, n as initializeSkillIcon } from "./skill-icon-2c9eefbc84de.js";
 
 const UPDATE_EVENT = "chatnpd-skills-workbench-updated";
+const BUSY_EVENT = "chatnpd-skills-workbench-busy";
 function ensureStyles() {
   for (const name of ["src-9cc8b2b90a35.css", "rea-skills-workbench.css"]) {
     const href = new URL(`./${name}`, import.meta.url).href;
@@ -37,6 +38,26 @@ function nativeSkill(skill, skills) {
 
 export function createSkillsWorkbench({ React }) {
   const h = React.createElement;
+  const operations = new Map();
+  function beginOperation(hostId, kind) {
+    if (operations.has(hostId)) return null;
+    const operation = { kind }; operations.set(hostId, operation);
+    window.dispatchEvent(new CustomEvent(BUSY_EVENT, { detail: { hostId } }));
+    return operation;
+  }
+  function endOperation(hostId, operation) {
+    if (operations.get(hostId) !== operation) return;
+    operations.delete(hostId); window.dispatchEvent(new CustomEvent(BUSY_EVENT, { detail: { hostId } }));
+  }
+  function useWorkbenchBusy(hostId) {
+    const [busy, setBusy] = React.useState(() => operations.get(hostId)?.kind ?? null);
+    React.useEffect(() => {
+      const update = event => { if (event?.detail?.hostId == null || event.detail.hostId === hostId) setBusy(operations.get(hostId)?.kind ?? null); };
+      update(); window.addEventListener(BUSY_EVENT, update);
+      return () => window.removeEventListener(BUSY_EVENT, update);
+    }, [hostId]);
+    return busy;
+  }
   function initialize() {
     ensureStyles();
     initializeSkills(); initializeButtons(); initializeSwitch(); initializeDropdown(); initializeScroll();
@@ -45,18 +66,25 @@ export function createSkillsWorkbench({ React }) {
   function useInventory(hostId) {
     const api = globalThis.electronBridge?.reaSkills;
     const [state, setState] = React.useState({ data: null, error: "" });
-    const mounted = React.useRef(false);
+    const mounted = React.useRef(false), reads = React.useRef(0);
     const refresh = React.useCallback(async () => {
+      const ticket = ++reads.current;
       try {
         if (!api?.list) throw Error("技能工作台尚未加载");
-        const data = await api.list({ hostId }); if (mounted.current) setState({ data, error: "" }); return data;
-      } catch (error) { if (mounted.current) setState(previous => ({ ...previous, error: error.message ?? "无法读取技能" })); return null; }
+        const data = await api.list({ hostId }); if (mounted.current && reads.current === ticket) setState({ data, error: "" }); return data;
+      } catch (error) { if (mounted.current && reads.current === ticket) setState(previous => ({ ...previous, error: error.message ?? "无法读取技能" })); return null; }
     }, [api, hostId]);
     React.useEffect(() => {
       mounted.current = true; void refresh();
-      const update = () => { void refresh(); };
+      const update = event => {
+        const detail = event?.detail;
+        if (detail?.hostId != null && detail.hostId !== hostId) return;
+        if (detail?.inventory) { reads.current++; setState({ data: detail.inventory, error: "" }); }
+        else if (detail?.error) { reads.current++; setState(previous => ({ ...previous, error: detail.error })); }
+        else void refresh();
+      };
       window.addEventListener(UPDATE_EVENT, update);
-      return () => { mounted.current = false; window.removeEventListener(UPDATE_EVENT, update); };
+      return () => { mounted.current = false; reads.current++; window.removeEventListener(UPDATE_EVENT, update); };
     }, [refresh]);
     return { ...state, api, refresh };
   }
@@ -67,8 +95,17 @@ export function createSkillsWorkbench({ React }) {
     const inventory = useInventory(hostId), selected = selection(location);
     const [detail, setDetail] = React.useState(null), [detailError, setDetailError] = React.useState(""), [busy, setBusy] = React.useState(null), [error, setError] = React.useState("");
     const [actualSnapshot, setActualSnapshot] = React.useState(null), [readNonce, setReadNonce] = React.useState(0);
+    const sharedBusy = useWorkbenchBusy(hostId), controlsBusy = busy != null || sharedBusy != null;
     const activeRead = React.useRef(0);
     React.useEffect(() => { setActualSnapshot(null); }, [installed.skills]);
+    React.useEffect(() => {
+      const update = event => {
+        if (event?.detail?.hostId !== hostId || event.detail.reason !== "refresh" || !Array.isArray(event.detail.skills)) return;
+        setActualSnapshot(event.detail.skills); setReadNonce(value => value + 1);
+      };
+      window.addEventListener(UPDATE_EVENT, update);
+      return () => window.removeEventListener(UPDATE_EVENT, update);
+    }, [hostId]);
     const skills = inventory.data?.skills ?? [], actualSkills = actualSnapshot ?? installed.skills ?? [];
     const visible = skills.filter(skill => (!selected.category || skill.category === selected.category)
       && `${skill.displayName} ${skill.name} ${skill.description}`.toLowerCase().includes(selected.search.toLowerCase()));
@@ -87,6 +124,7 @@ export function createSkillsWorkbench({ React }) {
     }, [selected.id, current?.revision, inventory.api, hostId, readNonce]);
     async function toggle(skill, value) {
       if (busy || !nativeReady) return;
+      const operation = beginOperation(hostId, "toggle"); if (!operation) return;
       setBusy(skill.id); setError("");
       try {
         const prepared = await inventory.api.prepareToggle({ id: skill.id, enabled: value, hostId });
@@ -106,20 +144,21 @@ export function createSkillsWorkbench({ React }) {
         if (typeof installed.forceReload === "function") Promise.resolve(installed.forceReload()).catch(() => {});
         await inventory.refresh(); window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
       } catch (failure) { setError(failure.message ?? "技能状态保存失败"); }
-      finally { setBusy(null); }
+      finally { setBusy(null); endOperation(hostId, operation); }
     }
     async function changeCategory(category) {
       if (!current || busy) return;
+      const operation = beginOperation(hostId, "category"); if (!operation) return;
       setBusy(current.id); setError("");
       try { await inventory.api.setCategory({ id: current.id, category, hostId }); await inventory.refresh(); window.dispatchEvent(new CustomEvent(UPDATE_EVENT)); go({ skill: current.id, category, search: selected.search }); }
       catch (failure) { setError(failure.message ?? "分类保存失败"); }
-      finally { setBusy(null); }
+      finally { setBusy(null); endOperation(hostId, operation); }
     }
     const categoryMenu = current ? h(OriginalDropdown, { align: "end", contentWidth: "icon", triggerButton: h(OriginalButton, { color: "ghost", size: "toolbar", children: current.categoryName }) },
-      (inventory.data?.categories ?? []).map(category => h(OriginalMenu.Item, { key: category.id, disabled: busy != null, onSelect: () => void changeCategory(category.id) }, category.name))) : null;
+      (inventory.data?.categories ?? []).map(category => h(OriginalMenu.Item, { key: category.id, disabled: controlsBusy, onSelect: () => void changeCategory(category.id) }, category.name))) : null;
     const detailBody = current ? h("div", { className: "rea-skills-workbench-detail bg-surface-elevated-secondary rounded-3xl" },
       h("div", { className: "rea-skills-workbench-detail-actions" }, categoryMenu,
-        h(OriginalSwitch, { checked: enabled, disabled: !nativeReady || busy != null, ariaLabel: enabled ? "停用技能" : "启用技能", onChange: value => void toggle(current, value) })),
+        h(OriginalSwitch, { checked: enabled, disabled: !nativeReady || controlsBusy, ariaLabel: enabled ? "停用技能" : "启用技能", onChange: value => void toggle(current, value) })),
       h(OriginalDetailContent, { icon: h(OriginalSkillIcon, { skill: native ?? current }), title: h(OriginalSkillTitle, { kind: "Skill", title: current.displayName }), description: current.description,
         footer: h("div", { className: "flex items-center justify-between gap-3 text-sm text-secondary" },
           h("span", { role: "status" }, nativeReady ? enabled ? "已启用，Agent 可按任务调用" : "未启用" : "Agent 技能目录尚未就绪"),
@@ -135,7 +174,7 @@ export function createSkillsWorkbench({ React }) {
             const matching = nativeSkill(skill, actualSkills);
             return h(OriginalCardTile, { key: skill.id, icon: h(OriginalSkillIcon, { skill: matching ?? skill }), title: skill.displayName, description: skill.description,
               descriptionClassName: "line-clamp-2", presentation: "directory-row", className: "bg-surface-secondary", actionsPlacement: "center",
-              actions: h(OriginalSwitch, { checked: matching?.enabled === true, disabled: !nativeReady || busy != null, ariaLabel: `启用 ${skill.displayName}`, onClick: event => event.stopPropagation(), onChange: value => void toggle(skill, value) }),
+              actions: h(OriginalSwitch, { checked: matching?.enabled === true, disabled: !nativeReady || controlsBusy, ariaLabel: `启用 ${skill.displayName}`, onClick: event => event.stopPropagation(), onChange: value => void toggle(skill, value) }),
               onClick: () => go({ category: selected.category || skill.category, skill: skill.id, search: selected.search }) });
           }), inventory.data && !visible.length ? h("p", { role: "status", className: "text-secondary" }, "没有匹配的技能") : null)))
       : h("div", { className: "rea-skills-workbench-empty" }, h("h1", { className: "heading-lg" }, "选择一个技能"), h("p", { className: "text-secondary" }, "从左侧选择分类，或展开分类查看技能与使用说明。"));
@@ -149,11 +188,29 @@ export function createSkillsWorkbench({ React }) {
     const currentLocation = useLocation(), currentNavigate = useNavigate(), location = suppliedLocation ?? currentLocation, navigate = suppliedNavigate ?? currentNavigate;
     const { Shell, Header, Title, HeaderControls, HeaderButton, Section, Row, Body, SidebarToggle, Search, Icon } = layout;
     const inventory = useInventory(hostId), selected = selection(location), [expanded, setExpanded] = React.useState(() => new Set(selected.category ? [selected.category] : []));
+    const installed = useInstalledSkills(void 0, hostId, { enabled: hostId === "local" }), busy = useWorkbenchBusy(hostId);
     const [searchOpen, setSearchOpen] = React.useState(Boolean(selected.search));
+    async function refreshSkills() {
+      if (hostId !== "local") return;
+      const operation = beginOperation(hostId, "refresh"); if (!operation) return;
+      try {
+        if (!inventory.api?.list || typeof installed.forceReload !== "function") throw Error("技能刷新入口尚未加载");
+        const data = await inventory.api.list({ hostId });
+        if (!Array.isArray(data?.skills) || !Array.isArray(data?.categories)) throw Error("本机技能目录尚未完整返回，请重试刷新");
+        // The original forceReload reads skills/list and commits its exact
+        // response into the existing query client, then returns the skills.
+        const skills = await installed.forceReload();
+        if (!Array.isArray(skills)) throw Error("Agent 技能目录尚未完整返回，请重试刷新");
+        window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: { hostId, reason: "refresh", inventory: data, skills } }));
+      } catch (failure) {
+        window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: { hostId, error: failure.message ?? "技能刷新失败，请重试" } }));
+      } finally { endOperation(hostId, operation); }
+    }
     const go = values => navigate(destination(location, values), { state: { ...location.state, initialHostId: hostId, chatnpdOriginalDirectory: false } });
     const row = (id, label, values, active, extra = {}) => h(Row, { key: id, label, iconAssetSource: icons.skills, isActive: active,
       to: destination(location, values), state: { ...location.state, initialHostId: hostId, chatnpdOriginalDirectory: false }, ...extra });
     const header = h(React.Fragment, null, h(Header, null, h(Title, null, "技能"), h(HeaderControls, null,
+      h(HeaderButton, { uniform: true, disabled: busy != null || hostId !== "local" || installed.isLoading, "aria-label": "刷新技能", "aria-busy": busy === "refresh", title: busy === "refresh" ? "正在刷新技能…" : "刷新技能", onClick: () => void refreshSkills() }, h(OriginalRefreshIcon, { className: "icon-sm text-secondary" })),
       h(HeaderButton, { uniform: true, active: searchOpen, "aria-label": "搜索技能", onClick: () => setSearchOpen(value => !value) }, h(Icon, { icon: icons.search.assets })),
       h(SidebarToggle, { sidebarTriggerState }))), searchOpen ? h(Search, { label: "搜索技能", placeholder: "搜索技能", searchQuery: selected.search, variant: "sidebar-header",
         onSearchQueryChange: search => go({ category: selected.category, skill: selected.id, search }) }) : null);

@@ -57,13 +57,17 @@ function attach(session, root, { ephemeral = false } = {}) {
   if (states.has(session)) return states.get(session);
   const storagePath = !ephemeral && session.getStoragePath?.();
   const key = storagePath && createHash("sha256").update(storagePath).digest("hex").slice(0, 16);
-  const directory = path.join(root, "download-history");
+  const directory = path.join(require("./rea-browser-profiles.cjs").profileIdForSession(session) ? require("./rea-browser-profiles.cjs").dataHomeForSession(session, root) : root, "download-history");
   const file = key ? path.join(directory, `${key}.json`) : null;
   const records = new Map(load(file).map((row) => [row.guid, row]));
+  const nativeRead = session.getDownloadHistory?.bind(session);
+  const nativeRemove = session.removeDownloadFromHistory?.bind(session);
+  const compat = require("./rea-browser-data-compat.cjs");
   const originalClearData = session.clearData?.bind(session);
-  let flushTimer = null;
+  let flushTimer = null, disposed = false;
+  const removedGuids = new Set();
   const persist = () => {
-    if (file == null) return;
+    if (disposed || file == null) return;
     const temporary = `${file}.${randomUUID()}.tmp`;
     try {
       fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -74,6 +78,7 @@ function attach(session, root, { ephemeral = false } = {}) {
     }
   };
   const changed = () => {
+    if (disposed) return;
     session.emit("download-history-changed");
     if (file == null || flushTimer != null) return;
     flushTimer = setTimeout(() => {
@@ -87,6 +92,7 @@ function attach(session, root, { ephemeral = false } = {}) {
     flushTimer.unref?.();
   };
   const upsert = (item, guid) => {
+    if (disposed || removedGuids.has(guid)) return;
     const row = snapshot(item, guid, records.get(guid));
     records.delete(guid);
     records.set(guid, row);
@@ -100,36 +106,33 @@ function attach(session, root, { ephemeral = false } = {}) {
     item.on("updated", () => upsert(item, guid));
     item.once("done", () => upsert(item, guid));
   });
-  if (typeof session.getDownloadHistory !== "function") {
-    session.getDownloadHistory = async () => [...records.values()].map((row) => ({ ...row }));
-  }
-  if (typeof session.searchDownloadHistory !== "function") {
-    session.searchDownloadHistory = async ({ text = "", maxResults = 100, offset = 0 } = {}) => {
-      const query = String(text).toLowerCase();
-      return [...records.values()]
-        .filter((row) => [row.filename, row.url, row.savePath].some((value) => value.toLowerCase().includes(query)))
-        .sort((a, b) => b.startTime - a.startTime)
-        .slice(Math.max(0, offset), maxResults > 0 ? Math.max(0, offset) + maxResults : undefined)
-        .map((row) => ({ ...row }));
-    };
-  }
-  if (typeof session.removeDownloadFromHistory !== "function") {
-    session.removeDownloadFromHistory = async (guid) => {
+  const combined = compat.downloadStore({ nativeRead, nativeRemove,
+    legacyRead: () => [...records.values()],
+    legacyRemove: async guid => {
+      const previous = records.get(guid);
       const removed = records.delete(guid);
-      if (removed) changed();
+      if (removed) {
+        if (flushTimer != null) { clearTimeout(flushTimer); flushTimer = null; }
+        try { persist(); } catch (error) { records.set(guid, previous); throw error; }
+        session.emit("download-history-changed");
+      }
+      removedGuids.add(guid);
       return removed;
-    };
-  }
+    } });
+  session.getDownloadHistory = combined.read;
+  session.searchDownloadHistory = async (options = {}) => compat.downloadQuery(await combined.read(), options);
+  session.removeDownloadFromHistory = combined.remove;
   if (typeof originalClearData === "function") {
     session.clearData = async (options) => {
-      if (path.basename(session.getStoragePath?.() || "") === "codex-browser-app") require("./rea-browsing-data.cjs").normalize(options);
+      if (require("./rea-browser-profiles.cjs").isBrowserSession(session)) require("./rea-browsing-data.cjs").normalize(options, { originalHost: require("./rea-browsing-data.cjs").hasOriginalBrowserData(session) });
       await originalClearData(options);
       if (options?.dataTypes == null || options.dataTypes.includes("downloads")) {
         const { start, end } = require("./rea-browser-history.cjs").interval(options?.timeRange);
         let removed = false;
         for (const [guid, row] of records) {
-          const at = (row.endTime || row.startTime) * 1000;
-          if (row.state !== "progressing" && at >= start && at < end) { records.delete(guid); removed = true; }
+          // Match the original browsing-data summary's download start time.
+          const at = row.startTime * 1000;
+          if (row.state !== "progressing" && at >= start && at < end) { records.delete(guid); removedGuids.add(guid); removed = true; }
         }
         if (removed) {
           if (flushTimer != null) { clearTimeout(flushTimer); flushTimer = null; }
@@ -138,8 +141,19 @@ function attach(session, root, { ephemeral = false } = {}) {
       }
     };
   }
-  const state = { records, file };
+  const state = { records, file, dispose() {
+    if (disposed) return;
+    // Keep the last pending history change across an ordinary app shutdown.
+    // Profile removal clears the selected native/compat history before release.
+    if (flushTimer != null && file != null) persist();
+    disposed = true;
+    if (flushTimer != null) { clearTimeout(flushTimer); flushTimer = null; }
+    records.clear(); removedGuids.clear();
+  } };
   states.set(session, state);
+  require("./rea-native-lifetime.cjs").ownCleanup(state.dispose);
+  if (require("./rea-browser-profiles.cjs").profileIdForSession(session))
+    require("./rea-profile-service-lifecycle.cjs").registerProfileCleanup(session, state.dispose);
   if ([...records.values()].some((row) => row.state === "interrupted")) changed();
   return state;
 }

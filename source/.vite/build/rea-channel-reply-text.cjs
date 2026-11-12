@@ -30,16 +30,7 @@ function splitReplyText(text, { maxBytes, maxCodePoints = Infinity, maxParts = 1
   return parts;
 }
 async function sendReplyParts(parts, send, label) {
-  let sentParts = 0;
-  for (let index = 0; index < parts.length; index++) {
-    try { await send(parts[index], index); sentParts++; }
-    catch (cause) {
-      throw Object.assign(replyError(sentParts ? "reply_partial" : "reply_failed",
-        `${label}回复第 ${index + 1}/${parts.length} 段未确认：${cause?.message ?? "发送失败"}。完整回复保留在桌面聊天和频道 API；不会自动重发。`),
-      { delivery: { sentParts, totalParts: parts.length, failedPart: index + 1 } });
-    }
-  }
-  return { sentParts, totalParts: parts.length, complete: true };
+  return require("./rea-channel-receipt-parts.cjs").sendChannelReplyParts(parts, send, label, {makeError: replyError});
 }
 function replyPage(text, { cursor = 0, pageBytes = API_PAGE_BYTES } = {}) {
   checkReplyText(text);

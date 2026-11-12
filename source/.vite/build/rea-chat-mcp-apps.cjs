@@ -3,6 +3,8 @@
 const { randomUUID, createHash } = require("node:crypto");
 const { openChatMcpAppClient } = require("./rea-chat-plugin-tools.cjs");
 const { ownCleanup } = require("./rea-native-lifetime.cjs");
+const { createChatCallBudget } = require("./rea-chat-call-budget.cjs");
+const { createMcpAppElicitation } = require("./rea-chat-mcp-app-elicitation.cjs");
 const record = value => value != null && typeof value === "object" && !Array.isArray(value);
 const fail = (code, message) => Object.assign(Error(message), { code });
 const identifier = value => typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\0\r\n]/.test(value);
@@ -24,8 +26,9 @@ function checkedSource(value) {
 
 /** A renderer can open only a UI resource from an actual saved tool result.
  * The random session belongs to its WebContents and to that exact Chat item. */
-function installChatMcpApps({ ipcMain, trusted, store, running, clientPool, toolApproval, emit, imageStore, fileStore, hydrate }) {
+function installChatMcpApps({ ipcMain, trusted, store, running, clientPool, toolApproval, emit, imageStore, fileStore, hydrate, events }) {
   const sessions = new Map(), uiCalls = new Set();
+  const appElicitation = createMcpAppElicitation({ ipcMain, trusted, store, events, emit, resolveSession: id => sessions.get(id) });
   function stored(input) {
     const thread = store.read(input.id);
     if (thread.archived) throw fail("MCP_APP_ARCHIVED", "请先恢复这个归档聊天，再打开插件页面");
@@ -47,11 +50,12 @@ function installChatMcpApps({ ipcMain, trusted, store, running, clientPool, tool
     if (sessions.get(session.id) !== session || session.controller.signal.aborted || session.sender.isDestroyed()) throw fail("MCP_APP_CLOSED", "插件页面会话已关闭");
     const current = stored(session.target);
     if (digest(current.source) !== session.sourceDigest) throw fail("MCP_APP_CHANGED", "插件页面来源已变化，请重新打开当前回复");
+    if(session.activeBranchRevision!=null&&(current.thread.replyVariants?.revision??0)!==session.activeBranchRevision)throw fail("MCP_APP_CHANGED","插件页面操作的原聊天分支已变化");
     return current;
   }
   function close(session, reason = "closed") {
     if (sessions.get(session.id) !== session) return;
-    sessions.delete(session.id); session.controller.abort(); session.sender.removeListener("destroyed", session.destroyed);
+    sessions.delete(session.id); session.controller.abort(fail("MCP_APP_CLOSED", "插件页面会话已关闭")); session.sender.removeListener("destroyed", session.destroyed);
     try { Promise.resolve(session.client?.close?.()).catch(() => {}); } catch {}
     if (!session.sender.isDestroyed()) emit(session.sender, { type: "mcp-app-closed", threadId: session.target.id, sessionId: session.id, reason });
   }
@@ -114,16 +118,36 @@ function installChatMcpApps({ ipcMain, trusted, store, running, clientPool, tool
   ipcMain.handle("rea:chat:mcp-app:request", async (event, raw) => {
     const input = bounded(raw), session = sessionFor(event, input);
     if (!["tools/list", "tools/call", "resources/read", "resources/list", "resources/templates/list", "resources/subscribe", "resources/unsubscribe", "prompts/list"].includes(input.method)) throw fail("MCP_APP_METHOD", "当前插件页面没有声明这个宿主操作");
-    if (input.method === "tools/call" && running.has(session.target.id)) throw fail("MCP_APP_BUSY", "请等当前回复结束，再操作插件页面中的工具");
+    const formOperation=["tools/call","resources/read"].includes(input.method);
+    if (formOperation && running.has(session.target.id)) throw fail("MCP_APP_BUSY", "请等当前回复结束，再操作插件页面");
     if (session.busy) throw fail("MCP_APP_BUSY", "插件页面正在处理上一次操作，请稍后重试");
-    if (input.method === "tools/call" && uiCalls.has(session.target.id)) throw fail("MCP_APP_BUSY", "这个聊天的插件页面正在处理另一操作，请稍后重试");
-    if (input.method === "tools/call") uiCalls.add(session.target.id);
+    if (formOperation && uiCalls.has(session.target.id)) throw fail("MCP_APP_BUSY", "这个聊天的插件页面正在处理另一操作，请稍后重试");
+    const operationParent=assertSession(session);
+    if(!identifier(operationParent.message.requestId))throw fail("MCP_APP_SOURCE","原插件页面回复缺少可核对的请求归属");
+    if (formOperation) uiCalls.add(session.target.id);
     session.busy = true;
     const requestId = identifier(input.requestId) ? input.requestId : randomUUID(), controller = new AbortController();
     session.requests.set(requestId, controller);
+    const ownerSignal = AbortSignal.any([session.controller.signal, controller.signal]);
+    const budget = formOperation ? createChatCallBudget(ownerSignal) : null;
+    const parentRequestId = operationParent.message.requestId;
+    const branchRevision=operationParent.thread.replyVariants?.revision??0;
+    if(budget)session.activeBranchRevision=branchRevision;
+    const proof = { threadId: session.target.id, messageId: session.target.messageId, parentRequestId, callId: session.target.callId,
+      branchRevision,
+      sessionId: session.id, session, appRequestId: requestId, controller, sender: session.sender, sourceDigest: session.sourceDigest, toolName: input.params?.name,
+      assertCurrent() {
+        const current = assertSession(session); budget?.assertCurrent();
+        if (session.requests.get(requestId) !== controller || current.message.requestId !== parentRequestId || running.has(session.target.id)
+          || controller.signal.aborted) throw fail("MCP_APP_OPERATION_CHANGED", "原插件页面操作已结束或离开当前回复");
+      } };
+    const callContext = budget ? { budget, chatId: proof.threadId, assistantId: proof.messageId, turnRequestId: parentRequestId,
+      toolCallId: requestId, assertCurrent: proof.assertCurrent,
+      mcpAppFormHandler: (message, context) => appElicitation.request(message, context, proof) } : undefined;
+    let operationSucceeded = false;
     try {
-      const result = await session.client.request({ method: input.method, params: bounded(input.params ?? {}, 65536), requestId, signal: AbortSignal.any([session.controller.signal, controller.signal]) });
-      assertSession(session);
+      const result = await session.client.request({ method: input.method, params: bounded(input.params ?? {}, 65536), requestId, signal: ownerSignal, callContext });
+      assertSession(session);if(budget)proof.assertCurrent();
       if (input.method === "resources/read") {
         const paths = (Array.isArray(result?.contents) ? result.contents : []).filter(item => typeof item?.uri === "string" && item.uri.startsWith("file:")).map(item => ({ uri: item.uri }));
         session.readResources = [...(session.readResources ?? []), ...paths].slice(-64);
@@ -144,18 +168,23 @@ function installChatMcpApps({ ipcMain, trusted, store, running, clientPool, tool
             actions: saved.messages.find(item => item.id === session.target.messageId).mcpAppActions });
         } catch { throw fail("MCP_APP_SAVE", "插件操作已执行，但聊天记录保存失败；请先检查结果，勿重复可能写入的操作。"); }
       }
+      operationSucceeded = true;
+      if (budget) appElicitation.settleOperation(proof, true);
       return bounded(result);
     } catch (error) {
       if (session.controller.signal.aborted || !currentSource(session) || ["MCP_CONFIG_CHANGED", "MCP_CLOSED", "MCP_PROCESS", "MCP_APP_CHANGED"].includes(error.code)) close(session, "connection_changed");
       throw error;
-    } finally { session.requests.delete(requestId); session.busy = false; if (input.method === "tools/call") uiCalls.delete(session.target.id); }
+    } finally {
+      if (budget && !operationSucceeded) { try { appElicitation.settleOperation(proof, false); } catch {} }
+      budget?.close(); session.requests.delete(requestId); session.busy = false; if (formOperation) {delete session.activeBranchRevision;uiCalls.delete(session.target.id);}
+    }
   });
   ipcMain.handle("rea:chat:mcp-app:cancel", (event, raw) => {
     const input = bounded(raw, 4096), session = sessionFor(event, input);
     if (!identifier(input.requestId)) throw fail("MCP_APP_REQUEST", "插件页面取消请求标识无效");
     const controller = session.requests.get(input.requestId);
     if (!controller) return { status: "not_pending" };
-    controller.abort(); return { status: "canceled" };
+    controller.abort(fail("MCP_APP_CANCELLED", "插件页面操作已取消")); return { status: "canceled" };
   });
   function currentSource(session) { try { assertSession(session); return true; } catch { return false; } }
   ipcMain.handle("rea:chat:mcp-app:open-file", async (event, raw) => {
@@ -273,7 +302,7 @@ function installChatMcpApps({ ipcMain, trusted, store, running, clientPool, tool
       toolName: session.source.toolName, messageId: session.target.messageId, callId: session.target.callId,
       resourceUri: session.source.resourceUri, connectionRevision: session.source.connectionRevision }, 4096);
   }
-  return { captureToolResult, sessions, reconcileThread, messageSource, hasPendingToolCall: threadId => uiCalls.has(threadId) };
+  return { captureToolResult, sessions, reconcileThread, messageSource, appElicitation, hasPendingToolCall: threadId => uiCalls.has(threadId) };
 }
 
 module.exports = { installChatMcpApps };

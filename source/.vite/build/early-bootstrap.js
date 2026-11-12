@@ -1,9 +1,15 @@
 /* REA local stock-Electron compatibility probe: original file follows unchanged. */
 const __reaElectron = require("electron");
 __reaElectron.app.setName("ChatNPD");
+const __reaBrowserSigninStartup = require("./rea-browser-account-startup.cjs").configureBrowserSigninBeforeProfiles(__reaElectron);
 require("./rea-native-lifetime.cjs").install(__reaElectron.app);
+const __reaOriginalPreferences = require("./rea-owl-internal-preferences.cjs").installEarly(__reaElectron);
+require("./rea-native-lifetime.cjs").ownCleanup(() => __reaOriginalPreferences.dispose());
 Object.defineProperty(__reaElectron.app, "isPackaged", { configurable: true, get: () => true });
 require("./rea-environment.cjs");
+require("./rea-browser-profiles.cjs").install(__reaElectron, process.env.REA_PROVIDER_HOME);
+const __reaBrowserSessionContract = require("./rea-browser-session.cjs").install(__reaElectron);
+require("./rea-native-lifetime.cjs").ownCleanup(() => __reaBrowserSessionContract.dispose());
 const __reaObserverArguments = process.argv.slice();
 const __reaObserverRequested = require("./rea-responses-observer.cjs").developmentRequested({ argv: __reaObserverArguments, env: process.env });
 const __reaObserverCwdArguments = __reaObserverArguments.filter(value => value.startsWith("--chatnpd-responses-observer-cwd="));
@@ -42,6 +48,8 @@ const __reaOwlAppFallbacks = {
 for (const [name, fallback] of Object.entries(__reaOwlAppFallbacks)) {
   if (typeof __reaElectron.app[name] !== "function") __reaElectron.app[name] = fallback;
 }
+const __reaBrowserAccountPagePolicy = require("./rea-browser-account-policy.cjs").installNativeBrowserAccountPolicy(__reaElectron);
+require("./rea-native-lifetime.cjs").ownCleanup(() => __reaBrowserAccountPagePolicy.dispose());
 const __reaPatchOwlModules = () => {
   const moduleFallbacks = [
     ["BrowserWindow", "isAlwaysOnTopSupported", () => require("./rea-stock-desktop-capabilities.cjs").supportsAlwaysOnTop(__reaElectron)],

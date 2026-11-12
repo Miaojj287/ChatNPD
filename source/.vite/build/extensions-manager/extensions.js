@@ -5,10 +5,15 @@ function element(tag, text, cls) {
   const node = document.createElement(tag); if (text != null) node.textContent = text;
   if (cls) node.className = cls; return node;
 }
+const importPins = element("button", "迁入旧固定项"), importStatus = element("p");
+importPins.type = "button"; importPins.hidden = true; importPins.onclick = () => request({ type: "import-legacy-pins" });
+importStatus.setAttribute("role", "status"); importStatus.hidden = true;
+byId("load").after(importPins); byId("error").before(importStatus);
 function render() {
   const query = byId("search").value.trim().toLocaleLowerCase();
   const extensions = snapshot.extensions.filter(e => (e.name + " " + e.description).toLocaleLowerCase().includes(query));
   byId("extensions").replaceChildren(); byId("load").disabled = pending;
+  importPins.hidden = snapshot.nativePinSupported !== true || !snapshot.legacyPinCandidates?.length; importPins.disabled = pending;
   for (const extension of extensions) {
     const card = element("article", null, "card"); card.dataset.extensionId = extension.id;
     const identity = element("div", null, "identity");
@@ -23,7 +28,7 @@ function render() {
     details.append(permissions); card.append(details);
     const controls = element("div", null, "controls");
     const remove = element("button", "移除"); remove.disabled = pending; remove.onclick = () => request({ type: "remove", id: extension.id });
-    const pin = element("button", extension.pinned ? "取消固定" : "固定"); pin.disabled = pending || !extension.enabled;
+    const pin = element("button", extension.forcePinned ? "已强制固定" : extension.pinned ? "取消固定" : "固定"); pin.disabled = pending || !extension.enabled || extension.forcePinned;
     pin.onclick = () => request({ type: "pin", id: extension.id, pinned: !extension.pinned });
     const toggle = element("label", null, "toggle"), enabled = element("input");
     enabled.type = "checkbox"; enabled.checked = extension.enabled; enabled.disabled = pending;
@@ -56,7 +61,14 @@ async function request(operation) {
   if (pending) return;
   mutationVersion++;
   pending = true; byId("error").hidden = true; render();
-  try { snapshot = await window.extensionManager.request(operation); }
+  if (operation.type === "import-legacy-pins") { importStatus.hidden = false; importStatus.textContent = "等待确认并迁入旧固定项…"; }
+  try {
+    snapshot = await window.extensionManager.request(operation);
+    if (snapshot.pinMigration) {
+      const result = snapshot.pinMigration; importStatus.hidden = result.cancelled;
+      importStatus.textContent = result.warning ?? `已迁入 ${result.imported} 个旧固定项，保存 ${result.marked} 个迁入标记；${result.failed} 个未完成。之后以原生固定操作为准。`;
+    }
+  }
   catch (error) { byId("error").textContent = error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ""); byId("error").hidden = false; }
   finally { pending = false; byId("loading").hidden = true; render(); }
 }

@@ -11,7 +11,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
 const app = path.join(root, manifest.app);
 const resources = path.join(app, "Contents/Resources");
-const executable = path.join(app, "Contents/MacOS/Electron");
+const runtimeName = manifest.runtimeExecutable ?? "Electron";
+assert.ok(["ChatGPT", "Electron"].includes(runtimeName), "Unknown installed runtime executable");
+const executable = path.join(app, "Contents/MacOS", runtimeName);
 const action = process.argv[2] ?? "check";
 const inspectUi = action === "launch" && process.argv[3] === "--inspect-ui";
 assert.ok(["check", "status", "live-read", "launch"].includes(action),
@@ -34,6 +36,7 @@ for (const [file, expected] of [
   [path.join(resources, "native/REA Local Dictation.app/Contents/MacOS/REA Local Dictation"),
     manifest.dictationHelperSha256],
   ...(manifest.channelCryptoHelperSha256 ? [[path.join(resources, "native/rea-channel-crypto/REA Channel Crypto"), manifest.channelCryptoHelperSha256]] : []),
+  ...(manifest.chromeProfileHelperSha256 ? [[path.join(resources,"native/rea-browser-google-chrome/ChatNPD Chrome Profile"),manifest.chromeProfileHelperSha256]] : []),
 ]) {
   assert.ok((await stat(file)).isFile(), `Missing packaged file: ${file}`);
   assert.equal(await digest(file), expected, `Packaged file changed: ${file}`);

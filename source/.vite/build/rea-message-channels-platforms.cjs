@@ -1,4 +1,5 @@
 "use strict";
+const {createTextPartReceipt}=require("./rea-channel-receipt-parts.cjs");
 const { encode,decode }=require("./rea-message-channels-protobuf.cjs");
 const crypto=require("node:crypto");
 const {splitReplyText,sendReplyParts}=require("./rea-channel-reply-text.cjs");
@@ -20,6 +21,7 @@ function normalizeDingTalk(value) {
   return require("./rea-channel-dingtalk-content.cjs").normalizeDingTalkMessage(value);
 }
 function createPlatform({kind,config,onMessage,onState,fetch=globalThis.fetch,WebSocket=globalThis.WebSocket}) {
+  if(kind==="slack")return require("./rea-message-channels-slack.cjs").createSlackPlatform({config,fetch,WebSocket,onState,onMessage});
   if(["wechat","telegram","discord"].includes(kind))return require("./rea-message-channels-extra.cjs").createExtraPlatform({kind,config,fetch,WebSocket,onState,onMessage});
   if(kind==="wecom")return require("./rea-message-channels-wecom.cjs").createWecomPlatform({config,onMessage,onState,fetch,WebSocket});
   if(kind==="qq")return require("./rea-message-channels-qq.cjs").createQQPlatform({config,onMessage,onState,fetch,WebSocket});
@@ -97,9 +99,30 @@ function createPlatform({kind,config,onMessage,onState,fetch=globalThis.fetch,We
     const pending=require("./rea-channel-dingtalk-output.cjs").sendDingTalkOutput({event:context.event,file,receiptId,
       robotCode:context.robotCode,senderStaffId:context.senderStaffId,fetch,signal:owner.signal,accessToken,
       isCurrent:()=>connectionAbort===owner&&dingtalkOutputContext(event)===context});
-    context.outputPending=pending;context.outputs.set(receiptId,{signature,promise:pending});
+    const outputRow={signature,promise:pending,result:null};context.outputPending=pending;context.outputs.set(receiptId,outputRow);
     while(context.outputs.size>1000)context.outputs.delete(context.outputs.keys().next().value);
-    try{return await pending;}finally{if(context.outputPending===pending)context.outputPending=null;}
+    try{const result=await pending;outputRow.result=result?.sent===true?Object.freeze({sent:true,messageId:result.messageId}):null;return result;}finally{if(context.outputPending===pending)context.outputPending=null;}
+  }
+  function dingtalkReceiptReadContext(event,input){
+    const context=dingtalkContexts.get(event?.messageId),original=context?.event,output=context?.outputs.get(input?.receiptId);
+    if(kind!=="dingtalk"||!original||original.group!==false||event?.group!==false||!liveSocket(context.generation,context.socket)
+      ||context.owner!==connectionAbort||connectionAbort.signal.aborted||context.configStamp!==dingtalkConfigStamp()
+      ||!["messageId","actorId","conversationId","webhook","webhookExpiresAt"].every(key=>original[key]===event[key])
+      ||context.senderStaffId!==original.actorId||!config.allowFrom?.includes(original.actorId)||output?.result?.sent!==true
+      ||output.result.messageId!==input?.processQueryKey)return null;
+    return context;
+  }
+  function receiptQueryPolicy(event,input){
+    const context=dingtalkReceiptReadContext(event,input);
+    if(!context)return{available:false,reason:"原单聊文件发送上下文或连接不可证明，暂不能查询。"};
+    return require("./rea-channel-dingtalk-receipt-query.cjs").dingtalkReceiptQueryPolicy({event:context.event,...input,robotCode:context.robotCode,recipientUserId:context.senderStaffId});
+  }
+  async function queryReceiptStatus(event,input,isCurrent){
+    const context=dingtalkReceiptReadContext(event,input),owner=connectionAbort;
+    if(!context||receiptQueryPolicy(event,input).available!==true)throw Error("钉钉原回执查询上下文不可用。");
+    return require("./rea-channel-dingtalk-receipt-query.cjs").queryDingTalkReceiptStatus({event:context.event,...input,
+      robotCode:context.robotCode,recipientUserId:context.senderStaffId,fetch,signal:owner.signal,accessToken,
+      isCurrent:()=>connectionAbort===owner&&dingtalkReceiptReadContext(event,input)===context&&isCurrent()===true});
   }
   const sendFrame=(f,socket=ws)=>{if(socket&&socket===ws&&socket.readyState===1)socket.send(encode(f));};
   function heartbeat(service,g) {
@@ -168,16 +191,16 @@ function createPlatform({kind,config,onMessage,onState,fetch=globalThis.fetch,We
     if(kind==="feishu"){
       const access=await accessToken();if(closed)throw Error("频道已断开，回复未发送");
       const r=await request("https://open.feishu.cn/open-apis/im/v1/messages/"+encodeURIComponent(event.replyTo)+"/reply",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+access},body:JSON.stringify({msg_type:"text",content:JSON.stringify({text}),reply_in_thread:event.group===true,uuid:crypto.createHash("sha256").update(receiptId).digest("hex").slice(0,32)})});
-      if(r.code!==0)throw Error("飞书回复失败（代码 "+r.code+"）");return r.data?.message_id??null;
+      if(r.code!==0)throw Error("飞书回复失败（代码 "+r.code+"）");return createTextPartReceipt({platform:"feishu",messageId:r.data?.message_id});
     }
     const u=new URL(event.webhook);if(u.protocol!=="https:"||u.hostname!=="oapi.dingtalk.com"||!["/robot/send","/robot/sendBySession"].includes(u.pathname)||u.username||u.password||u.port)throw Error("钉钉会话回复地址无效");
     if(Number(event.webhookExpiresAt)<=Date.now())throw Error("钉钉回复地址已过期，请在钉钉发送新消息");
-    const r=await request(u.toString(),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({msgtype:"text",text:{content:text}})});if(r.errcode!==0)throw Error("钉钉回复失败（代码 "+r.errcode+"）");return null;
+    const r=await request(u.toString(),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({msgtype:"text",text:{content:text}})});if(r.errcode!==0)throw Error("钉钉回复失败（代码 "+r.errcode+"）");return createTextPartReceipt({platform:"dingtalk",statusAccepted:true});
   }
   async function reply(event,text,receiptId){
     const parts=splitReplyText(text,{maxBytes:kind==="feishu"?8000:1800});
     return sendReplyParts(parts,(part,index)=>replyPart(event,part,receiptId+":"+index),kind==="feishu"?"飞书":"钉钉");
   }
-  return {start(){stop();closed=false;connectionAbort=new AbortController();const g=++generation;connect(g).catch(()=>{});},stop,reply,...kind==="feishu"?{sendOutput,canSendOutput,readAttachments:async event=>{const g=generation,owner=connectionAbort;return require("./rea-channel-feishu-media.cjs").readFeishuMedia(event,{fetch,accessToken,signal:owner.signal,isCurrent:()=>!closed&&g===generation&&connectionAbort===owner});}}:kind==="dingtalk"?{sendOutput,canSendOutput,outputPolicy,readAttachments:async event=>{const context=dingtalkContexts.get(event.messageId),owner=connectionAbort,g=generation;if(!context||context.generation!==g||context.actorId!==event.actorId||context.conversationId!==event.conversationId)throw Error("钉钉附件原消息归属不可用");return require("./rea-channel-dingtalk-media.cjs").readDingTalkMedia(event,context.media,{fetch,signal:owner.signal,isCurrent:()=>!closed&&g===generation&&connectionAbort===owner,resolveDownload:async(downloadCode,robotCode)=>{const access=await accessToken();return request("https://api.dingtalk.com/v1.0/robot/messageFiles/download",{method:"POST",headers:{"content-type":"application/json","x-acs-dingtalk-access-token":access},body:JSON.stringify({downloadCode,robotCode})});}});}}:{}};
+  return {start(){stop();closed=false;connectionAbort=new AbortController();const g=++generation;connect(g).catch(()=>{});},stop,reply,...kind==="feishu"?{sendOutput,canSendOutput,readAttachments:async event=>{const g=generation,owner=connectionAbort;return require("./rea-channel-feishu-media.cjs").readFeishuMedia(event,{fetch,accessToken,signal:owner.signal,isCurrent:()=>!closed&&g===generation&&connectionAbort===owner});}}:kind==="dingtalk"?{sendOutput,canSendOutput,outputPolicy,receiptQueryPolicy,queryReceiptStatus,readAttachments:async event=>{const context=dingtalkContexts.get(event.messageId),owner=connectionAbort,g=generation;if(!context||context.generation!==g||context.actorId!==event.actorId||context.conversationId!==event.conversationId)throw Error("钉钉附件原消息归属不可用");return require("./rea-channel-dingtalk-media.cjs").readDingTalkMedia(event,context.media,{fetch,signal:owner.signal,isCurrent:()=>!closed&&g===generation&&connectionAbort===owner,resolveDownload:async(downloadCode,robotCode)=>{const access=await accessToken();return request("https://api.dingtalk.com/v1.0/robot/messageFiles/download",{method:"POST",headers:{"content-type":"application/json","x-acs-dingtalk-access-token":access},body:JSON.stringify({downloadCode,robotCode})});}});}}:{}};
 }
 module.exports={createPlatform,normalizeFeishu,normalizeDingTalk,jsonFetch,allowedSocket};

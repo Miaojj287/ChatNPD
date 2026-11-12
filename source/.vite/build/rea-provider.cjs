@@ -80,11 +80,18 @@ function normalize(input) {
   if (!Number.isInteger(contextWindow) || contextWindow < 8192 || contextWindow > 2000000) {
     throw new Error("上下文窗口须为 8192–2000000 之间的整数");
   }
+  const autoCompactTokenLimit = input.autoCompactTokenLimit ?? null;
+  if (autoCompactTokenLimit !== null && (!Number.isSafeInteger(autoCompactTokenLimit) || autoCompactTokenLimit < 1024
+    || autoCompactTokenLimit >= contextWindow || input.wireApi !== "responses")) throw new Error("Chat自动压缩阈值须使用Responses协议且小于上下文窗口；留空关闭");
   if (input.supportsImages !== undefined && typeof input.supportsImages !== "boolean") throw new Error("图像输入设置无效");
+  if (input.supportsImageGeneration !== undefined && typeof input.supportsImageGeneration !== "boolean") throw new Error("图片生成设置无效");
+  if (input.supportsImageGeneration === true && input.wireApi !== "responses") throw new Error("图片生成开关只适用于支持该工具的Responses服务");
+  if (input.supportsBackgroundResponses !== undefined && typeof input.supportsBackgroundResponses !== "boolean") throw new Error("聊天后台任务设置无效");
+  if (input.supportsBackgroundResponses === true && input.wireApi !== "responses") throw new Error("聊天后台任务只适用于支持状态读取的Responses服务");
   if (input.supportsFileEdits !== undefined && typeof input.supportsFileEdits !== "boolean") throw new Error("文件编辑设置无效");
   if (input.multiAgentV2 !== undefined && typeof input.multiAgentV2 !== "boolean") throw new Error("V2 子智能体设置无效");
-  return { name, model, baseUrl: url.href.replace(/\/+$/, ""), wireApi: input.wireApi, contextWindow,
-    supportsImages: input.supportsImages === true, supportsFileEdits: input.supportsFileEdits === true,
+  return { name, model, baseUrl: url.href.replace(/\/+$/, ""), wireApi: input.wireApi, contextWindow, autoCompactTokenLimit,
+    supportsImages: input.supportsImages === true, supportsImageGeneration:input.supportsImageGeneration===true, supportsBackgroundResponses:input.supportsBackgroundResponses===true, supportsFileEdits: input.supportsFileEdits === true,
     multiAgentV2: input.multiAgentV2 === true };
 }
 function existingSecret() {
@@ -108,7 +115,7 @@ function loadSettings() {
     const parsed = JSON.parse(fs.readFileSync(paths.settings, "utf8"));
     return { ...normalize(parsed), hasApiKey: Boolean(existingSecret()) };
   } catch (error) {
-    if (error.code === "ENOENT") return { name: "", model: "", baseUrl: "", wireApi: "responses", contextWindow: 32768,
+    if (error.code === "ENOENT") return { name: "", model: "", baseUrl: "", wireApi: "responses", contextWindow: 32768, autoCompactTokenLimit: null,
       supportsImages: false, supportsFileEdits: false, multiAgentV2: false, hasApiKey: false };
     throw error;
   }
@@ -276,8 +283,46 @@ function configToml(data, hasApiKey, previous = "") {
   }
   return result;
 }
+// Current bundled Native CLI supports explicit ModelInfo auto-compaction
+// limits. Its effective-context default is 95 (model_info_from_slug at
+// 0x107fc8600). Preserve declared capacity and keep Native compaction enabled;
+// compatible transports use that effective capacity as the explicit trigger.
+function projectNativeCompactionCatalog(raw, rows) {
+  const value = JSON.parse(raw);
+  if (!Array.isArray(value.models) || !Array.isArray(rows)) throw Error("原生工作模型目录无法核对");
+  const bySlug = new Map(rows.map(row => [row.workModelId, row])); let changed = false;
+  for (const model of value.models) {
+    const row = bySlug.get(model.slug);
+    if (!row || !["openai-chat-completions", "anthropic-messages"].includes(row.wireApi)) continue;
+    const window = model.context_window, percent = model.effective_context_window_percent ?? 95;
+    if (!Number.isSafeInteger(window) || window < 8192 || window > 2000000 ||
+        row.contextWindow != null && row.contextWindow !== window ||
+        !Number.isSafeInteger(percent) || percent < 1 || percent > 100)
+      throw Error("原生工作模型的有效上下文窗口无法核对");
+    const effectiveLimit = Math.floor(window * percent / 100), configured = row.autoCompactTokenLimit ?? null;
+    if (!Number.isSafeInteger(effectiveLimit) || effectiveLimit < 1024 || effectiveLimit > window)
+      throw Error("原生工作模型的压缩阈值无法核对");
+    // Public model settings allow configured auto-compaction only for Responses
+    // or Anthropic. Responses stays on its original path above; do not carry
+    // an invalid CC setting into the Native catalog or silently clamp a limit.
+    if (configured != null && (row.wireApi !== "anthropic-messages" || !Number.isSafeInteger(configured) ||
+        configured < 1024 || configured >= window || configured > effectiveLimit))
+      throw Error("原生工作模型的显式压缩阈值与协议或有效窗口冲突");
+    const original = model.auto_compact_token_limit;
+    if (original != null) {
+      if (!Number.isSafeInteger(original) || original < 1024 || original > effectiveLimit)
+        throw Error("原生工作模型的已有压缩阈值与有效窗口冲突");
+      continue;
+    }
+    model.auto_compact_token_limit = configured ?? effectiveLimit; changed = true;
+  }
+  return changed ? JSON.stringify(value, null, 2) + "\n" : raw;
+}
+function nativeWorkCatalogJSON() {
+  return projectNativeCompactionCatalog(sharedProviderCatalog.workCatalogJSON(), sharedProviderCatalog.workModels());
+}
 function modelCatalog(data) {
-  if (sharedProviderCatalog) return sharedProviderCatalog.workCatalogJSON();
+  if (sharedProviderCatalog) return nativeWorkCatalogJSON();
   const model = { ...modelTemplate, ...modelReasoningFields(data.model),
     slug: data.model,
     display_name: data.model,
@@ -287,7 +332,8 @@ function modelCatalog(data) {
     apply_patch_tool_type: data.supportsFileEdits ? "freeform" : null,
     multi_agent_version: data.multiAgentV2 ? "v2" : null,
   };
-  return JSON.stringify({ models: [model] }, null, 2) + "\n";
+  return projectNativeCompactionCatalog(JSON.stringify({ models: [model] }, null, 2) + "\n",
+    [{ workModelId: data.model, wireApi: data.wireApi, contextWindow: data.contextWindow, autoCompactTokenLimit: data.autoCompactTokenLimit ?? null }]);
 }
 async function atomicWrite(destination, contents) {
   const temporary = `${destination}.tmp-${randomUUID()}`;
@@ -519,11 +565,10 @@ catch (error) {
 }
 function syncWorkModelConfiguration() {
   if (!sharedProviderCatalog) return;
-  const snapshot = sharedProviderCatalog.publicSnapshot();
-  const rows = sharedProviderCatalog.workModels(), chosen = rows.find(row => JSON.stringify(row.selection) === JSON.stringify(snapshot.defaultSelection)) ?? rows[0];
-  const settings = loadSettings();
-  if (!chosen && (!settings.model || !settings.baseUrl)) return;
-  const data = { ...settings, model: chosen?.workModelId ?? settings.model, name: settings.name || "ChatNPD", contextWindow: settings.contextWindow ?? 32768 };
+  const projection = require("./rea-work-model-capabilities.cjs").createWorkModelCapabilities({
+    catalog: sharedProviderCatalog, loadDefaultSettings: loadSettings }).project();
+  if (!projection) return;
+  const data = projection.configuration;
   const previous = fs.existsSync(paths.config) ? fs.readFileSync(paths.config, "utf8") : "";
   const next = configToml(data, true, previous);
   const write = (filename, contents) => {
@@ -532,11 +577,20 @@ function syncWorkModelConfiguration() {
     try { fs.writeFileSync(temporary, contents, { mode: 0o600, flag: "wx" }); fs.renameSync(temporary, filename); }
     finally { try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; } }
   };
+  projection.assertCurrent();
   sharedProviderCatalog.syncWorkCatalog();
-  write(paths.catalog, sharedProviderCatalog.workCatalogJSON());
+  write(paths.catalog, nativeWorkCatalogJSON());
+  projection.assertCurrent();
   write(paths.config, next);
 }
+let sharedCatalogNetwork = null;
 sharedProviderCatalog = require("./rea-chat-provider-catalog.cjs").createChatProviderCatalog({ home,
+  fetchImpl: async (url,options) => {
+    if(/\/responses(?:\/|$)/.test(new URL(url).pathname))return fetch(url,options);
+    await app.whenReady();
+    sharedCatalogNetwork ??= require("./rea-chat-network.cjs").createChatNetwork({partition:"chatnpd-readonly-research-model-catalog-v1"});
+    return sharedCatalogNetwork.fetchModel(url,options);
+  },
   loadDefaultSettings: loadCatalogDefaultSettings, readDefaultKey: existingSecret,
   onChanged: snapshot => {
     syncWorkModelConfiguration();
@@ -545,10 +599,25 @@ sharedProviderCatalog = require("./rea-chat-provider-catalog.cjs").createChatPro
 workModelRouting = require("./rea-work-model-routing.cjs").createWorkModelRouting({ catalog: sharedProviderCatalog,
   loadDefaultSettings: loadCatalogDefaultSettings, readDefaultKey: existingSecret });
 {
-  const gateway = startGateway({ home, resolveRequest: body => workModelRouting.resolveRequest(body) });
+  let compatibleWorkNetwork = null;
+  let compatibleWorkProtection = null;
+  const compatibleProtectionFactory = async () => {
+    await app.whenReady();
+    if (!compatibleWorkProtection) {
+      const isolation = require("./rea-storage-namespace.cjs");
+      const namespace = isolation.namespacePaths({ dataRoot: path.dirname(home), codexHome: home });
+      compatibleWorkProtection = isolation.createLazySafeStorage(require("electron"), { expectedSessionData: namespace.sessionData });
+    }
+    return compatibleWorkProtection;
+  };
+  const gateway = startGateway({ home, compatibleProtectionFactory, resolveRequest: body => workModelRouting.resolveRequest(body), fetchModel: async (url, options) => {
+    await app.whenReady();
+    compatibleWorkNetwork ??= require("./rea-chat-network.cjs").createChatNetwork({ partition: "chatnpd-readonly-research-work-model-v1" });
+    return compatibleWorkNetwork.fetchModel(url, options);
+  } });
   activeGatewayToken = gateway.token;
   process.env.REA_MODEL_API_KEY = activeGatewayToken;
-  require("./rea-native-lifetime.cjs").ownCleanup(() => gateway.server.close());
+  require("./rea-native-lifetime.cjs").ownCleanup(() => { gateway.server.close(); compatibleWorkProtection?.dispose(); });
 }
 syncWorkModelConfiguration();
 const providerReturnRoutes = new Map();

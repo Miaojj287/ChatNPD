@@ -8,6 +8,11 @@ const CLICK = "chatnpd:extension:action:click";
 
 function createController({ electron, session, resource, iconFor, isClosing, isPinned }) {
   const { ipcMain, nativeImage, webContents, BrowserWindow } = electron;
+  const nativeHost = require("./rea-browsing-data.cjs").hasOriginalBrowserData(session);
+  const workerApi = nativeHost ? null : session.serviceWorkers;
+  const hasWorkerHooks = typeof workerApi?.on === "function" && typeof workerApi?.off === "function"
+    && typeof workerApi?.getAllRunning === "function" && typeof workerApi?.getWorkerFromVersionID === "function"
+    && typeof workerApi?.startWorkerForScope === "function";
   const profiles = new Map(), contexts = new Map(), workerBindings = new Map(), pending = new Map(), observed = new Map();
   let disposed = false, activeTab = null;
   const isTab = contents => !!contents && !contents.isDestroyed() && contents.session === session &&
@@ -225,10 +230,13 @@ function createController({ electron, session, resource, iconFor, isClosing, isP
     return context;
   }
   const handle = (event, method, details) => invoke(frameContext(event), method, details);
-  ipcMain.handle(CHANNEL, handle);
+  const removeFrameHandler = require("./rea-session-ipc.cjs").registerSessionHandler(ipcMain, CHANNEL, session, handle);
   function bindWorker(details) {
-    const worker = session.serviceWorkers.getWorkerFromVersionID(details.versionId);
+    if (!hasWorkerHooks) return;
+    const worker = workerApi.getWorkerFromVersionID(details.versionId);
     if (!worker || worker.isDestroyed()) { dropContext(`worker:${details.versionId}`); return; }
+    if (typeof worker.ipc?.handle !== "function" || typeof worker.ipc?.removeHandler !== "function"
+      || typeof worker.send !== "function" || typeof worker.startTask !== "function") return;
     const id = extensionId(worker.scriptURL);
     if (!id || workerBindings.has(worker.versionId)) return;
     const key = `worker:${worker.versionId}`;
@@ -254,8 +262,10 @@ function createController({ electron, session, resource, iconFor, isClosing, isP
     if (details.runningStatus === "stopped") dropContext(`worker:${details.versionId}`);
     else if (["starting", "running"].includes(details.runningStatus)) bindWorker(details);
   }
-  session.serviceWorkers.on("running-status-changed", workerChanged);
-  for (const versionId of Object.keys(session.serviceWorkers.getAllRunning())) bindWorker({ versionId: Number(versionId) });
+  if (hasWorkerHooks) {
+    workerApi.on("running-status-changed", workerChanged);
+    for (const versionId of Object.keys(workerApi.getAllRunning())) bindWorker({ versionId: Number(versionId) });
+  }
   const loaded = (_event, extension) => { profiles.delete(extension.id); changed(extension.id); };
   const unloaded = (_event, extension) => {
     profiles.delete(extension.id);
@@ -288,7 +298,8 @@ function createController({ electron, session, resource, iconFor, isClosing, isP
     if (!isTab(contents) || !current(extension, contents.id).enabled) return "invalid-target";
     activeTab = contents.id;
     if (extension.manifest.background?.service_worker) {
-      await session.serviceWorkers.startWorkerForScope(`chrome-extension://${extension.id}/`);
+      if (!hasWorkerHooks || typeof workerApi.startWorkerForScope !== "function") return "popup-failed";
+      await workerApi.startWorkerForScope(`chrome-extension://${extension.id}/`);
     }
     // Startup completes independently of registration of extension JS listeners.
     const end = Date.now() + 1500;
@@ -315,7 +326,7 @@ function createController({ electron, session, resource, iconFor, isClosing, isP
   }
   function dispose() {
     if (disposed) return; disposed = true;
-    ipcMain.removeHandler(CHANNEL); session.serviceWorkers.off("running-status-changed", workerChanged);
+    removeFrameHandler(); if (hasWorkerHooks) workerApi.off("running-status-changed", workerChanged);
     session.extensions.off("extension-loaded", loaded); session.extensions.off("extension-unloaded", unloaded);
     for (const key of [...contexts.keys()]) dropContext(key);
     for (const { worker } of workerBindings.values()) worker.ipc.removeHandler(CHANNEL);

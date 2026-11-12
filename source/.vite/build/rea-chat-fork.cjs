@@ -7,7 +7,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const fail = message => Object.assign(Error(message), { code: "CHAT_FORK_SOURCE" });
 
 function prepareChatFork(source, input) {
+  rejectSubagentFork(source);
   const path = forkSavedPath(source, input);
+  for(const message of path.messages)for(const file of message.outputFiles??[])require("./rea-chat-output-files.cjs").validateOutputFileSource(file,message,source.id);
   // Only recorded UI sources can be reassigned to the new Chat owner. Keep
   // actual result and connection identity; a new pool supplies a new client.
   for (const message of path.messages) for (const app of message.mcpApps ?? []) {
@@ -44,8 +46,18 @@ function initializeChatFork(target, source, prepared, { operationId, entries }) 
     const observed = message.research.find(row => row.result?.mcpApp?.callId === app.callId);
     observed.result.mcpApp.threadId = target.id;
   }
+  for(const message of target.messages)for(const file of message.outputFiles??[])file.threadId=target.id;
+  for(const message of target.messages)for(const input of message.userInputRequests??[]){
+    if(input.threadId!==source.id||input.localMessageId!==message.id||input.requestId!==message.requestId)throw fail("原提问记录归属无法核对，新分支未创建");
+    input.threadId=target.id;
+  }
+  for(const message of target.messages)for(const input of message.mcpElicitations??[]){
+    if(input.threadId!==source.id||input.localMessageId!==message.id||input.requestId!==message.requestId)throw fail("原插件表单归属无法核对，新分支未创建");
+    input.threadId=target.id;if(input.status==="pending")input.status="interrupted";
+  }
   captureActiveBranch(target);
   return target;
 }
 
 module.exports = { prepareChatFork, initializeChatFork, nextForkTitle };
+const rejectSubagentFork = source => { if(source?.subAgent)throw Error('子任务历史只读，请从父聊天创建分支'); };

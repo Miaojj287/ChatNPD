@@ -83,6 +83,7 @@ function installChatQueue({ app, ipcMain, store, running, trusted, imageStore, f
     trusted(event);
     if (!identity(input?.id)) throw Error("聊天队列标识无效");
     const thread = store.read(input.id), q = state(thread);
+    if(thread.subAgent)throw Error('子任务历史只读，不能加入消息队列');
     if (thread.archived) throw Error("请先恢复这个归档聊天");
     owners.set(thread.id, event);
     if (input.action === "read") return publicState(thread);

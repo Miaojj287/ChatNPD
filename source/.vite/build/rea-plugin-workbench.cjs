@@ -4,6 +4,7 @@ const { parse } = require("./rea-vendor-smol-toml.cjs");
 const { createAppMcpRegistry } = require("./rea-mcp-config.cjs");
 const { applyPluginConfiguration } = require("./rea-plugin-apply.cjs");
 const { createPluginRuntimeCatalog } = require("./rea-plugin-runtime-catalog.cjs");
+const { scanTomlDocument, rewriteServerFields } = require("./rea-plugin-toml-ranges.cjs");
 const object = x => x != null && typeof x === "object" && !Array.isArray(x);
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const fail = (code, message) => Object.assign(Error(message), { code });
@@ -50,6 +51,14 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     return registered;
   }
   function executableAt(command) { try { if (!path.isAbsolute(command)) return false; fs.accessSync(command, fs.constants.X_OK); return fs.statSync(command).isFile(); } catch { return false; } }
+  function cliEnvironment() {
+    // Finder/Dock may omit Node from PATH. Add the bundled runtime as a
+    // fallback, retaining the user's existing lookup order and other values.
+    const env = { ...process.env }, directory = path.dirname(nodeExecutable);
+    if (!String(env.PATH ?? "").split(path.delimiter).includes(directory))
+      env.PATH = env.PATH ? env.PATH + path.delimiter + directory : directory;
+    return env;
+  }
   function rows() {
     const conf = config(), data = manifest(), clis = cliItems(data, conf), cliNames = new Set(clis.map(item => item.serverName));
     const mcps = registry.inventory().filter(item => !cliNames.has(item.name)).map(item => ({ ...item, ...meta(item.name), kind: "mcp", revision: conf.revision, description: item.transport === "stdio" ? "通过本机服务使用外部程序提供的工具。" : "通过远端服务使用外部程序提供的工具。" }));
@@ -96,48 +105,12 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     const { item, conf, cli, serverName } = get(input?.id), entry = conf.value.mcp_servers?.[serverName] ?? {};
     return { ...item, ...(cli ? { command: cli.command ?? "", args: cli.args ?? [], cwd: cli.cwd ?? os.homedir(), editable: cli.owned === true || !cli.configured } : {}), enabledTools: Array.isArray(entry.enabled_tools) ? entry.enabled_tools : null, disabledTools: Array.isArray(entry.disabled_tools) ? entry.disabled_tools : [], environmentNames: Object.keys(entry.env ?? {}), headerNames: Object.keys(entry.http_headers ?? {}), authorizationChecked: false };
   }
-  function sectionName(header) {
-    try { const data = parse(header + "\n__chatnpd_section = true\n"); for (const [name, entry] of Object.entries(data.mcp_servers ?? {})) if (object(entry) && entry.__chatnpd_section === true) return name; } catch {} return null;
-  }
   function removeServerText(text, name) {
     // Only actual table headers own ranges. Bracket-looking lines inside
     // multiline strings or arrays are values, never configuration sections.
-    const sections = []; let mode = null, arrays = 0, tables = 0, offset = 0;
-    const marker = value => object(value) && (value.__chatnpd_section === true || Object.values(value).some(marker)) || Array.isArray(value) && value.some(marker);
-    for (const line of text.match(/[^\n]*(?:\n|$)/g) ?? []) {
-      if (!line) continue;
-      const trimmed = line.trim(); let header = null;
-      if (mode == null && arrays === 0 && tables === 0 && trimmed.startsWith("[")) {
-        try { header = parse(trimmed + "\n__chatnpd_section = true\n"); } catch {}
-      }
-      if (header) {
-        const owner = Object.entries(header.mcp_servers ?? {}).find(([, value]) => marker(value))?.[0] ?? null;
-        sections.push({ start: offset, owner, direct: sectionName(trimmed) === name });
-      } else for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (mode === "basic" || mode === "multi-basic") {
-          if (char === "\\") { i++; continue; }
-          if (mode === "basic" && char === '"') mode = null;
-          else if (mode === "multi-basic" && line.startsWith('"""', i)) { while (line[i + 1] === '"') i++; mode = null; }
-          continue;
-        }
-        if (mode === "literal" || mode === "multi-literal") {
-          if (mode === "literal" && char === "'") mode = null;
-          else if (mode === "multi-literal" && line.startsWith("'''", i)) { while (line[i + 1] === "'") i++; mode = null; }
-          continue;
-        }
-        if (char === "#") break;
-        if (line.startsWith('"""', i)) { mode = "multi-basic"; i += 2; }
-        else if (line.startsWith("'''", i)) { mode = "multi-literal"; i += 2; }
-        else if (char === '"') mode = "basic";
-        else if (char === "'") mode = "literal";
-        else if (char === "[") arrays++;
-        else if (char === "]") arrays--;
-        else if (char === "{") tables++;
-        else if (char === "}") tables--;
-      }
-      offset += line.length;
-    }
+    const sections = scanTomlDocument(text).headers.map(header => ({ start: header.start,
+      owner: header.path[0] === "mcp_servers" ? header.path[1] ?? null : null,
+      direct: !header.array && header.path.length === 2 && header.path[0] === "mcp_servers" && header.path[1] === name }));
     if (!sections.some(section => section.owner === name && section.direct)) throw fail("PLUGIN_CONFIG", "此CLI连接没有独立配置表，请在MCP设置中删除；原配置保留");
     let next = text;
     for (let i = sections.length - 1; i >= 0; i--) if (sections[i].owner === name) {
@@ -152,12 +125,13 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     if (Object.hasOwn(parse(next).mcp_servers ?? {}, name)) throw fail("PLUGIN_CONFIG", "CLI连接仍有其它定义，原配置保留");
     return next;
   }
-  function writeRemovalPair(edits) {
+  function writeConfigurationPair(edits, operation = "remove") {
     const root = fs.lstatSync(home);
     if (!root.isDirectory() || root.isSymbolicLink()) throw fail("PLUGIN_STORAGE", "插件目录类型无效");
     const journal = []; let preserveBackup = false;
     const matches = (filename, expected) => { const current = privateRead(filename); return current != null && expected != null ? current.equals(expected) : current === expected; };
-    const checked = () => { for (const entry of journal) if (!matches(entry.filename, entry.committed ? entry.after : entry.before)) throw fail("PLUGIN_CHANGED", "插件配置在删除期间变化，未覆盖后续改动，请刷新检查"); };
+    const verb = operation === "remove" ? "删除" : "保存";
+    const checked = () => { for (const entry of journal) if (!matches(entry.filename, entry.committed ? entry.after : entry.before)) throw fail("PLUGIN_CHANGED", `插件配置在${verb}期间变化，未覆盖后续改动，请刷新检查`); };
     const stage = (filename, bytes) => {
       const temporary = filename + ".plugin-remove-" + randomUUID() + ".tmp";
       try {
@@ -170,10 +144,10 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
       for (const edit of edits) {
         const entry = { ...edit, committed: false, temporary: null, backup: null };
         journal.push(entry);
-        if (!matches(entry.filename, entry.before)) throw fail("PLUGIN_CHANGED", "插件配置在删除期间变化，请刷新后重试");
+        if (!matches(entry.filename, entry.before)) throw fail("PLUGIN_CHANGED", `插件配置在${verb}期间变化，请刷新后重试`);
         if (entry.readOnly) continue;
         entry.temporary = stage(entry.filename, entry.after);
-        entry.backup = stage(entry.filename, entry.before);
+        if (entry.before != null) entry.backup = stage(entry.filename, entry.before);
       }
       checked();
       for (const entry of journal) { checked(); if (entry.readOnly) continue; fs.renameSync(entry.temporary, entry.filename); entry.temporary = null; entry.committed = true; }
@@ -183,13 +157,14 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
       for (const entry of [...journal].reverse()) if (entry.committed) {
         try {
           if (!matches(entry.filename, entry.after)) { preserveBackup = true; rollbackFailed = true; continue; }
-          fs.renameSync(entry.backup, entry.filename); entry.backup = null;
+          if (entry.before == null) fs.unlinkSync(entry.filename);
+          else { fs.renameSync(entry.backup, entry.filename); entry.backup = null; }
           if (!matches(entry.filename, entry.before)) { preserveBackup = true; rollbackFailed = true; }
         } catch { preserveBackup = true; rollbackFailed = true; }
       }
-      if (rollbackFailed) throw fail("PLUGIN_REMOVE_INCOMPLETE", "删除未能完整确认，未覆盖后续配置，请刷新检查");
+      if (rollbackFailed) throw fail(operation === "remove" ? "PLUGIN_REMOVE_INCOMPLETE" : "PLUGIN_SAVE_INCOMPLETE", `${verb}未能完整确认，未覆盖后续配置，请刷新检查`);
       if (cause.code === "PLUGIN_CHANGED") throw cause;
-      throw fail("PLUGIN_REMOVE_FAILED", "CLI删除未能保存，原配置保持或已恢复，请重试");
+      throw fail(operation === "remove" ? "PLUGIN_REMOVE_FAILED" : "PLUGIN_SAVE_FAILED", `CLI${verb}未能保存，原配置保持或已恢复，请重试`);
     } finally {
       for (const entry of journal) {
         if (entry.temporary) try { fs.unlinkSync(entry.temporary); } catch {}
@@ -197,17 +172,19 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
       }
     }
   }
+  function writeCliConfiguration(conf, next, data, manifestBytes) {
+    const configBytes = privateRead(file), before = Buffer.from(conf.text);
+    if (configBytes != null && !configBytes.equals(before) || configBytes == null && before.length)
+      throw fail("PLUGIN_CHANGED", "插件配置在读取期间变化，请刷新重试");
+    // The tool connection and its CLI entry are one user-visible setting.
+    // Stage both before committing; on failure only restore our own exact bytes.
+    writeConfigurationPair([
+      { filename: file, before: configBytes, after: Buffer.from(next) },
+      { filename: manifestFile, before: manifestBytes, after: Buffer.from(JSON.stringify(data)) },
+    ], "save");
+  }
   function setEnabledText(text, name, enabled) {
-    const lines = text.split(/\r?\n/); let start = -1, end = lines.length;
-    for (let i = 0; i < lines.length; i++) { const line = lines[i].trim(); if (!line.startsWith("[") || line.startsWith("[[")) continue; if (start >= 0) { end = i; break; } if (sectionName(line) === name) start = i; }
-    if (start < 0) throw fail("PLUGIN_CONFIG", "这个连接未使用独立配置表，请在MCP设置中修改");
-    let match = -1;
-    for (let i = start + 1; i < end; i++) if (/^\s*(?:enabled|"enabled"|'enabled')\s*=/.test(lines[i])) { if (match >= 0) throw fail("PLUGIN_CONFIG", "连接开关配置重复，原文件保留"); match = i; }
-    if (match >= 0) lines[match] = lines[match].replace(/(=\s*)(?:true|false)(?=\s*(?:#|$))/, `$1${enabled}`);
-    else lines.splice(start + 1, 0, `enabled = ${enabled}`);
-    const next = lines.join(text.includes("\r\n") ? "\r\n" : "\n");
-    if (parse(next).mcp_servers?.[name]?.enabled !== enabled) throw fail("PLUGIN_CONFIG", "连接开关配置无法更新，原文件保留");
-    return next;
+    return rewriteServerFields(text, name, { enabled: String(enabled) });
   }
   function materialize() {
     const source = path.join(bundleRoot, "adapters/rea-capability-cli-mcp.cjs"), bytes = fs.readFileSync(source), directory = path.join(home, "capability-tools/cli"), target = path.join(directory, "rea-capability-cli-mcp.cjs");
@@ -221,29 +198,28 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     if (existing && !item.owned) return setEnabledText(conf.text, item.serverName, enabled);
     const adapter = materialize(), block = `[mcp_servers.${q(item.serverName)}]\ncommand = ${q(nodeExecutable)}\nargs = [${[adapter, "--command", item.command, "--args-json", JSON.stringify(item.args ?? []), "--cwd", item.cwd ?? os.homedir()].map(q).join(", ")}]\nenabled = ${enabled}\n`;
     if (!existing) return conf.text + (conf.text.endsWith("\n") ? "\n" : "\n\n") + block;
-    const lines = conf.text.split(/\r?\n/); let start = -1, end = lines.length;
-    for (let i = 0; i < lines.length; i++) { const line = lines[i].trim(); if (!line.startsWith("[")) continue; if (start >= 0) { end = i; break; } if (sectionName(line) === item.serverName) start = i; }
-    if (start < 0) throw fail("PLUGIN_CONFIG", "CLI连接需要独立配置表");
     const replacements = { command: q(nodeExecutable), args: `[${[adapter, "--command", item.command, "--args-json", JSON.stringify(item.args ?? []), "--cwd", item.cwd ?? os.homedir()].map(q).join(", ")}]`, enabled: String(enabled) };
-    for (const [key, value] of Object.entries(replacements)) {
-      const index = lines.findIndex((line, index) => index > start && index < end && new RegExp(`^\\s*${key}\\s*=`).test(line));
-      if (index < 0) { lines.splice(start + 1, 0, `${key} = ${value}`); end++; continue; }
-      try { parse(lines[index]); } catch { throw fail("PLUGIN_CONFIG", "CLI配置含多行字段，请在MCP设置编辑，原文件保留"); }
-      lines[index] = `${key} = ${value}`;
-    }
-    return lines.join(conf.text.includes("\r\n") ? "\r\n" : "\n");
+    return rewriteServerFields(conf.text, item.serverName, replacements);
   }
   function toggle(input) {
     assertWritable(input);
     if (typeof input?.enabled !== "boolean") throw fail("PLUGIN_INPUT", "插件开关值无效");
     const { conf, item, cli, serverName } = get(input.id);
+    const manifestBytes = item.kind === "cli" ? privateRead(manifestFile) : null;
+    const data = item.kind === "cli" ? manifest() : null;
     if (input.expectedRevision !== conf.revision) throw fail("PLUGIN_CHANGED", "插件配置已变化，请刷新后重试");
     if (item.kind === "cli" && input.enabled && (!cli.command || !executableAt(cli.command))) throw fail("CLI_MISSING", "CLI未安装或路径不可执行，请先配置程序");
     const next = item.kind === "cli" ? cliConfigText(conf, { ...cli, owned: cli.owned || !cli.configured }, input.enabled) : setEnabledText(conf.text, serverName, input.enabled);
     parse(next);
     if (config().revision !== conf.revision) throw fail("PLUGIN_CHANGED", "插件配置在保存期间变化，原文件保留");
-    write(file, next);
-    if (item.kind === "cli" && !manifest().items.some(entry => entry.id === cli.id)) { const data = manifest(); data.items.push({ ...cli, owned: !cli.configured }); write(manifestFile, JSON.stringify(data)); }
+    if (item.kind === "cli") {
+      if (!data.items.some(entry => entry.id === cli.id)) data.items.push({ ...cli, owned: !cli.configured });
+      writeCliConfiguration(conf, next, data, manifestBytes);
+    } else {
+      const before = privateRead(file);
+      if (!before || !before.equals(Buffer.from(conf.text))) throw fail("PLUGIN_CHANGED", "插件配置在读取期间变化，请刷新重试");
+      writeConfigurationPair([{ filename: file, before, after: Buffer.from(next) }], "save");
+    }
     return rows();
   }
   function save(input) {
@@ -251,7 +227,7 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     if (!validName(input?.name) || typeof input.command !== "string" || !path.isAbsolute(input.command) || /[\0\r\n]/.test(input.command) || !Array.isArray(input.args ?? []) || (input.args ?? []).length > 64 || (input.args ?? []).some(arg => typeof arg !== "string" || /\0/.test(arg) || arg.length > 8192)) throw fail("CLI_INPUT", "请填写名称、完整程序路径和参数数组");
     if (input.enabled === true && !executableAt(input.command)) throw fail("CLI_MISSING", "CLI未安装或路径不可执行，请先配置程序");
     const conf = config(); if (input.expectedRevision !== conf.revision) throw fail("PLUGIN_CHANGED", "插件配置已变化，请刷新后重试");
-    const data = manifest(), previous = input.id ? data.items.find(item => item.id === input.id) ?? (input.id === "cli:lark" ? cliItems(data, conf).find(item => item.id === input.id) : null) : null;
+    const manifestBytes = privateRead(manifestFile), data = manifest(), previous = input.id ? data.items.find(item => item.id === input.id) ?? (input.id === "cli:lark" ? cliItems(data, conf).find(item => item.id === input.id) : null) : null;
     if (input.id && !previous) throw fail("PLUGIN_CHANGED", "CLI连接已变化");
     if (previous?.configured && previous.owned !== true) throw fail("PLUGIN_CONFIG", "已有CLI连接由MCP设置管理，请在原连接设置编辑，原配置保持不变");
     if (input.cwd !== undefined && typeof input.cwd !== "string") throw fail("CLI_WORKSPACE", "工作目录须为目录路径文本");
@@ -261,7 +237,8 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     const item = { id: previous?.id ?? `cli:${randomUUID()}`, name: input.name.trim(), command: input.command, args: input.args ?? [], cwd, serverName: previous?.serverName ?? `chatnpd-cli-${randomUUID()}`, ...(previous?.builtin ? { builtin: previous.builtin } : {}), owned: true, icon: previous?.icon ?? "cli", group: previous?.group ?? "其他工具" };
     const enabled = input.enabled === true, next = cliConfigText(conf, item, enabled); parse(next);
     if (config().revision !== conf.revision) throw fail("PLUGIN_CHANGED", "插件配置在保存期间变化");
-    write(file, next); const index = data.items.findIndex(entry => entry.id === item.id); if (index < 0) data.items.push(item); else data.items[index] = item; write(manifestFile, JSON.stringify(data));
+    const index = data.items.findIndex(entry => entry.id === item.id); if (index < 0) data.items.push(item); else data.items[index] = item;
+    writeCliConfiguration(conf, next, data, manifestBytes);
     return rows();
   }
   function remove(input) {
@@ -287,12 +264,12 @@ function createPluginWorkbench({ home, nodeExecutable = process.execPath, bundle
     // Even an orphan-manifest removal checks the current configuration before
     // entering the staged write, so a changed server mapping is not ignored.
     if (config().revision !== conf.revision) throw fail("PLUGIN_CHANGED", "插件配置在删除期间变化，请刷新重试");
-    writeRemovalPair(edits);
+    writeConfigurationPair(edits);
     return { ...rows(), removedId: item.id, configurationRemoved: configured, entryRemoved: true };
   }
   function detect(input) {
     const { cli } = get(input?.id); if (!cli || !executableAt(cli.command)) return Promise.resolve({ installed: false, authChecked: false });
-    return new Promise(resolve => execFile(cli.command, [...cli.args, "--version"], { cwd: cli.cwd ?? os.homedir(), timeout: 6000, maxBuffer: 4096, windowsHide: true }, (error, stdout) => resolve({ installed: !error, version: !error ? stdout.trim().slice(0, 120) : null, authChecked: false })));
+    return new Promise(resolve => execFile(cli.command, [...cli.args, "--version"], { cwd: cli.cwd ?? os.homedir(), env: cliEnvironment(), timeout: 6000, maxBuffer: 4096, windowsHide: true }, (error, stdout) => resolve({ installed: !error, version: !error ? stdout.trim().slice(0, 120) : null, authChecked: false })));
   }
   return { list, read, toggle, save, detect, remove, apply };
 }

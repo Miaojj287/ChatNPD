@@ -41,12 +41,19 @@ function normalizeTelegramMessage(message, bot) {
     : object(message.reply_to_message) ? text(message.reply_to_message.text).trim() : "";
   const combined = quoted ? `【Telegram 引用文字】\n${quoted}\n【引用结束】\n${body}` : body;
   if (combined.length > 24000) throw invalid();
+  const addressed = !quoted && !media.length && typeof bot?.username === "string"
+    && hasBotMention(message, bot)
+    && ["new", "stop"].find(command => body.toLowerCase() === "/" + command + "@" + bot.username.toLowerCase()
+      && (command === "stop" || (message.entities ?? []).some(entity => object(entity)
+        && entity.type === "bot_command" && Number.isSafeInteger(entity.offset) && Number.isSafeInteger(entity.length)
+        && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= message.text.length
+        && message.text.slice(entity.offset, entity.offset + entity.length).toLowerCase() === body.toLowerCase())));
   return {
     actorId: String(message.from.id), chatId,
     conversationId: topic == null ? chatId : chatId + ":topic:" + topic,
     messageId: chatId + ":" + message.message_id, text: combined, group,...media.length?{media}:{},
     mentioned: !group || hasBotMention(message, bot), replyTo: message.message_id,
-    ...(!quoted && !media.length && typeof bot?.username === "string" && body.toLowerCase() === "/stop@" + bot.username.toLowerCase() && hasBotMention(message, bot) ? { controlCommand: "stop" } : {}),
+    ...(addressed ? { controlCommand: addressed } : {}),
     ...(topic == null ? {} : { messageThreadId: topic }),
   };
 }

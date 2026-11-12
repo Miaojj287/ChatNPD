@@ -12,6 +12,10 @@ const safeNumber = value => Number.isFinite(value) && value >= 0 ? value : null;
 
 function install(electron) {
   const { app, BrowserWindow, ipcMain, session, webContents, dialog, nativeTheme } = electron;
+  // The original menu directly invokes this native implementation. Keep its
+  // task rows and activation callback; the stock replacement has no native
+  // worker inventory and must not overwrite the original runtime.
+  if (typeof app.showTaskManager === "function") return;
   let window = null, closing = false, nativeSession = null;
   let activateBrowserContents = null;
   const identities = new Map(), terminating = new Set();
@@ -78,7 +82,9 @@ function install(electron) {
         });
     }
     const browserSession = session.fromPartition(BROWSER);
-    for (const [version, worker] of Object.entries(browserSession.serviceWorkers.getAllRunning())) {
+    const runningWorkers = typeof browserSession.serviceWorkers?.getAllRunning === "function"
+      ? browserSession.serviceWorkers.getAllRunning() : {};
+    for (const [version, worker] of Object.entries(runningWorkers)) {
       // ServiceWorkerInfo carries a Chromium process ID, not an OS PID.
       // A matching WebContents can establish the mapping; otherwise keep the
       // worker visible without inventing resource values or a killable PID.
@@ -118,7 +124,7 @@ function install(electron) {
     if (contents && (contents.isDestroyed() || contents.isCrashed() || contents.getOSProcessId() !== binding.pid)) return false;
     const worker = binding.target?.worker;
     if (worker) {
-      const current = worker.session.serviceWorkers.getAllRunning()[worker.versionId];
+      const current = worker.session.serviceWorkers?.getAllRunning?.()[worker.versionId];
       if (!current || current.renderProcessId !== worker.renderProcessId || current.scriptUrl !== worker.scriptUrl) return false;
       const matching = webContents.getAllWebContents().find(c => !c.isDestroyed() && c.getProcessId() === current.renderProcessId);
       if (!matching || matching.getOSProcessId() !== binding.pid) return false;

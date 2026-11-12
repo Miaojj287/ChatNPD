@@ -22,11 +22,12 @@ function profile(directory, source, appName, root) {
   if (ordinary(prefs, 8 * 1024 * 1024)) {
     try { const p = JSON.parse(fs.readFileSync(prefs, "utf8")); if (typeof p.profile?.name === "string") name = p.profile.name.slice(0, 256); } catch { /* Keep the directory label. */ }
   }
+  const hasHistory = !!ordinary(path.join(directory, "History"));
   return { source, appName, profileName: name, profileDirectoryName: path.basename(directory), profilePath: directory,
     rootPath: root, hasCookies: !!ordinary(path.join(directory, "Cookies")) || !!ordinary(path.join(directory, "Network/Cookies")),
-    hasPasswords: !!ordinary(path.join(directory, "Login Data")), hasHistory: !!ordinary(path.join(directory, "History")),
+    hasPasswords: !!ordinary(path.join(directory, "Login Data")), hasHistory,
     ...source === "chrome" ? { hasExtensions: fs.existsSync(path.join(directory, "Extensions")) } : {},
-    localImportCapabilities: { cookies: false, passwords: false, extensions: source === "chrome", history: true },
+    localImportCapabilities: { cookies: false, passwords: false, extensions: source === "chrome", history: hasHistory },
     localImportNotice: "支持迁移浏览历史、普通已安装扩展的启停、工具栏固定、本机及同步设置。同步设置在此设备保存，尚未连接跨设备云同步。现有扩展数据保留；存储冲突和不能保留的授权会单独报告。Cookie 和密码迁移仍待接入。", identity: { dev: info.dev, ino: info.ino } };
 }
 async function stableCopy(source, destination) {
@@ -95,7 +96,7 @@ function createImporter({ roots, targetSession, chooseDirectory, allowed = () =>
       let children; try { children = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
       for (const child of children.slice(0, 200)) {
         if (!child.isDirectory() || !/^(Default|Profile \d+|user-.+)$/.test(child.name)) continue;
-        try { const p = profile(path.join(root, child.name), source, appName, root); if (p.hasHistory || p.hasCookies || p.hasPasswords) found.push(p); } catch { /* Inaccessible profiles are not importable. */ }
+        try { const p = profile(path.join(root, child.name), source, appName, root); if (p.hasHistory || p.hasCookies || p.hasPasswords || p.hasExtensions) found.push(p); } catch { /* Inaccessible profiles are not importable. */ }
       }
     }
     for (const p of chosen.values()) { try { found.unshift(profile(p.profilePath, p.source, p.appName, p.rootPath)); } catch { chosen.delete(p.profilePath); } }
@@ -162,10 +163,17 @@ function install(electron) {
     s.browserProfileImporter = importer;
   }
   app.on("session-created", patch); app.whenReady().then(() => patch(session.fromPartition(PARTITION)));
-  ipcMain.handle(CHOOSE, async event => {
+  ipcMain.handle(CHOOSE, async (event, request) => {
     const frame = event.senderFrame;
     if (isClosing() || event.sender.isDestroyed() || frame !== event.sender.mainFrame || frame?.url.split("?")[0] !== "app://-/index.html") throw Error("Invalid browser import owner");
     const owner = BrowserWindow.fromWebContents(event.sender); if (!owner || owner.isDestroyed()) throw Error("Browser import window closed");
+    // The original importer discovers its own profiles. Only our fallback
+    // owns the extra directory picker; keep unlisted paths out of native import.
+    if (request != null) {
+      if (typeof request !== "object" || Array.isArray(request) || request.type !== "capabilities" || Object.keys(request).some(key => key !== "type")) throw Error("Invalid browser import request");
+      return { chooseSupported: typeof importer?.choose === "function" };
+    }
+    if (typeof importer?.choose !== "function") throw Error("请从浏览器列表中选择原生导入支持的配置文件");
     return importer.choose(owner);
   });
   ownCleanup(() => { importer?.dispose(); ipcMain.removeHandler(CHOOSE); app.off("session-created", patch); });

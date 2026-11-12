@@ -3,6 +3,11 @@
 export async function saveChannelConfiguration({request,draft,channels,qrSessionId,onSaved,onConnectionState}) {
   const previousIds=new Set(channels.map(channel=>channel.id));
   const channelInput={...draft,allowFrom:draft.allowFrom.map(value=>value.trim()).filter(Boolean)};
+  if(draft.kind==="slack"){
+    const botToken=typeof draft.slackBotToken==="string"?draft.slackBotToken.trim():"",appToken=typeof draft.slackAppToken==="string"?draft.slackAppToken.trim():"";
+    if(botToken||appToken){if(!botToken||!appToken)throw Error("更换 Slack 授权时请同时填写两个令牌。");channelInput.appSecret=JSON.stringify({botToken,appToken});}
+    delete channelInput.slackBotToken;delete channelInput.slackAppToken;
+  }
   if(qrSessionId){channelInput.qrSessionId=qrSessionId;delete channelInput.appSecret;}
   const state=await request({type:"save",channel:channelInput});
   const matches=state.channels.filter(channel=>draft.id?channel.id===draft.id:channel.kind===draft.kind&&!previousIds.has(channel.id));

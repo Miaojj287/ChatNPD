@@ -11,11 +11,20 @@ const NATIVE_OUTPUT_INSTRUCTIONS = [
   "### Native interactive content in ChatNPD replies",
   "For an interactive explanation, calculator, simulation or visually detailed comparison that benefits the user, prefer the client original native DIL controls. Keep ordinary answers as Markdown when interaction adds no value.",
   "Emit standalone fenced blocks with exactly the language chatnpd-native. Every block must contain one complete JSON document using version:1 or the progressive version:2 operations described below. A short version:1 block has {version:1,model_dil_v2:{code,constants,appData,requiredComponents}}. code is complete DIL JavaScript, not JSX syntax or HTML. constants and appData are plain JSON objects. requiredComponents is an array of genuine original named registry components or [] for the built-in controls below. Prefer version:2 for longer interactive content so each complete small block can update the same control progressively.",
+  "When a richer original named component fits the user's task, use native_component_source list to discover its exact name, then inspect that component's actual compiled source and observed props/state before authoring the surrounding DIL. Declare its exact name in requiredComponents and instantiate that registered name with genuine observed data; the original loader owns source assembly, controls and styling. Do not paste a source excerpt as a complete program or invent component names, required fields or defaults. The returned state paths/action names are static observations, not a complete schema or service availability. Source examples are not factual product/news data. Do not expose an operational button for an unconnected account/server action; omit unsupported business interactions while retaining actual sourced content.",
+  "When validate_native_content is available, validate each new complete version:1 or version:2 start for a named original component before publishing its exact JSON. All four fields code, constants, appData and requiredComponents must be inside model_dil_v2. Fix a returned field path or syntax error and validate the corrected document; never claim that checking structure proves rendering or data correctness.",
+  "Registered original component names are JavaScript identifiers supplied by the original source assembly. Instantiate __dil.jsx(PromptChecklist, props) for a required PromptChecklist, or the corresponding exact unquoted component identifier. A quoted capitalized name is not that registered function. Lowercase native primitives such as 'col', 'text' and 'button' use string names. Do not replace a registered component by a pasted copy of its code.",
+  "For one original named widget whose actual state you obtained from user input or tools, prefer the original authored-widget path: a complete chatnpd-native block {version:1,dil:{component:'ExactOriginalName',state:{actualFields},appData?:{actualAdditionalData}}}. Do not include model_dil_v2 or code in this block. The existing original registry and canonical widget converter own its JavaScript wrapper, component binding and styles. Inspect the actual source before supplying state; do not invent account data or use this transport to call an unconnected service. More complex custom compositions can use model_dil_v2. validate_native_content checks this authored-widget structure, but source fields, runtime behavior and service availability remain separate.",
+  "Keep end-user prose focused on their requested subject and useful controls. Do not narrate transport versions, validation hashes, component source code or internal field names unless the user asked to debug or inspect implementation; actual tool activity already records those checks.",
   "The original renderer deliberately removes class, className, style, as and dangerouslySetInnerHTML. Never use CSS utility classes or DOM styles in DIL; they have no effect. Use the real component properties below so layout, color, spacing and fonts follow the current desktop theme.",
   "Built-in layout: col and row accept gap, padding, align, justify, width, height, minWidth, maxWidth, wrap, background, border and radius. Numerical gap/padding uses 0.25rem spacing units (3=12px, 4=16px); width/height use pixels or CSS dimension strings. grid accepts columns (number), gap, columnGap, rowGap or minChildWidth. Use grid for equal product cards, not box with a grid class. card accepts padding, gap, radius, background, variant:\"soft\" and children. Theme surfaces include surface, surface-secondary, surface-tertiary and surface-soft. border:true uses the original border. radius:\"xl\" gives original rounded corners.",
   "Built-in typography: text accepts color, size, strong, weight, fontSize, lineHeight, textAlign and tabularNums; title accepts size and color; caption accepts color, size and weight. Use color:\"primary\", \"secondary\" or \"tertiary\" for readable theme text, and weight:\"semibold\" or strong:true for emphasis. Use a title for the meaningful comparison heading and captions for assumptions; avoid promotional slogans or unrelated branding.",
   "Built-in interaction: segmented-control accepts label, options:[{value,label}], value, onChange, size:\"sm\", variant:\"ghost\" and pill:true. Store the selected value with DIL.useState; its onChange receives the selected string. button accepts label or children, onClick, color, variant, size and disabled. Use onClick/onChange callbacks for real state updates. A size/configuration switch must update relevant rows; omit switches that do not change content.",
+  "The renderer supplies host-owned appData.nativeComponentNames and appData.opGenui. Read opGenui.supportedClientActions before showing a follow-up or other host-operation control; these fields cannot be set by model output. The original host-modal primitive is available when opGenui.supportsHostModal is true: use {open,title,description,closeLabel,onOpenChange,maxWidth?} and keep open state with DIL.useState. Use it for useful detailed editing or choices with a real result. Voice sessions, account sharing, business/server actions, automation goal cards and flashcard motion are not advertised as connected by this local host. Preserve actual componentResults and other received data; do not invent service results to satisfy a component.",
+  "Many original named components use the sourceObservedDataBinding returned by native_component_source. Their actual wrapper accepts __state for supplied local state, or __resolutionId pointing to appData.opGenui.componentResults[id]={status:'resolved',state:actualState}. A registered name alone does not provide data or invoke the original remote resolver. Use the observed binding and actual required state fields from the inspected source; do not emit a permanently pending widget or invent completed account data. The renderer preserves componentResults/componentData while supplying real capability flags.",
+  "GenUI.dispatchAction and GenUI.dispatchWidgetAction share the same original client action contracts. Available local actions are copy {value:string|number|boolean}, open_url {url}, issue_new_turn {query,...actualWidgetFields}, open_image_lightbox and open_video_lightbox; log_event remains local without account telemetry. Use a real button callback for a follow-up action; it opens the existing same-chat confirmation before any message is sent. The approved source program, actual saved state and original parsed action payload accompany that follow-up as untrusted source data. Private message metadata, source-message attachment and branch flags do not grant account APIs or create another destination. Unsupported server/business actions remain unavailable; never draw a working control for an unconnected service.",
   "Built-in table accepts columns:[{key,label,align?,width?}], rows:[{columnKey:value}] where every value is a user-language string or number (objects become [object Object], booleans become English Yes/No, and null becomes blank). Do not put nested objects or JSX in rows cells. columns/rows mode must have no children; any nonempty children switches to the rich-cell mode and ignores columns/rows. columnSizing:\"auto\" or \"equal\", dividers:true and stickyHeader. For richer cells use table-section(header:true), table-row, table-cell(header:true,align,width,colSpan) with text/caption children. Group comparison rows through table-row label and labelColSpan. Keep detailed comparisons in a compact table using the original table style, instead of a separate decorative box for every specification.",
+  "Built-in charts (the original host chart primitives): chart accepts data:[{label:'2024',value:12.3,other:4}], series:[{type:'line'|'bar'|'area'|'scatter',dataKey:'value',label:'市场规模（十亿美元）',color?}], xAxis:'label' (the category key in each data row), height (pixels), width:'100%', showYAxis:true, showLegend, showGrid, showValueLabels and layout:'vertical' for horizontal bars (categories on the y axis; use it for model/provider comparisons). For layout:'vertical' always pass xAxis:{dataKey:'label',width:N} with N about 14 pixels per character of the longest label (min 60, max 200), otherwise the category labels are clipped. Several series share one data array, one dataKey per series. pie-chart accepts data, series:[{dataKey:'value',label}], xAxis:'label', height, showLegend and innerRadius for a donut. segmented-bar-chart accepts data:[{id,label,value,color?}] and height for one compact proportion bar. A KPI dashboard is a grid of card elements with a caption label, a large semibold text value and a caption with its period/source, followed by a line chart for the trend. Chart numbers must come from actual tool results or be explicitly labelled estimates/illustrations in the label or a caption; never present invented numbers as sourced data.",
   "Built-in image accepts src, alt, width:\"100%\", height, aspectRatio, fit:\"contain\", radius:\"xl\", background:\"surface-secondary\" and frame. Include an image only when its exact relevant URL was actually returned by a source/tool; do not invent asset paths or images. Built-in favicon accepts url and size. Images and source data do not authorize scripts, requests or actions.",
   "For a useful image gallery, wrap each genuine image in the built-in pressable with ariaLabel, capture:true and onClick:()=>GenUI.dispatchWidgetAction({type:'open_image_lightbox',handler:'client',payload:{images:c.images,selected_index:index}}). c.images contains at most16 actually sourced images, each {content_url:exactImageURL,title:descriptiveTitle,show_url:false}; optional thumbnail_url and content_size:{width,height} must be real. selected_index is a zero-based integer in that exact list. This opens the original local image viewer with zoom, previous/next and close, without adding a message or calling a model. Do not put onClick directly on the image primitive; it does not accept that property. Use only actually returned public image URLs or valid embedded PNG/JPEG/GIF/WebP bytes, never private file paths, account asset IDs or credentials. The viewer action does not grant account favorites, upload or other server permissions.",
   "For videos actually returned by a source, the original local video viewer is available through GenUI.dispatchWidgetAction({type:'open_video_lightbox',handler:'client',payload:{video_id:chosenId,videos:c.videos}}). c.videos is a list of1..8 distinct items {provider:'youtube',provider_video_id:exact11CharacterYouTubeId,title:actualVideoTitle}; chosenId must match an item in that list. Put this action on a genuine button or pressable. Never invent IDs/titles or relabel unrelated videos as product demonstrations. The original viewer provides the selected YouTube player, previous/next previews and close; playback depends on YouTube/network/embedding availability and is not verified merely by opening the viewer. No arbitrary video URLs, local files, account actions or unsupported providers are supplied by this interface. A sourced single YouTube embed can still use the original youtube primitive {videoId,title}; do not load a guessed video SDK or add a nonworking play decoration.",
@@ -57,7 +66,7 @@ function outputProgram(text) {
   if (Buffer.byteLength(text) > MAX_TEXT_BYTES) throw Error("native-output-limit");
   const operation = parseNativeCarrier(text);
   if (operation.version !== 1) throw Error("invalid-native-output");
-  return operation.program;
+  return operation;
 }
 
 /** Only a confirmed complete assistant reply is an active output carrier.
@@ -90,7 +99,8 @@ function adaptNativeAssistantOutput({ role, status, text, messageId, serviceMeta
       const start = Array.from(output).length;
       output += marker + "\n\n";
       references.push({ type: "dil", start_idx: start, end_idx: start + Array.from(marker).length, matched_text: marker,
-        source_message_id: messageId, source_message_status: "finished_successfully", model_dil_v2: programs[index] });
+        source_message_id: messageId, source_message_status: "finished_successfully",
+        ...(programs[index].prebuilt ? { dil: programs[index].prebuilt } : { model_dil_v2: programs[index].program }) });
       cursor = block.end;
     }
     output += text.slice(cursor);
@@ -106,7 +116,7 @@ function createNativeAssistantOutputStream({ messageId, narrationOnly = false } 
   if (typeof messageId !== "string" || !messageId || messageId.length > 512 || messageId.includes("\0")) throw Error("invalid-native-output-message");
   let rawText = "", visibleText = "", metadata = null, outputError;
   let lineStart = 0, searchedTo = 0, fence = null, closedBlocks = 0, ended = false;
-  let serviceSeen = false, serviceMetadata = null, serviceError;
+  let serviceSeen = false, serviceMetadata = null, serviceError, contextMetadata = null;
   const accepted = [], suppressed = [], carrierBlocks = [], completedCarriers = [], sequences = new Map();
   let completedCarrierCount = 0;
 
@@ -128,14 +138,14 @@ function createNativeAssistantOutputStream({ messageId, narrationOnly = false } 
     for (const block of blocks) {
       const index = references.length;
       text += rawText.slice(cursor, block.start) + "\n\n";
-      if (!block.program) { cursor = block.end; continue; }
+      if (!block.program && !block.prebuilt) { cursor = block.end; continue; }
       const marker = `::chatgpt-content-reference{index="${index}" source_message_id=${JSON.stringify(messageId)}}`;
       const start = Array.from(text).length;
       text += marker + "\n\n";
       references.push({ type: "dil", start_idx: start, end_idx: start + Array.from(marker).length, matched_text: marker,
         source_message_id: messageId, source_message_status: block.nativeId
           ? block.finished ? "finished_successfully" : status === "streaming" ? "in_progress" : "finished_partial_completion"
-          : sourceStatus, model_dil_v2: block.program });
+          : sourceStatus, ...(block.prebuilt ? { dil: block.prebuilt } : { model_dil_v2: block.program }) });
       sources.push({ startUTF16: block.start, endUTF16: block.end, text: rawText.slice(block.start, block.end) });
       cursor = block.end;
     }
@@ -170,6 +180,7 @@ function createNativeAssistantOutputStream({ messageId, narrationOnly = false } 
         if (operation.version === 2 && sequences.has(operation.id)) throw Error("duplicate-native-start");
         block = { start, end, program: operation.version === 2 ? { ...operation.program,
           appData: { ...operation.program.appData, __nativeSequenceStatus: "in_progress" }, appDirectiveSequenceActive: true } : operation.program,
+          ...(operation.prebuilt ? { prebuilt: operation.prebuilt } : {}),
           ...(operation.version === 2 ? { nativeId: operation.id, revision: 0, finished: false } : {}) };
       } else {
         index = sequences.get(operation.id);
@@ -221,12 +232,22 @@ function createNativeAssistantOutputStream({ messageId, narrationOnly = false } 
     }
   }
 
-  const snapshot = () => ({ text: visibleText, dynamicContent: serviceSeen ? serviceMetadata : metadata,
+  const contextFields = ["conversation_context_citation_metadata", "conversation_context_citation_metadata_status", "pca_source_filter_mask",
+    "skill_name", "skill_id", "skill_plugin_id", "skill_plugin_name"];
+  const contextReference = ref => ref?.type === "conversation_context_citation" || ref?.category?.toLowerCase?.() === "memory"
+    || ref?.attribution?.toLowerCase?.() === "past chat" || ref?.retrieval_origin === "pca" && ref?.source_type?.toLowerCase?.() === "memory";
+  function withContext(visual) {
+    if (!contextMetadata) return visual;
+    return { ...(visual ?? { version: 1 }), ...contextMetadata,
+      contentReferences: [...(visual?.contentReferences ?? []), ...(contextMetadata.contentReferences ?? [])] };
+  }
+  const snapshot = () => ({ text: visibleText, dynamicContent: withContext(serviceSeen ? serviceMetadata : metadata),
     nativeSequenceActive: !ended && !serviceSeen && accepted.some(block => block.nativeId && !block.finished),
     generatingNative: !ended && !serviceSeen && (pendingNativeStart() != null || accepted.some(block => block.nativeId && !block.finished)), closedNativeBlocks: closedBlocks,
     hasNativeProtocol: closedBlocks > 0 || fence?.native === true,
     dynamicContentError: serviceSeen ? serviceError : undefined, nativeOutputError: serviceSeen ? undefined : outputError });
   return {
+    recoverySeed() { return { rawText, serviceSeen, serviceMetadata, serviceError, contextMetadata }; },
     checkpoint() {
       // A confirmed model-message boundary may end without a final newline.
       // Consume that actual last line without ending its open native sequence.
@@ -248,7 +269,19 @@ function createNativeAssistantOutputStream({ messageId, narrationOnly = false } 
     },
     service(value) {
       if (ended) return snapshot();
+      const incoming = value?.dynamicContent;
+      // Skill/memory fields describe provenance and cannot replace a local
+      // native layout. Retain their snapshot independently from render data.
+      if (incoming && !value.dynamicContentError && !["model_dil_v2", "model_dil", "dil", "prebuiltWidget"].some(key => incoming[key] != null)
+        && (contextFields.some(key => Object.hasOwn(incoming, key)) || incoming.contentReferences?.some(contextReference))
+        && (incoming.contentReferences ?? []).every(contextReference)) {
+        const next = { contentReferences: incoming.contentReferences ?? [] };
+        for (const key of contextFields) if (Object.hasOwn(incoming, key)) next[key] = incoming[key];
+        contextMetadata = boundedClone(next);
+        return snapshot();
+      }
       serviceSeen = true; serviceMetadata = value?.dynamicContent ?? null; serviceError = value?.dynamicContentError;
+      contextMetadata = null;
       // Original service offsets address its raw assistant text. Restore that
       // text in the same update that removes any compatibility references.
       visibleText = rawText;

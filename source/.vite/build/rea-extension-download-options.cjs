@@ -16,6 +16,18 @@ const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const lowerAscii = value => value.replace(/[A-Z]/g, letter => letter.toLowerCase());
 
+function relativeFilename(value) {
+  if (value == null) return value;
+  if (typeof value !== "string" || !value || value !== value.trim() || Buffer.byteLength(value) > 4096
+    || /[\\:\x00-\x1f\x7f]/.test(value) || value.startsWith("/"))
+    throw Error("Download filename must be a relative path within Downloads");
+  const components = value.split("/");
+  if (components.some(component => !component || component !== component.trim()
+    || [".", ".."].includes(component) || Buffer.byteLength(component) > 255))
+    throw Error("Download filename contains an invalid path component");
+  return value;
+}
+
 // HttpUtil::ValuesIterator splits on commas outside double quoted strings and
 // trims HTTP linear whitespace. Retain quotes; quoted method names are not an
 // unquoted CONNECT/TRACE/TRACK token in the original safety check.
@@ -57,19 +69,22 @@ function headers(value) {
 }
 
 function options(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !["url", "filename", "saveAs", "conflictAction", "headers", "method"].includes(key))) throw Error("Unsupported download options; POST and body are not supported");
-  if (value.method !== undefined && value.method !== "GET") throw Error("Only GET extension downloads are supported");
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !["url", "filename", "saveAs", "conflictAction", "headers", "method", "body"].includes(key))) throw Error("Unsupported download options");
+  const method = value.method === undefined ? "GET" : value.method;
+  if (!["GET", "POST"].includes(method)) throw Error("Download method must be GET or POST");
+  if (value.body !== undefined && (method !== "POST" || typeof value.body !== "string" || Buffer.byteLength(value.body, "utf8") > 1048576)) throw Error("Download body requires POST and a string of at most 1 MiB");
   if (typeof value.url !== "string" || value.url.length > 32768) throw Error("Invalid download URL");
   const url = new URL(value.url);
-  if (url.protocol === "blob:") require("./rea-extension-blob-url.cjs").extensionBlobUrl(value.url);
+  if (url.protocol === "blob:") { require("./rea-extension-blob-url.cjs").extensionBlobUrl(value.url); if (method === "POST") throw Error("POST downloads require an HTTP or HTTPS file response"); }
   else if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw Error("Download URL must be HTTP, HTTPS or an extension blob URL without credentials");
   url.hash = "";
-  if (value.filename != null && (typeof value.filename !== "string" || Buffer.byteLength(value.filename) > 255 || !value.filename.trim() || value.filename !== value.filename.trim() || /[\\/:\x00-\x1f\x7f]/.test(value.filename) || [".", ".."].includes(value.filename))) throw Error("Download filename must be a plain filename");
+  relativeFilename(value.filename);
   if (value.saveAs != null && typeof value.saveAs !== "boolean") throw Error("Invalid download saveAs");
   if (value.conflictAction != null && !["uniquify", "overwrite", "prompt"].includes(value.conflictAction)) throw Error("Invalid download conflictAction");
   const requestHeaders = headers(value.headers);
   return { url: url.href, filename: value.filename, saveAs: value.saveAs === true,
+    ...(method === "POST" ? { method, body: value.body ?? "" } : {}),
     ...(value.conflictAction ? { conflictAction: value.conflictAction } : {}), ...(requestHeaders ? { headers: requestHeaders } : {}) };
 }
 
-module.exports = { options, headers, LIMITS };
+module.exports = { options, headers, relativeFilename, LIMITS };

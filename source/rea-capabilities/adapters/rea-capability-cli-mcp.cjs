@@ -9,6 +9,14 @@ function createCliAdapter({ command, baseArgs = [], cwd = os.homedir(), spawnImp
   if (!Array.isArray(baseArgs) || baseArgs.length > 64 || baseArgs.some(x => typeof x !== "string" || x.includes("\0"))) throw Error("CLI 参数无效");
   if (typeof cwd !== "string" || !path.isAbsolute(cwd) || /[\0\r\n]/.test(cwd) || cwd.length > 8192) throw Error("CLI 工作目录须为本机已存在的完整目录路径");
   try { if (!fs.statSync(cwd).isDirectory()) throw Error(); } catch { throw Error("CLI 工作目录不存在或不可读取，请检查目录路径"); }
+  const cliEnvironment = () => {
+    // Keep explicitly configured PATH entries first. The Node process running
+    // this adapter supplies a fallback for CLI launchers using /usr/bin/env.
+    const env = { ...process.env }, directory = path.dirname(process.execPath);
+    if (!String(env.PATH ?? "").split(path.delimiter).includes(directory))
+      env.PATH = env.PATH ? env.PATH + path.delimiter + directory : directory;
+    return env;
+  };
   const tools = [
     { name: "cli_status", description: "查看所配置本机CLI的类型，不执行命令，不检查业务授权。", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
     { name: "cli_execute", description: "在已配置的固定工作目录调用这个CLI程序。工作目录可用cli_status查看，任务参数不能另选目录。参数数组逐项传入，不经过shell。使用前核对其官方帮助和任务范围；每次执行由宿主核对命令参数并获得批准，不自动登录、不自动添加确认参数。", inputSchema: { type: "object", properties: { arguments: { type: "array", items: { type: "string" }, maxItems: 128 } }, required: ["arguments"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
@@ -26,7 +34,7 @@ function createCliAdapter({ command, baseArgs = [], cwd = os.homedir(), spawnImp
       const abort = () => { child?.kill("SIGTERM"); finish(Error("CLI 操作已取消；请核对外部程序实际状态，不自动重试")); };
       const timer = setTimeout(() => { child?.kill("SIGTERM"); finish(Error("CLI 操作超时；没有自动重试")); }, 60000);
       timer.unref?.();
-      try { child = spawnImpl(command, [...baseArgs, ...input.arguments], { cwd, stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true }); }
+      try { child = spawnImpl(command, [...baseArgs, ...input.arguments], { cwd, env: cliEnvironment(), stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true }); }
       catch { finish(Error("CLI 程序无法启动，请检查配置路径")); return; }
       const append = (type, data) => { size += data.length; if (size > 1024 * 1024) { child.kill("SIGTERM"); finish(Error("CLI 输出超出1MiB，已停止读取；操作结果未确认")); return; } if (type === "out") stdout += outDecoder.write(data); else stderr += errDecoder.write(data); };
       child.stdout.on("data", data => append("out", data)); child.stderr.on("data", data => append("err", data));

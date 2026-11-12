@@ -5,6 +5,10 @@ import { normalizeNativePrebuilt, loadNativeRegistry, convertLoadedNativePrebuil
 import { normalizeLegacyPayload, createOriginalLegacyContent } from "./rea-chat-legacy-content.js";
 import { useNativeImageViewer } from "./rea-chat-native-image-viewer.js";
 import { useNativeVideoViewer } from "./rea-chat-native-video-viewer.js";
+import { createNativeActionHandlers as nativeActionHandlers } from "./rea-chat-native-actions.js";
+import { nativeHostAppData } from "./rea-chat-native-host-data.js";
+import { nativeRuntimeFeedback, nativeRuntimeFeedbackKey, nativeBusinessFailures, watchNativeRuntime, watchNativeResourceErrors } from "./rea-chat-native-runtime-feedback.js";
+import { m as claimOriginalInteraction, v as initializeOriginalInteraction } from "./frame-7cf62df1b5dd.js";
 export const DYNAMIC_CONTENT_VERSION = 1;
 const MAX_REFERENCES = 64;
 const MAX_CODE_BYTES = 262144;
@@ -108,78 +112,84 @@ export function normalizeDynamicReferences({ contentReferences, content_referenc
   return { version: DYNAMIC_CONTENT_VERSION, messageId, text: source, references: refs, segments };
 }
 
+// The original response host table spreads the media chart primitives
+// ({chart, "pie-chart", "segmented-bar-chart"}) next to host-modal. Load the
+// same module with its stylesheet through the original Vite preloader.
+// A chart load failure leaves the other primitives available.
+function loadOriginalChartPrimitives() {
+  return import("./app-shared-2cae01273bae.js").then(shared => {
+    shared.yIt();
+    return shared.vIt(() => import("./media-83f159c0399d.js"), ["./media-6c19f088ad34.css"], import.meta.url);
+  }).then(media => { media.v(); return media._ && typeof media._ === "object" ? media._ : {}; }).catch(() => ({}));
+}
 let originalPromise;
 export function loadOriginalDynamicContent() {
   return originalPromise ??= Promise.all([
     import("./tooltip-9069084ef11f.js"), import("./boundary-8496769b4a90.js"),
-    import("./src-1edaaae2db67.js"), import("./runtime-20a9f780de79.js"),
-  ]).then(([native, boundary, primitives, runtime]) => {
+    import("./src-1edaaae2db67.js"), import("./runtime-20a9f780de79.js"), import("./speech-1892aaf35aab.js"),
+    loadOriginalChartPrimitives(),
+  ]).then(([native, boundary, primitives, runtime, hostPresentation, charts]) => {
     native.i();
     native.reaOriginalLocalDilRendererInit();
     boundary.r();
     runtime.r();
-    return { Renderer: native.reaOriginalLocalDilRenderer, components: native.o, Boundary: boundary.t,
+    hostPresentation.c();
+    // basePrimitives is the original tooltip `bt` table that the original
+    // renderer `Tt` spreads under any host table (REA step 7 host uses it).
+    return { Renderer: native.reaOriginalLocalDilRenderer, basePrimitives: native.o,
+      components: Object.freeze({ ...native.o, ...charts, "host-modal": hostPresentation.s }), Boundary: boundary.t,
       runnerFactory: (code, options) => new runtime.l(code, { ...options,
         cspNonce: globalThis.document?.querySelector('meta[name="chatnpd-native-csp-nonce"]')?.content }),
-      TooltipProvider: primitives.s };
+      // The original renderer Tt mounts this provider with the response host's
+      // tooltip component (tooltip `t`); without it any node with a `tooltip`
+      // prop throws React #130 and the widget falls back.
+      TooltipProvider: primitives.s, tooltipComponent: native.t };
   }).catch(error => { originalPromise = undefined; throw error; });
 }
 
-const actionName = action => action?.payload?.action ?? action?.type;
-function nativeActionHandlers({ onAction, isCurrent, confirmIssueNewTurn, canOpenUrl, onUnavailable, safeUrls = [] }) {
-  const current = () => typeof isCurrent === "function" && isCurrent() === true;
-  const call = (type, payload) => {
-    if (!current() || typeof onAction !== "function") return Promise.reject(new Error("当前聊天已改变，操作未执行"));
-    return Promise.resolve(onAction({ type, payload }));
-  };
-  const followUp = async query => {
-    if (typeof query !== "string" || !query.trim() || query.length > 32768) throw new Error("动态回复的后续消息无效");
-    if (!current() || typeof confirmIssueNewTurn !== "function" || await confirmIssueNewTurn(query) !== true || !current()) return false;
-    await call("issue_new_turn", { query });
-    return true;
-  };
-  const unavailable = type => {
-    const error = new Error(`此动态操作暂未连接：${type || "未知操作"}`);
-    onUnavailable?.(error);
-    return Promise.reject(error);
-  };
-  return {
-    copy: value => typeof value === "string" && encoder.encode(value).byteLength <= MAX_CODE_BYTES ? call("copy", { value }) : Promise.reject(new TypeError("复制内容无效或过长")),
-    openUrl: (url, options = {}) => {
-      let parsed;
-      try { parsed = new URL(url); } catch { return Promise.reject(new TypeError("链接无效")); }
-      const allowed = typeof canOpenUrl === "function" ? canOpenUrl(parsed.href, safeUrls) === true : safeUrls.includes(parsed.href);
-      return ["https:", "http:"].includes(parsed.protocol) && allowed ? call("open_url", { url: parsed.href, ...(options.require_safe_url_confirmation === true ? { require_safe_url_confirmation: true } : {}) }) : Promise.reject(new TypeError("此链接尚未通过校验"));
-    },
-    issueNewTurn: followUp,
-    runAction: action => {
-      const name = actionName(action);
-      if (!record(action) || action.handler === "server") return unavailable(name);
-      // Analytics remain a local no-op; no account event is reported as sent.
-      if (name === "log_event") return undefined;
-      if (name === "copy") return typeof action.payload?.value === "string" && encoder.encode(action.payload.value).byteLength <= MAX_CODE_BYTES ? call("copy", { value: action.payload.value }) : unavailable(name);
-      if (name === "open_image_lightbox") return call("open_image_lightbox", action.payload);
-      if (name === "open_video_lightbox") return call("open_video_lightbox", action.payload);
-      if (name === "issue_new_turn") return followUp(action.payload?.query);
-      if (name === "open_url") return nativeActionHandlers({ onAction, isCurrent, confirmIssueNewTurn, canOpenUrl, onUnavailable, safeUrls }).openUrl(action.payload?.url, action.payload);
-      return unavailable(name);
-    },
-    unavailable,
-  };
-}
-
 /** Creates the original renderer component with local same-chat action guards.
- * App/registry widgets remain unavailable until their actual host is supplied. */
+ * App/registry widgets remain unavailable until their actual host is supplied.
+ * `originalHost` (REA step 7, rea-chat-original-dil.js) swaps in the original
+ * response host component table and lets the original frame (lazy-response
+ * `x`) own the outer wrapper; persistence, actions and runtime feedback stay
+ * local because the original host `hs` exposes no hooks for them. */
 export function createOriginalDynamicContent({ React }) {
+  initializeOriginalInteraction();
   const h = React.createElement;
   const LegacyContent = createOriginalLegacyContent({ React, createActionHandlers: nativeActionHandlers });
   function NativeDynamicContent({ reference, theme = "light", streaming = false, onAction, isCurrent,
-    confirmIssueNewTurn, canOpenUrl, onSnapshot, onError, persistState, onRegisterSnapshot, NativeRendererOverride,
-    disableExternalMedia = true, dilComponents = EMPTY_COMPONENTS }) {
+    confirmIssueNewTurn, canOpenUrl, onSnapshot, onError, onRuntimeEvent, persistState, onRegisterSnapshot, NativeRendererOverride,
+    disableExternalMedia = true, dilComponents = EMPTY_COMPONENTS, nativeReactComponents = EMPTY_COMPONENTS, originalHost, dilHostFallback }) {
     const [native, setNative] = React.useState(null);
     const [failure, setFailure] = React.useState(null);
     const [actionFailure, setActionFailure] = React.useState(null);
     const [catalogState, setCatalogState] = React.useState(null);
+    const baseComponents = native ? originalHost?.components ?? native.components : null;
+    const hostComponents = React.useMemo(() => baseComponents ? nativeReactComponents === EMPTY_COMPONENTS ? baseComponents
+      : Object.freeze({ ...baseComponents, ...nativeReactComponents }) : null, [baseComponents, nativeReactComponents]);
+    const [runtimeFailures, setRuntimeFailures] = React.useState([]);
+    const renderedContainer = React.useRef(null), failureKeys = React.useRef(new Set());
+    const hostHooks = React.useRef(originalHost);
+    hostHooks.current = originalHost;
+    // The original frame observes the rendered root for its presentation
+    // diagnostics, as hs does through rootRef.
+    const attachRoot = React.useCallback(element => {
+      renderedContainer.current = element;
+      try { hostHooks.current?.onRoot?.(element); } catch {}
+    }, []);
+    const runtimeOptions = React.useRef(null);
+    runtimeOptions.current = { reference, isCurrent, onRuntimeEvent };
+    const reportRuntimeFailure = React.useCallback(input => {
+      const options = runtimeOptions.current;
+      if (options.isCurrent?.() !== true) return;
+      const value = nativeRuntimeFeedback(input, { reference: options.reference });
+      if (!value) return;
+      const key = nativeRuntimeFeedbackKey(value);
+      if (failureKeys.current.has(key) || failureKeys.current.size >= 32) return;
+      failureKeys.current.add(key);
+      setRuntimeFailures(rows => [...rows, value].slice(-32));
+      try { Promise.resolve(options.onRuntimeEvent?.(value)).catch(() => {}); } catch {}
+    }, []);
     const currentHost = React.useRef({});
     currentHost.current = { persistState, isCurrent, onRegisterSnapshot };
     const serializedState = React.useRef(Object.create(null));
@@ -200,6 +210,8 @@ export function createOriginalDynamicContent({ React }) {
     const runnerFactory = React.useMemo(() => native ? (code, options) => {
       const runner = native.runnerFactory(code, options);
       activeRunner.current = runner;
+      const unwatchRuntime = watchNativeRuntime(runner, { isCurrent: () => activeRunner.current === runner && currentHost.current.isCurrent?.() === true,
+        onFailure: reportRuntimeFailure });
       const assertCurrent = () => {
         if (activeRunner.current !== runner || currentHost.current.isCurrent?.() !== true) throw Error("当前聊天已改变，控件状态不可读取");
       };
@@ -219,12 +231,13 @@ export function createOriginalDynamicContent({ React }) {
       const unregister = typeof register === "function" ? register(host) : null;
       const originalDispose = runner.dispose;
       runner.dispose = () => {
+        unwatchRuntime();
         if (activeRunner.current === runner) activeRunner.current = null;
         if (typeof unregister === "function") unregister(); else register?.(null);
         originalDispose();
       };
       return runner;
-    } : undefined, [native]);
+    } : undefined, [native, reportRuntimeFailure]);
     React.useEffect(() => {
       let active = true;
       loadOriginalDynamicContent().then(value => { if (active) { setNative(value); setFailure(null); } }, error => { if (active) { setFailure(error); onError?.(error); } });
@@ -251,6 +264,11 @@ export function createOriginalDynamicContent({ React }) {
     }, [prebuiltKey, reference?.id, readyCatalog?.registry]);
     const program = reference?.prebuilt ? prebuiltProgram : incomingProgram;
     React.useEffect(() => { setFailure(null); setActionFailure(null); }, [program]);
+    React.useEffect(() => { failureKeys.current.clear(); setRuntimeFailures([]); }, [reference?.id, reference?.revision]);
+    React.useEffect(() => { for (const failure of nativeBusinessFailures(program?.appData)) reportRuntimeFailure(failure); },
+      [program?.appData, reference?.revision, reportRuntimeFailure]);
+    React.useEffect(() => watchNativeResourceErrors(renderedContainer.current, { isCurrent: () => runtimeOptions.current.isCurrent?.() === true,
+      onFailure: reportRuntimeFailure }), [native, readyCatalog, program, reportRuntimeFailure]);
     const safeUrls = reference?.safeUrls;
     const actionOptions = React.useRef({});
     actionOptions.current = { onAction, isCurrent, confirmIssueNewTurn, canOpenUrl, safeUrls };
@@ -262,38 +280,55 @@ export function createOriginalDynamicContent({ React }) {
         return callback(action);
       },
       isCurrent: () => actionOptions.current.isCurrent?.() === true,
-      confirmIssueNewTurn: query => actionOptions.current.confirmIssueNewTurn?.(query) ?? false,
+      confirmIssueNewTurn: (query, request) => actionOptions.current.confirmIssueNewTurn?.(query, request) ?? false,
       canOpenUrl: url => {
         const options = actionOptions.current;
         return typeof options.canOpenUrl === "function" ? options.canOpenUrl(url, options.safeUrls ?? []) === true : options.safeUrls?.includes(url) === true;
       },
       onUnavailable: error => setActionFailure(error.message),
+      claimInteraction: claimOriginalInteraction,
     }), []);
     const globals = React.useMemo(() => ({ GenUI: { copy: handlers.copy, openUrl: handlers.openUrl, issueNewTurn: handlers.issueNewTurn,
-      dispatchAction: handlers.runAction, dispatchWidgetAction: action => ["open_image_lightbox", "open_video_lightbox"].includes(actionName(action)) ? handlers.runAction(action) : handlers.unavailable(action?.type),
+      dispatchAction: handlers.runAction, dispatchWidgetAction: handlers.runAction,
       logEvent: () => undefined } }), [handlers]);
     const unsupported = readyCatalog?.registry ? [...readyCatalog.registry.missingNames, ...readyCatalog.registry.failures.map(item => item.name)] : [];
-    const notifyError = React.useCallback(error => { setFailure(error); onError?.(error); }, [onError]);
+    const notifyError = React.useCallback((error, component) => {
+      reportRuntimeFailure({ kind: "node-error", stage: "render_error", component }); onError?.(error);
+      try { hostHooks.current?.onNodeError?.(error, component); } catch {}
+    }, [onError, reportRuntimeFailure]);
+    const observeSnapshot = React.useCallback(snapshot => {
+      if (snapshot?.error != null) reportRuntimeFailure({ kind: "snapshot-error", stage: "runtime_error", snapshotVersion: snapshot.version });
+      try { hostHooks.current?.onSnapshot?.(snapshot); } catch {}
+      onSnapshot?.(snapshot);
+    }, [onSnapshot, reportRuntimeFailure]);
     const fallback = h("div", { className: "text-text/60 text-sm", role: "status" }, "动态内容暂时不可用");
     if (reference?.availability === "unsupported_legacy") return h("div", { className: "text-text/60 text-sm", role: "status" }, "此旧版动态内容格式暂未接入");
     if (failure || readyCatalog?.error || reference?.availability !== "ready" || program?.programFailure) return fallback;
     if (unsupported.length) return h("div", { className: "text-text/60 text-sm", role: "status",
       "data-dil-unavailable-components": unsupported.join(",") }, `此动态内容需要不可用的原组件：${unsupported.join("、")}`);
     if (!native || !readyCatalog) return native ? h(native.Boundary, { theme, themeClassName: "_Renderer_29tf8_1" },
-      h(native.TooltipProvider, {}, h(native.components.loading, { label: "正在加载动态内容", size: "sm" }))) : null;
+      h(native.TooltipProvider, { component: native.tooltipComponent }, h(native.components.loading, { label: "正在加载动态内容", size: "sm" }))) : null;
     if (!program) return fallback;
-    return h("div", { className: "my-4 first:mt-0 last:mb-0", "data-dil-source-message-id": reference.sourceMessageId,
-      "data-chatgpt-copy-reference": reference.index >= 0 ? reference.index : undefined, "data-markdown-copy": "contents" },
+    // With the original host, the original frame div already carries the
+    // spacing and copy attributes; this container only marks the host.
+    return h("div", originalHost ? { ref: attachRoot, className: "min-w-0", "data-chatnpd-dil-host": "original" }
+      : { ref: attachRoot, className: "my-4 first:mt-0 last:mb-0", "data-dil-source-message-id": reference.sourceMessageId,
+        "data-chatgpt-copy-reference": reference.index >= 0 ? reference.index : undefined, "data-markdown-copy": "contents",
+        "data-chatnpd-dil-host": dilHostFallback ? "fallback" : "chatnpd", "data-chatnpd-dil-host-stage": dilHostFallback || undefined },
       h(native.Boundary, { theme, themeClassName: "_Renderer_29tf8_1" },
-        h(native.TooltipProvider, {}, h(NativeRendererOverride ?? native.Renderer, {
+        h(native.TooltipProvider, { component: native.tooltipComponent }, h(NativeRendererOverride ?? native.Renderer, {
           ...(NativeRendererOverride ? { DefaultNativeRenderer: native.Renderer, nativeProgram: program, reference } : {}),
-          dil: program.code, constants: program.constants, appData: program.appData,
-          dilComponents: readyCatalog.registry.components, components: native.components, globals, theme, disableExternalMedia, runnerFactory,
+          dil: program.code, constants: program.constants,
+          appData: nativeHostAppData(program.appData, { components: hostComponents,
+            canFollowUp: !streaming && typeof confirmIssueNewTurn === "function" && isCurrent?.() === true }),
+          dilComponents: readyCatalog.registry.components, components: hostComponents, globals, theme, disableExternalMedia, runnerFactory,
           animateStreamingReveal: streaming && reference.sourceMessageStatus !== "finished_successfully",
           enableFluidStreamingAnimations: true, enableFluidStreamingAnimationColor: false,
-          errorFallback: fallback, onSnapshot, onNodeError: notifyError,
+          errorFallback: fallback, onSnapshot: observeSnapshot, onNodeError: notifyError,
           persistState: capturedPersistence,
-        }))), actionFailure ? h("div", { className: "mt-2 text-text/60 text-sm", role: "status" }, actionFailure) : null);
+        }))), runtimeFailures.length ? h("div", { className: "mt-2 text-text/60 text-sm", role: "status", "data-native-runtime-feedback": reference.id },
+          "部分动态内容或资源未能完成。已显示的内容与控件保留。") : null,
+        actionFailure ? h("div", { className: "mt-2 text-text/60 text-sm", role: "status" }, actionFailure) : null);
   }
   return function OriginalDynamicContent(props) {
     const imageViewer = useNativeImageViewer({ React, identity: `${props.reference?.id}:${props.reference?.revision ?? ""}`, isCurrent: props.isCurrent });

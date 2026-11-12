@@ -1,3 +1,4 @@
+import { isHistoricalDsmlEnvelope, historicalDsmlNotice } from "./rea-chat-dsml-history.js";
 import { chatMarkdownExtension } from "./rea-chat-markdown.js";
 import { o as OriginalWebCitation, s as initializeWebCitation } from "./fallback-a829a1d28a35.js";
 import { collectChatCitationSources, prepareChatCitationReferences, presentationForChatSource, lookupChatCitationSource, chatCitationInlineExtension } from "./rea-chat-citations.js";
@@ -10,6 +11,9 @@ import { a as initializeUrlActions, s as originalUrlAction } from "./sandbox-ima
 import { n as initializeReferenceMatch, t as matchReference } from "./content-reference-directive-match-ba3372726c29.js";
 import { registerNativeContextHost, nativeMetadataFingerprint } from "./rea-chat-native-state.js";
 import { createChatNativeSourceRenderer } from "./rea-chat-native-prose.js";
+import { observeInlineVisualizationFailures } from "./rea-chat-inline-runtime-feedback.js";
+import { checkedNativeReportChartProgram, currentNativeReportReference } from "./rea-chat-native-report-chart.js";
+import { USE_ORIGINAL_BODY, createOriginalChatBody } from "./rea-chat-original-body.js";
 
 const MAX_STATE_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
@@ -105,7 +109,10 @@ export function createChatNativeContent({ React, OriginalMarkdown, initializeMar
   const NativeContent = createOriginalDynamicContent({ React });
   const NativeSource = createChatNativeSourceRenderer({ React });
   const MessageContext = React.createContext(null);
-  function NativeReference({ reference, metadata, source, threadId, messageId, streaming, onAction, onConfirm, isCurrent }) {
+  // originalHost / dilHostFallback come from the REA step 7 original DIL host
+  // (rea-chat-original-dil.js); without them this is the ChatNPD host path.
+  function NativeReference({ reference, metadata, source, threadId, messageId, message, streaming, onAction, onConfirm, onRuntimeEvent, isCurrent,
+    originalHost, dilHostFallback }) {
     initializeUrlActions();
     const scope = useOriginalScope(originalUrlScope);
     const mounted = React.useRef(false), current = React.useRef(isCurrent), currentRevision = React.useRef(reference.revision);
@@ -134,8 +141,24 @@ export function createChatNativeContent({ React, OriginalMarkdown, initializeMar
       observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
       return () => observer.disconnect();
     }, []);
-    return h(NativeSource.Context.Provider, { value: { source, metadata, threadId, messageId, isCurrent: currentReference } }, h(NativeContent, { reference, theme, streaming, persistState: state, onRegisterSnapshot,
-      NativeRendererOverride: NativeSource.Renderer, isCurrent: currentReference, disableExternalMedia: false,
+    const [reportChartGrant, setReportChartGrant] = React.useState(null);
+    React.useEffect(() => {
+      let live = true;
+      void checkedNativeReportChartProgram({ reference, message, threadId }).then(allowed => {
+        if (live && currentReference()) setReportChartGrant({ revision: reference.revision, allowed });
+      }).catch(() => { if (live) setReportChartGrant({ revision: reference.revision, allowed: false }); });
+      return () => { live = false; };
+    }, [threadId, messageId, message?.requestId, reference.revision, reference.program, message?.activity?.tools]);
+    // Charts in the fixed report now use the original host chart primitives
+    // from the dynamic-content host table (as the original response renderer
+    // does), not the legacy simulator chart bridge.
+    const reportCandidate = reference.program?.constants?.nativeReport?.version === 1;
+    if (reportCandidate && reportChartGrant?.revision !== reference.revision) return h("p", {
+      role: "status", className: "text-sm text-tertiary" }, "正在核对报告组件…");
+    const reportApproved = reportChartGrant?.revision === reference.revision && reportChartGrant.allowed;
+    return h(NativeSource.Context.Provider, { value: { source, metadata, threadId, messageId, isCurrent: currentReference } }, h(NativeContent, { reference: reportApproved ? currentNativeReportReference(reference) : reference, theme, streaming, persistState: state, onRegisterSnapshot,
+      NativeRendererOverride: NativeSource.Renderer, isCurrent: currentReference, disableExternalMedia: false, originalHost, dilHostFallback,
+      onRuntimeEvent: value => onRuntimeEvent?.({ ...value, threadId, messageId }),
       // The original handler decides safe URL confirmation and the browser
       // target. Do not invent a new host IPC or bypass its URL checks.
       canOpenUrl: () => true,
@@ -144,10 +167,10 @@ export function createChatNativeContent({ React, OriginalMarkdown, initializeMar
           turnContext: { safeUrls: reference.safeUrls }, sourceMessageId: null,
           contentReferenceStartIndex: reference.startIndex, signal: linkAbort.current.signal })
         : Promise.reject(Error("当前聊天已改变，链接未打开")) : onAction(reference, state, action),
-      confirmIssueNewTurn: async query => {
+      confirmIssueNewTurn: async (query, request) => {
         await runtimeState.current?.flush();
         if (!currentReference()) throw Error("当前动态回复已变化，后续消息未确认");
-        return onConfirm(reference, state, query);
+        return onConfirm(reference, state, query, request);
       },
     }));
   }
@@ -166,10 +189,18 @@ export function createChatNativeContent({ React, OriginalMarkdown, initializeMar
     if (!reference) return match ? (typeof match.reference.alt === "string" ? match.reference.alt : props.children ?? props.attributes.marker_text ?? null) : props.children ?? props.attributes.marker_text ?? null;
     return h(NativeReference, { key: reference.id, reference, metadata: context.metadata, source: context.source,
       threadId: context.threadId, messageId: context.messageId, streaming: context.streaming,
-      onAction: context.onAction, onConfirm: context.onConfirm, isCurrent: context.isCurrent });
+      message: context.message,
+      onAction: context.onAction, onConfirm: context.onConfirm, onRuntimeEvent: context.onRuntimeEvent, isCurrent: context.isCurrent });
   }
-  return function ChatNativeContent({ message, threadId, sourceContext, onAction, onConfirm, isCurrent }) {
+  // Legacy body: generic Markdown + ChatNPD reference overrides. Kept as the
+  // switchable fallback for the original assistant body (REA step 3).
+  function LegacyChatNativeContent({ message, threadId, sourceContext, onAction, onConfirm, onRuntimeEvent, isCurrent }) {
     initializeOriginalScopes();
+    const inlineRuntimeCurrent = React.useRef(null);
+    inlineRuntimeCurrent.current = { message, isCurrent, onRuntimeEvent };
+    React.useEffect(() => observeInlineVisualizationFailures({ ownerDocument: document, threadId,
+      getCurrent: () => inlineRuntimeCurrent.current,
+      onFailure: value => inlineRuntimeCurrent.current.onRuntimeEvent?.(value) }), [threadId, message.id]);
     // These original scopes carry the existing local Chat's display identity;
     // creating a scope does not create a Work session or select a workspace.
     const threadValue = React.useMemo(() => ({ clientThreadId: `local:${threadId}`, routeConversationId: null, orbitId: null }), [threadId]);
@@ -183,7 +214,7 @@ export function createChatNativeContent({ React, OriginalMarkdown, initializeMar
     const references = layout.references.map(ref => ({ ...ref, ...payloads.get(ref.id), revision }));
     initializeMarkdown(); initializeWebCitation(); initializeLink();
     initializeContentReferences(); initializeReferenceMatch();
-    const body = message.dynamicContent?.source_format === "dil" && references.some(reference => reference.index === -1) ? "" : message.text;
+    const body = isHistoricalDsmlEnvelope(message) ? historicalDsmlNotice : message.dynamicContent?.source_format === "dil" && references.some(reference => reference.index === -1) ? "" : message.text;
     // Keep native source offsets in their original body coordinate system;
     // source citations are projected only after native markers are prepared.
     const nativePrepared = prepareNativeMarkdown({ text: body, references,
@@ -203,9 +234,14 @@ export function createChatNativeContent({ React, OriginalMarkdown, initializeMar
     return h(OriginalScopeProvider, { scope: originalThreadScope, value: threadValue },
       h(OriginalScopeProvider, { scope: originalUrlScope, value: routeValue },
       h(MessageContext.Provider, { value: { prepared, citationPresentations: citationReferences.citationPresentations, metadata: message.dynamicContent, source: message.text, threadId, messageId: message.id,
-      streaming: message.status === "streaming", onAction, onConfirm, isCurrent } },
+      message, streaming: message.status === "streaming", onAction, onConfirm, onRuntimeEvent, isCurrent } },
       h(OriginalMarkdown, { className: "text-size-chat leading-relaxed", hostId: "local", conversationId: threadId,
         turnId: message.id, renderCodeBlocksImmediately: true, renderInlineVisualizations: true,
         extensions: [...referenceExtensions, chatMarkdownExtension, chatCitationInlineExtension(citationReferences)], directives, components, isStreaming: message.status === "streaming", children: prepared.text }))));
-  };
+  }
+  // REA step 3: the original assistant body (assistant-message-content vr /
+  // markdown-view gl -> Uc -> Oc/kc -> hc/gc) renders the adapter projection;
+  // DIL references still mount through NativeReference above.
+  if (!USE_ORIGINAL_BODY) return LegacyChatNativeContent;
+  return createOriginalChatBody({ React, NativeReference, LegacyContent: LegacyChatNativeContent });
 }

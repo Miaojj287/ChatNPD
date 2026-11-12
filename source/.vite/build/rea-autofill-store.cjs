@@ -21,7 +21,7 @@ function normalizeRecord(kind, data) {
   if (!CONTACT_FIELDS.some(name => name !== "note" && row[name].trim())) throw Error("请填写联系信息");
   return row;
 }
-function createStore({ file, safeStorage, now = Date.now }) {
+function createStore({ file, legacyFile = null, safeStorage, now = Date.now }) {
   let queue = Promise.resolve(), closed = false;
   const queued = fn => { const next = queue.then(async () => { if (closed) throw Error("管理器正在退出"); return fn(); }); queue = next.catch(() => {}); return next; };
   async function encryptionReady() {
@@ -38,11 +38,8 @@ function createStore({ file, safeStorage, now = Date.now }) {
     }
     return document;
   }
-  async function read() {
-    if (!fs.existsSync(file)) return { version: 1, revision: 0, records: [] };
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_BYTES) throw Error("加密记录文件无效");
-    const envelope = JSON.parse(fs.readFileSync(file, "utf8"));
+  async function decryptDocument(bytes) {
+    const envelope = JSON.parse(bytes.toString("utf8"));
     if (envelope.version !== 1 || ["wrappedKey", "iv", "tag", "data"].some(k => typeof envelope[k] !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(envelope[k]))) throw Error("加密记录文件无效");
     await encryptionReady();
     const { result } = await safeStorage.decryptStringAsync(Buffer.from(envelope.wrappedKey, "base64"));
@@ -55,8 +52,18 @@ function createStore({ file, safeStorage, now = Date.now }) {
       try { return validate(JSON.parse(bytes.toString("utf8"))); } finally { bytes.fill(0); }
     } finally { key.fill(0); }
   }
-  async function write(document, commitAllowed = () => true) {
-    validate(document); await encryptionReady();
+  async function read() {
+    if (!fs.existsSync(file)) return { version: 1, revision: 0, records: [] };
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_BYTES) throw Error("加密记录文件无效");
+    return decryptDocument(fs.readFileSync(file));
+  }
+  async function write(document, commitAllowed = () => true, { initializeNewStore = true, onCommitted } = {}) {
+    validate(document);
+    if (closed || !commitAllowed()) throw Error("管理器或网页已变化，未保存记录");
+    if (initializeNewStore && !fs.existsSync(file)) await safeStorage.ensureEncryptionKeyForNewStore?.();
+    await encryptionReady();
+    if (closed || !commitAllowed()) throw Error("管理器或网页已变化，未保存记录");
     const key = randomBytes(32), iv = randomBytes(12), plain = Buffer.from(JSON.stringify(document));
     try {
       const cipher = createCipheriv("aes-256-gcm", key, iv); cipher.setAAD(AAD);
@@ -70,17 +77,50 @@ function createStore({ file, safeStorage, now = Date.now }) {
       const temporary = path.join(directory, ".vault-" + randomUUID() + ".tmp"); let fd;
       try {
         fd = fs.openSync(temporary, "wx", 0o600); fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); fs.closeSync(fd); fd = null;
+        if (closed || !commitAllowed()) throw Error("管理器或网页已变化，未保存记录");
         fs.renameSync(temporary, file);
+        onCommitted?.();
       } finally { if (fd != null) fs.closeSync(fd); fs.rmSync(temporary, { force: true }); }
     } finally { key.fill(0); plain.fill(0); }
   }
   const publicRecord = row => { const { password, ...record } = row; return { ...record, ...(row.kind === "password" ? { hasPassword: true } : {}) }; };
-  const snapshot = document => ({ revision: document.revision, records: document.records.map(publicRecord) });
+  const snapshot = document => ({ revision: document.revision, records: document.records.map(publicRecord),
+    legacyImported: legacyFile != null && require("./rea-autofill-migration.cjs").alreadyImported(document.legacyImport, legacyFile) });
   function checkRevision(document, revision) {
     if (!Number.isSafeInteger(revision) || revision !== document.revision) throw Error("记录已在其他页面更改，请刷新后重试");
   }
   return {
     list: () => queued(async () => snapshot(await read())),
+    importLegacy: (request, commitAllowed, onCommitted) => queued(async () => {
+      if (legacyFile == null || request?.source !== legacyFile || typeof commitAllowed !== "function") throw Error("旧记录迁入请求无效");
+      const allowed = () => !closed && commitAllowed();
+      if (!allowed()) throw Error("旧记录迁入已取消，未保存记录");
+      const migration = require("./rea-autofill-migration.cjs"), target = migration.captureTarget({ file, maxBytes: MAX_BYTES });
+      let source;
+      try {
+        const document = target.bytes == null ? { version: 1, revision: 0, records: [] } : await decryptDocument(target.bytes);
+        checkRevision(document, request.expectedRevision);
+        target.assertUnchanged();
+        if (!allowed()) throw Error("旧记录迁入已取消，未保存记录");
+        source = migration.captureLegacy({ source: legacyFile, target: file, maxBytes: MAX_BYTES });
+        let legacy;
+        try { legacy = await decryptDocument(source.bytes); }
+        catch { throw Error("无法使用 ChatNPD 的独立密钥解密旧记录。旧文件与当前记录保持不变；未访问其他应用的钥匙串"); }
+        source.assertUnchanged(); target.assertUnchanged();
+        if (!allowed()) throw Error("旧记录迁入已取消，未保存记录");
+        const { records, counts } = migration.mergeRecords(document.records, legacy.records, CONTACT_FIELDS);
+        if (records.length > MAX_RECORDS) throw Error("合并后的记录超过保存上限；旧文件与当前记录保持不变");
+        const at = now();
+        if (!Number.isSafeInteger(at) || at < 0) throw Error("系统时间无效");
+        const next = { ...document, revision: document.revision + 1, records,
+          legacyImport: { sourceSha256: source.sourceSha256, sourceIdentity: source.sourceIdentity, importedAt: at, counts } };
+        const checked = () => { if (!allowed()) return false; source.assertUnchanged(); target.assertUnchanged(); return true; };
+        await write(next, checked, { initializeNewStore: false, onCommitted });
+        let sourceChangedAfterCommit = false;
+        try { source.assertUnchanged(); } catch { sourceChangedAfterCommit = true; }
+        return { ...snapshot(next), migration: { ...counts, legacyFileRetained: true, sourceChangedAfterCommit } };
+      } finally { source?.dispose(); target.dispose(); }
+    }),
     save: request => queued(async () => {
       const document = await read(); checkRevision(document, request.revision);
       const existing = request.id == null ? null : document.records.find(r => r.id === request.id);

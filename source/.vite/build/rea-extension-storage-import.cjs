@@ -28,7 +28,9 @@ function journal(file, value) {
 }
 function expectedPath(session, electronData) {
   const actual = session.getStoragePath?.() ?? session.storagePath;
-  const expected = path.join(electronData, "Partitions", "codex-browser-app");
+  const profiles = require("./rea-browser-profiles.cjs"), id = profiles.profileIdForSession(session);
+  if (!id || !profiles.isBrowserSession(session)) failure("storage_profile_mismatch");
+  const expected = path.join(electronData, "Partitions", profiles.partitionForProfile(id).slice(8));
   if (actual !== expected || !directory(actual) || fs.realpathSync(actual) !== actual) failure("storage_profile_mismatch");
   return actual;
 }

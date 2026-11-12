@@ -9,8 +9,30 @@ const downloadTargets = require("./rea-extension-download-conflicts.cjs");
 function createController({ electron, session, home, isClosing = () => false, metadata }) {
   if (controllers.has(session)) return controllers.get(session);
   if (!metadata && (typeof home !== "string" || !path.isAbsolute(home))) throw Error("Extension download index needs an absolute app data root");
+  const nativeHost = require("./rea-browsing-data.cjs").hasOriginalBrowserData(session);
+  const workerApi = nativeHost ? null : session.serviceWorkers;
+  const hasWorkerHooks = typeof workerApi?.on === "function" && typeof workerApi?.off === "function"
+    && typeof workerApi?.getAllRunning === "function" && typeof workerApi?.getWorkerFromVersionID === "function";
   const contexts = new Map(), workers = new Map(), requests = new Map(), blobRequests = new Map(), prepared = new WeakMap(), live = new Map();
   let disposed = false, nextId = 1, owners = new Map(), historyQueue = Promise.resolve();
+  const responseHeaders = require("./rea-response-header-dispatch.cjs");
+  const headerRegistration = responseHeaders.addDownloadTransform(session, (details, headers) => {
+    if (disposed || isClosing() || details.resourceType !== "mainFrame" || !Number.isInteger(details.statusCode)
+      || !Number.isSafeInteger(details.id) || !Number.isSafeInteger(details.webContentsId)) return null;
+    const request = [...requests.values()].find(value => value.method === "POST" && value.nativeStarted
+      && value.item == null && !value.error && value.contents?.id === details.webContentsId);
+    if (!request || request.contents.isDestroyed() || request.contents.session !== session) return null;
+    try { permit(request.context); options({ url: details.url }); } catch { return null; }
+    if (request.responseRequestId != null && request.responseRequestId !== details.id) return null;
+    request.responseRequestId = details.id;
+    if ([401, 407].includes(details.statusCode)) {
+      queueMicrotask(() => request.fail(Error("Download server authentication was not accepted; provide valid request headers")));
+      return { cancel: true };
+    }
+    if (details.statusCode < 200 || details.statusCode >= 300 || [204, 205].includes(details.statusCode)) return null;
+    request.responseForced = true;
+    return { responseHeaders: responseHeaders.attachmentHeaders(headers) };
+  });
   const snapshots = new Map(), deleting = new Set(), cancelWaits = new Map();
   const MAX_RECORDS = 2000;
   const queries = require("./rea-extension-download-query.cjs").createDownloadQuery();
@@ -213,8 +235,15 @@ function createController({ electron, session, home, isClosing = () => false, me
     let aborted = false;
     request.abort = () => { if (!aborted) { aborted = true; abort(); } };
     const closed = () => request.fail(Error("Native extension download source closed before start"));
+    const login = (event, ...args) => {
+      if (request.method !== "POST" || request.id != null || request.error) return;
+      event.preventDefault();
+      const callback = args.at(-1); if (typeof callback === "function") callback();
+      request.fail(Error("Download server authentication was not accepted; provide valid request headers"));
+    };
     contents.once("destroyed", closed);
-    request.cleanupHost = () => contents.off("destroyed", closed);
+    contents.on("login", login);
+    request.cleanupHost = () => { contents.off("destroyed", closed); contents.off("login", login); };
     return true;
   }
   function consumeBlobDownload(item, contents) {
@@ -280,6 +309,27 @@ function createController({ electron, session, home, isClosing = () => false, me
     permit(request.context);
     const headers = request.headers; request.headers = undefined;
     return headers ? { headers: { ...headers } } : undefined;
+  }
+  function hostPreferences(hostOptions) {
+    const token = hostOptions?.[TOKEN]; if (token == null) return {};
+    const request = requests.get(token);
+    if (!request || request.error || request.contents || hostOptions.url !== request.options.url) throw Error("Invalid extension download host request");
+    permit(request.context);
+    return request.method === "POST" ? { javascript: false } : {};
+  }
+  function startHostDownload(hostOptions, contents) {
+    const token = hostOptions?.[TOKEN];
+    if (token == null) { contents.downloadURL(hostOptions.url); return; }
+    const request = requests.get(token);
+    if (!request || request.nativeStarted) throw Error("Extension download request was already started");
+    const native = nativeDownloadOptions(hostOptions, contents);
+    request.nativeStarted = true;
+    if (request.method !== "POST") { contents.downloadURL(hostOptions.url, native); return; }
+    if (!headerRegistration.supported) throw Error("Native POST download response handling is unavailable");
+    const body = request.body; request.body = undefined;
+    require("./rea-extension-download-post.cjs").startPostDownload({ contents, url: hostOptions.url, headers: native?.headers, body,
+      isCurrent: () => requests.get(token) === request && !request.error && !disposed && !isClosing() && request.context.alive(),
+      fail: error => request.fail(error), hasItem: () => request.item != null, hasResponse: () => request.responseForced === true });
   }
   function validateHostDownload(item, contents, hostOptions) {
     const token = hostOptions?.[TOKEN]; if (token == null) return true;
@@ -351,14 +401,14 @@ function createController({ electron, session, home, isClosing = () => false, me
     if (contexts.get(context.key) !== context) { contexts.set(context.key, context); context.bind?.(); }
     if (method === "subscribe") { if (details != null && Object.keys(details).length) throw Error("Invalid download subscription"); return; }
     if (method === "download") {
-      const { headers, ...input } = options(details);
+      const { headers, method: requestMethod = "GET", body, ...input } = options(details);
       if (input.url.startsWith("blob:")) return downloadBlob(context, input, headers);
       const host = hosts.get(session); if (!host) throw Error("Native extension downloads are unavailable");
       if (requests.size >= 32) throw Error("Too many pending extension downloads");
       let reject, timer;
       const failure = new Promise((_resolve, fail) => { reject = fail; });
-      const request = { context, options: input, headers, id: null, item: null, contents: null, abort: null, error: null, lease: context.startTask?.(), leaseEnded: false,
-        fail(error) { if (this.error || this.id != null) return; this.error = error; reject(error); try { this.item?.cancel(); } catch {} try { this.abort?.(); } catch {} endRequestLease(this); } };
+      const request = { context, options: input, headers, method: requestMethod, body, nativeStarted: false, id: null, item: null, contents: null, abort: null, error: null, lease: context.startTask?.(), leaseEnded: false,
+        fail(error) { if (this.error || this.id != null) return; this.error = error; this.body = undefined; this.headers = undefined; reject(error); try { this.item?.cancel(); } catch {} try { this.abort?.(); } catch {} endRequestLease(this); } };
       const token = randomUUID(); requests.set(token, request);
       timer = setTimeout(() => request.fail(Error("Extension download start timed out")), 30000); timer.unref?.();
       try {
@@ -367,7 +417,7 @@ function createController({ electron, session, home, isClosing = () => false, me
         if (accepted !== true || request.id == null) throw Error("Native extension download did not start");
         return request.id;
       } catch (error) { request.fail(error); throw error; }
-      finally { clearTimeout(timer); request.cleanupHost?.(); requests.delete(token); if (request.id == null) endRequestLease(request); }
+      finally { clearTimeout(timer); request.cleanupHost?.(); request.body = undefined; request.headers = undefined; requests.delete(token); if (request.id == null) endRequestLease(request); }
     }
     if (["cancel", "pause", "resume"].includes(method)) {
       await queued(context, () => readHistory(context));
@@ -468,11 +518,14 @@ function createController({ electron, session, home, isClosing = () => false, me
     }
     throw Error("Unsupported extension download method");
   }
-  electron.ipcMain.handle(CHANNEL, (event, method, details) => invoke(contextForFrame(event), method, details));
+  const removeFrameHandler = require("./rea-session-ipc.cjs").registerSessionHandler(electron.ipcMain, CHANNEL, session, (event, method, details) => invoke(contextForFrame(event), method, details));
   function stop(versionId) { const key = `worker:${versionId}`; drop(key); const worker = workers.get(versionId)?.worker; worker?.ipc.removeHandler(CHANNEL); workers.delete(versionId); }
   function bindWorker(details) {
-    const worker = session.serviceWorkers.getWorkerFromVersionID(details.versionId), extensionId = idFor(worker?.scriptURL);
+    if (!hasWorkerHooks) return;
+    const worker = workerApi.getWorkerFromVersionID(details.versionId), extensionId = idFor(worker?.scriptURL);
     if (!extensionId || worker.isDestroyed() || workers.has(worker.versionId)) return;
+    if (typeof worker.ipc?.handle !== "function" || typeof worker.ipc?.removeHandler !== "function"
+      || typeof worker.send !== "function" || typeof worker.startTask !== "function") return;
     const context = { key: `worker:${worker.versionId}`, extensionId, alive: () => !disposed && !worker.isDestroyed() && idFor(worker.scriptURL) === extensionId,
       send: message => worker.send(EVENT, message), startTask: () => worker.startTask() };
     worker.ipc.handle(CHANNEL, (_event, method, details) => invoke(context, method, details)); workers.set(worker.versionId, { worker, extensionId });
@@ -487,12 +540,13 @@ function createController({ electron, session, home, isClosing = () => false, me
     queued(null, () => readHistory()).catch(error => { if (!disposed && !isClosing()) console.error("[extension-downloads] history observation failed", error.message); });
   };
   session.on("download-history-changed", historyChanged);
-  session.serviceWorkers.on("running-status-changed", running); session.extensions.on("extension-unloaded", unloaded);
+  if (hasWorkerHooks) workerApi.on("running-status-changed", running); session.extensions.on("extension-unloaded", unloaded);
   // Index existing native history without inventing onCreated events for it.
   load(); historyChanged();
-  for (const id of Object.keys(session.serviceWorkers.getAllRunning())) bindWorker({ versionId: Number(id) });
-  const controller = { consumeBlobDownload, nativeDownloadOptions, bindHostDownload, validateHostDownload, hostOptions, failedHostDownload, startedHostDownload, dispose() {
-    if (disposed) return; disposed = true; electron.ipcMain.removeHandler(CHANNEL); session.off("download-history-changed", historyChanged); session.serviceWorkers.off("running-status-changed", running); session.extensions.off("extension-unloaded", unloaded);
+  if (hasWorkerHooks) for (const id of Object.keys(workerApi.getAllRunning())) bindWorker({ versionId: Number(id) });
+  const controller = { consumeBlobDownload, nativeDownloadOptions, hostPreferences, startHostDownload, bindHostDownload, validateHostDownload, hostOptions, failedHostDownload, startedHostDownload, dispose() {
+    if (disposed) return; disposed = true; removeFrameHandler(); session.off("download-history-changed", historyChanged); if (hasWorkerHooks) workerApi.off("running-status-changed", running); session.extensions.off("extension-unloaded", unloaded);
+    headerRegistration.dispose();
     for (const key of [...contexts.keys()]) drop(key); for (const id of [...workers.keys()]) stop(id);
     for (const request of requests.values()) request.fail(Error("Extension downloads closed")); requests.clear();
     for (const entry of live.values()) { entry.finish(); } live.clear(); controllers.delete(session);
@@ -505,4 +559,4 @@ function validateHostDownload(item, contents, options) { return options?.[TOKEN]
 function hostOptions(item, contents) { return controllers.get(contents?.session)?.hostOptions(item) ?? null; }
 function failedHostDownload(item, contents, error) { controllers.get(contents?.session)?.failedHostDownload(item, error); }
 function startedHostDownload(item, contents) { return controllers.get(contents?.session)?.startedHostDownload(item, contents) ?? true; }
-module.exports = { consumeBlobDownload: (item, contents) => controllers.get(contents?.session)?.consumeBlobDownload(item, contents) ?? null, nativeDownloadOptions: (session, input, contents) => controllers.get(session)?.nativeDownloadOptions(input, contents), createController, setNativeHost, bindHostDownload, validateHostDownload, hostOptions, failedHostDownload, startedHostDownload, validateOptions: options, CHANNEL, EVENT };
+module.exports = { consumeBlobDownload: (item, contents) => controllers.get(contents?.session)?.consumeBlobDownload(item, contents) ?? null, hostPreferences: (session, input) => controllers.get(session)?.hostPreferences(input) ?? {}, startHostDownload: (session, input, contents) => { const controller = controllers.get(session); if (controller) controller.startHostDownload(input, contents); else if (input?.[TOKEN] != null) throw Error("Extension downloads closed"); else contents.downloadURL(input.url); }, nativeDownloadOptions: (session, input, contents) => controllers.get(session)?.nativeDownloadOptions(input, contents), createController, setNativeHost, bindHostDownload, validateHostDownload, hostOptions, failedHostDownload, startedHostDownload, validateOptions: options, CHANNEL, EVENT };

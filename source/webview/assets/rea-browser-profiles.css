@@ -1,0 +1,35 @@
+/* Original settings/dialog/menu/button components own their surfaces and focus. */
+.rea-browser-profiles-manager,.rea-browser-profiles-copy,.rea-browser-profiles-field { min-width:0; }
+.rea-browser-profiles-manager { display:flex; flex-direction:column; gap:16px; }
+.rea-browser-profile-identity { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.rea-browser-profiles-name { font-size:var(--text-sm); font-weight:500; overflow-wrap:anywhere; }
+.rea-browser-profiles-note { margin:0; color:var(--color-text-secondary); font-size:var(--text-xs); line-height:1.5; overflow-wrap:anywhere; }
+.rea-browser-profiles-list { display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto; scrollbar-gutter:stable; }
+.rea-browser-profiles-row { display:flex; align-items:center; gap:12px; min-width:0; padding:10px 12px; background:var(--color-surface-elevated-secondary); border-radius:var(--radius-lg,8px); }
+.rea-browser-profiles-copy { display:flex; flex:1; flex-direction:column; gap:2px; min-width:0; }
+.rea-browser-profile-more-icon { display:inline-block; width:18px; height:18px; flex-shrink:0; background-color:currentColor; mask:var(--rea-browser-profile-icon) center/contain no-repeat; -webkit-mask:var(--rea-browser-profile-icon) center/contain no-repeat; }
+.rea-browser-profile-menu-list { max-height:220px; overflow-y:auto; scrollbar-gutter:stable; }
+.rea-browser-profiles-settings-content { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.rea-browser-profiles-settings-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.rea-browser-profiles-feedback { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.rea-browser-profiles-feedback:empty { display:none; }
+.rea-browser-profiles-error { display:flex; align-items:center; flex-wrap:wrap; gap:6px; color:var(--color-text-danger); font-size:var(--text-xs); line-height:1.5; }
+.rea-browser-profiles-error>p { margin:0; flex:1; min-width:0; overflow-wrap:anywhere; }
+.rea-browser-profiles-appearance { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.rea-browser-profiles-field { display:flex; flex-direction:column; gap:8px; border:0; padding:0; margin:0; }
+.rea-browser-profiles-field-label { font-size:var(--text-sm); font-weight:500; margin-bottom:4px; }
+.rea-browser-profiles-colors { display:flex; flex-wrap:wrap; gap:10px; }
+.rea-browser-profiles-color-choice { position:relative; display:flex; padding:3px; border-radius:50%; cursor:pointer; }
+.rea-browser-profiles-color-choice>input { position:absolute; opacity:0; width:1px; height:1px; overflow:hidden; }
+.rea-browser-profiles-color-choice>span { display:block; width:28px; height:28px; border-radius:50%; background:var(--rea-profile-accent); outline:1px solid color-mix(in srgb,var(--rea-profile-accent) 30%,var(--color-border)); }
+.rea-browser-profiles-color-choice>input:checked+span { outline:2px solid var(--rea-profile-accent); outline-offset:3px; }
+.rea-browser-profiles-color-choice>input:focus-visible+span { box-shadow:0 0 0 6px var(--color-ring); }
+.rea-browser-profiles-field:disabled .rea-browser-profiles-color-choice { cursor:default; opacity:.6; }
+.rea-browser-profiles-color-choice>span[data-color="blue"] { --rea-profile-accent:var(--color-blue); }
+.rea-browser-profiles-color-choice>span[data-color="teal"] { --rea-profile-accent:color-mix(in srgb,var(--color-blue) 45%,var(--color-green)); }
+.rea-browser-profiles-color-choice>span[data-color="green"] { --rea-profile-accent:var(--color-green); }
+.rea-browser-profiles-color-choice>span[data-color="purple"] { --rea-profile-accent:var(--color-purple); }
+.rea-browser-profiles-color-choice>span[data-color="pink"] { --rea-profile-accent:color-mix(in srgb,var(--color-purple) 45%,var(--color-red)); }
+.rea-browser-profiles-color-choice>span[data-color="orange"] { --rea-profile-accent:var(--color-orange); }
+.rea-browser-profiles-color-choice>span[data-color="red"] { --rea-profile-accent:var(--color-red); }
+.rea-browser-profiles-color-choice>span[data-color="gray"] { --rea-profile-accent:var(--color-text-secondary); }

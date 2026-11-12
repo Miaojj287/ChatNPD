@@ -1,4 +1,5 @@
 "use strict";
+const {createTextPartReceipt}=require("./rea-channel-receipt-parts.cjs");
 
 // QQ's current gateway and OpenAPI. Tokens and resume state are per adapter.
 const crypto = require("node:crypto");
@@ -204,7 +205,7 @@ function createQQPlatform({ config, onMessage, onState, fetch = globalThis.fetch
           { method: "POST", headers: { "content-type": "application/json", authorization: "QQBot " + access },
             body: JSON.stringify({ msg_type: 0, content: part, msg_id: context.messageId, msg_seq: seq }) });
         if (!safeId(value.id)) throw Error("QQ 未确认回复发送结果，请检查平台消息；不会自动重发");
-        lastId = value.id;
+        lastId = value.id; return createTextPartReceipt({platform:"qq",messageId:value.id});
       }, "QQ");
       return { ...delivery, messageId: lastId };
     };

@@ -120,7 +120,7 @@ export function createProviderPageWorkflow({ bridge, onState = () => {}, languag
 
 export function renderProviderSettingsPage({ React: yn, jsx: $, OnboardingShell: ht, bridge, search = "", language = "" }) {
   const [draft, setDraft] = yn.useState({
-    name: "OpenAI API", baseUrl: "https://api.openai.com/v1", wireApi: "responses", model: "", apiKey: "", contextWindow: 32768, supportsImages: false, supportsFileEdits: false, multiAgentV2: false
+    name: "OpenAI API", baseUrl: "https://api.openai.com/v1", wireApi: "responses", model: "", apiKey: "", contextWindow: 32768, supportsImages: false, supportsImageGeneration: false, supportsBackgroundResponses: false, supportsFileEdits: false, multiAgentV2: false
   });
   const [hasApiKey, setHasApiKey] = yn.useState(false);
   const [configured, setConfigured] = yn.useState(false);
@@ -143,9 +143,9 @@ export function renderProviderSettingsPage({ React: yn, jsx: $, OnboardingShell:
   const pageSearch = new URLSearchParams(search);
   const settingsMode = pageSearch.get("reaSettings") === "1" || pageSearch.get("initialRoute")?.includes("reaSettings=1") === true;
   const locked = busy === "save" || busy === "restarting" || busy === "closing";
-  const change = (key, value) => { if (workflow.edit()) setDraft(current => ({ ...current, [key]: value })); };
+  const change = (key, value) => { if (workflow.edit()) setDraft(current => ({ ...current, [key]: value, ...(key === "wireApi" && value !== "responses" ? {supportsImageGeneration:false,supportsBackgroundResponses:false} : {}) })); };
   const preset = (name, baseUrl, wireApi) => {
-    if (workflow.edit()) setDraft(current => ({ ...current, name, baseUrl, ...(wireApi ? { wireApi } : {}) }));
+    if (workflow.edit()) setDraft(current => ({ ...current, name, baseUrl, ...(wireApi ? { wireApi, ...(wireApi !== "responses" ? {supportsImageGeneration:false,supportsBackgroundResponses:false} : {}) } : {}) }));
   };
   const run = operation => workflow.run(operation, draft);
   const fieldStyle = {
@@ -214,6 +214,8 @@ export function renderProviderSettingsPage({ React: yn, jsx: $, OnboardingShell:
               onChange: (event) => change("supportsImages", event.target.checked) }),
             "This model accepts image input"
           ] }),
+          draft.wireApi === "responses" ? (0, $.jsxs)("label", { style: { display: "flex", alignItems: "center", gap: 8, color: "var(--color-codex-description, #aaa)", fontSize: 12 }, children: [(0, $.jsx)("input", { type: "checkbox", disabled: locked, checked: draft.supportsImageGeneration === true, style: { appearance: "auto", width: 14, height: 14, margin: 0 }, onChange: event => change("supportsImageGeneration", event.target.checked) }), "图片生成（服务需支持该工具）"] }) : null,
+          draft.wireApi === "responses" ? (0, $.jsxs)("label", { style: { display: "flex", alignItems: "center", gap: 8, color: "var(--color-codex-description, #aaa)", fontSize: 12 }, children: [(0, $.jsx)("input", { type: "checkbox", disabled: locked, checked: draft.supportsBackgroundResponses === true, style: { appearance: "auto", width: 14, height: 14, margin: 0 }, onChange: event => change("supportsBackgroundResponses", event.target.checked) }), "聊天后台任务（服务需支持状态读取）"] }) : null,
           (0, $.jsxs)("label", { style: { display: "flex", alignItems: "center", gap: 8, color: "var(--color-codex-description, #aaa)", fontSize: 12 }, children: [
             (0, $.jsx)("input", { type: "checkbox", disabled: locked, checked: draft.supportsFileEdits,
               style: { appearance: "auto", WebkitAppearance: "checkbox", width: 14, height: 14, margin: 0, accentColor: "#e9eaec" },

@@ -2719,3 +2719,12 @@ import { artifactSessionDescriptor, artifactSessionDurableRoute, artifactSession
 import { resolveChatMcpAppIdentity as reaResolveChatMcpAppIdentity } from "./rea-chat-mcp-apps-identity.js";
 
 var reaChatMcpAppsIdentityRevision; export { reaChatMcpAppsIdentityRevision };
+
+// Expose the shipped skill-source projection for ordinary local Chat.
+export { PTr as reaOriginalSkillSources, RTr as reaOriginalSkillSourcesInit };
+
+// Ordinary Chat image save uses the shipped Blob download helpers.
+export { _1 as reaOriginalBlobDownload, Z7o as reaOriginalImageDataBlob };
+
+// Local Chat turn status: original conversation atoms read by Mqr (Edn/wFt).
+export { cP as reaOriginalConversationError, uP as reaOriginalConversationLoaded, yP as reaOriginalConversationStreamRequestId };

@@ -15,14 +15,30 @@ function namespacePaths({ dataRoot, codexHome }) {
 }
 function createLazySafeStorage(electron, { expectedSessionData, waitMs = 1000 } = {}) {
   let target = null, closed = false;
+  let nativeBindingMissing = false;
   let checks = 0, lastAvailability = null, lastAvailabilityType = null, lastWaitMs = null;
   if (expectedSessionData != null) expectedSessionData = absolute(expectedSessionData, "expectedSessionData");
   function getTarget() {
     if (closed) throw Error("加密服务已关闭");
     if (electron.app.getName() !== APP_NAME || expectedSessionData != null && path.resolve(electron.app.getPath("sessionData")) !== expectedSessionData) throw Error("加密存储身份尚未隔离");
-    return target ??= electron.safeStorage;
+    if (target) return target;
+    try { target = electron.safeStorage; }
+    catch (error) {
+      const fallback = require("./rea-safe-storage-fallback.cjs");
+      if (!fallback.isMissingSafeStorageBinding(error)) throw error;
+      nativeBindingMissing = true;
+      target = fallback.createSafeStorage(electron, { expectedSessionData });
+    }
+    return target;
   }
   const facade = {
+    async ensureEncryptionKeyForNewStore() {
+      const storage = getTarget();
+      // Only the explicit first save of a new ChatNPD store invokes this.
+      // Existing ciphertext reads never initialize a replacement key.
+      if (nativeBindingMissing && typeof storage.ensureEncryptionKeyForNewStore === "function")
+        await storage.ensureEncryptionKeyForNewStore();
+    },
     async isAsyncEncryptionAvailable() {
       const storage = getTarget();
       if (typeof storage.isAsyncEncryptionAvailable !== "function") return false;
@@ -53,12 +69,12 @@ function createLazySafeStorage(electron, { expectedSessionData, waitMs = 1000 } 
       // encryptor, reads credentials, or invokes the synchronous keychain API.
       return { appReady: electron.app.isReady(), isolatedName: electron.app.getName() === APP_NAME,
         isolatedSessionData: expectedSessionData == null || path.resolve(electron.app.getPath("sessionData")) === expectedSessionData,
-        targetAcquired: target != null, closed, checks, lastAvailability, lastAvailabilityType, lastWaitMs,
+        targetAcquired: target != null, nativeBindingMissing, closed, checks, lastAvailability, lastAvailabilityType, lastWaitMs,
         asyncAvailabilityMethod: target == null ? null : typeof target.isAsyncEncryptionAvailable,
         asyncEncryptMethod: target == null ? null : typeof target.encryptStringAsync,
         asyncDecryptMethod: target == null ? null : typeof target.decryptStringAsync };
     },
-    dispose() { closed = true; target = null; }
+    dispose() { closed = true; if (nativeBindingMissing) target?.dispose(); target = null; }
   };
   return Object.freeze(facade);
 }

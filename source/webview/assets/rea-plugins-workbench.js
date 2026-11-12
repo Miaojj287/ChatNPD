@@ -7,6 +7,7 @@ import { XVt as reactRuntime, YNt as jsxRuntime, GSt as useLocation, qSt as useN
 import { n as initializePluginRow, t as PluginRow } from "./plugin-settings-row-1532f8e8f714.js";
 import { R2t as Input, B2t as Textarea, V2t as initializeInputs } from "./app-initial-feb30b196d11.js";
 import { capabilityDestination } from "./rea-feature-navigation.js";
+import { isRuntimeMcpAuthorizationTarget, mcpAuthorizationDestination } from "./rea-plugin-auth-target.js";
 
 const changed = () => globalThis.dispatchEvent(new Event("chatnpd-plugins-changed"));
 const label = kind => kind === "cli" ? "CLI 工具" : "MCP 服务";
@@ -37,13 +38,33 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
     React.useEffect(() => { void refresh(); const update = () => void refresh(); globalThis.addEventListener("chatnpd-plugins-changed", update); return () => globalThis.removeEventListener("chatnpd-plugins-changed", update); }, [refresh]);
     return { api, data, error, refresh, setError };
   }
-  function Detail({ item, api, revision, onClose, onSaved, onOpenMcps }) {
+  function Detail({ item, api, revision, onClose, onSaved, onOpenMcps, onOpenMcpAuthorization }) {
     const [detail, setDetail] = React.useState(null), [error, setError] = React.useState(""), [busy, setBusy] = React.useState(false), [version, setVersion] = React.useState(null);
     const [confirmRemove, setConfirmRemove] = React.useState(false);
+    const authorizationAttempt = React.useRef(null);
+    React.useEffect(() => () => { authorizationAttempt.current = null; }, [item?.id]);
     const [name, setName] = React.useState(item ? displayName(item) : ""), [command, setCommand] = React.useState(""), [cwd, setCwd] = React.useState(""), [args, setArgs] = React.useState("[]"), [enabled, setEnabled] = React.useState(false);
     const isCli = item?.kind === "cli" || !item, isNew = !item;
+    const needsAuthorization = isRuntimeMcpAuthorizationTarget(detail ?? item);
     React.useEffect(() => { let active = true; if (!item) return; api.read({ id: item.id }).then(value => { if (active) { setDetail(value); setName(value.displayName ?? value.name); setCommand(value.command ?? ""); setCwd(value.cwd ?? ""); setArgs(JSON.stringify(value.args ?? [], null, 2)); setEnabled(value.enabled); } }).catch(error => { if (active) setError(error.message); }); return () => { active = false; }; }, [api, item?.id]);
     const run = async action => { setBusy(true); setError(""); try { await action(); } catch (error) { setError(error.message || "操作失败"); } finally { setBusy(false); } };
+    const authorize = async () => {
+      if (busy || authorizationAttempt.current) return;
+      const attempt = {}; authorizationAttempt.current = attempt; setBusy(true); setError("");
+      try {
+        if (typeof api?.read !== "function" || typeof onOpenMcpAuthorization !== "function") throw Error("授权入口尚未就绪，请稍后重试。")
+        const current = await api.read({ id: item.id });
+        if (authorizationAttempt.current !== attempt) return;
+        const target = mcpAuthorizationDestination(current, item);
+        setDetail(current);
+        if (!target) throw Error("连接状态已变化。请刷新工具目录后查看当前状态。")
+        onOpenMcpAuthorization(target);
+      } catch (failure) {
+        if (authorizationAttempt.current === attempt) setError(failure.message || "无法打开授权设置，请稍后重试。");
+      } finally {
+        if (authorizationAttempt.current === attempt) { authorizationAttempt.current = null; setBusy(false); }
+      }
+    };
     const save = () => run(async () => { const parsed = JSON.parse(args); const next = await api.save({ ...(item ? { id: item.id } : {}), name, command, cwd, args: parsed, enabled, expectedRevision: detail?.revision ?? revision }); onSaved(next); onClose(); });
     const remove = () => run(async () => {
       if (!item || !detail?.owned || typeof api.remove !== "function") throw Error("这个 CLI 配置不能在此删除");
@@ -74,7 +95,8 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
             h("span", null, "连接状态"), h("span", { role: "status" }, connectionLabel(detail ?? item) ?? "尚未读取"),
             !item.readOnly ? h(React.Fragment, null, h("span", null, "当前开关"), h("span", null, detail?.enabled ? "已启用" : "已停用")) : null,
             h("span", null, "业务授权"), h("span", null, "以实际工具调用为准")),
-          h("p", { className: "text-sm text-tertiary" }, item.readOnly ? "由应用功能提供，可用性取决于对应功能和权限设置。这里查看服务提供的工具。" : "工具范围、服务地址及凭据在 MCP 设置中编辑。凭据不会显示在此介绍页。"),
+          h("p", { className: "text-sm text-tertiary" }, needsAuthorization ? "这个工具连接需要服务授权。在授权设置中选择对应服务，完成连接后刷新工具目录。" : item.readOnly ? "由应用功能提供，可用性取决于对应功能和权限设置。这里查看服务提供的工具。" : "工具范围、服务地址及凭据在 MCP 设置中编辑。凭据不会显示在此介绍页。"),
+          needsAuthorization ? h(Button, { color: "secondary", disabled: busy || !detail, onClick: authorize }, busy ? "正在读取连接状态…" : "管理授权") : null,
           !item.readOnly ? h(Button, { color: "secondary", disabled: busy, onClick: onOpenMcps }, "编辑连接配置") : null),
         detail?.tools ? h("section", { "aria-label": "服务工具", className: "mt-5" },
           h("h3", { className: "mb-2 text-base font-semibold text-default" }, `工具（${detail.toolCount ?? detail.tools.length}）`),
@@ -135,7 +157,8 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
         ariaLabel: `${item.readOnly ? "查看" : "编辑"} ${displayName(item)}`, actions: item.canToggle === false ? h("span", { className: "text-sm text-secondary" }, "查看工具") : h(Switch, { checked: item.enabled === true, disabled: busy != null || item.kind === "cli" && !item.installed && !item.enabled,
           ariaLabel: `启用 ${displayName(item)}`, onChange: value => void toggle(item, value) }), size: "large" })))),
       selected !== undefined ? h(Detail, { item: selected, api, revision: data?.revision, onClose: () => setSelected(undefined), onSaved: () => { changed(); void refresh(); },
-        onOpenMcps: selected?.kind === "mcp" && !selected.readOnly ? () => navigate(`/settings/mcp-settings?server=${encodeURIComponent(selected.name)}`, { state: { chatnpdMcpFromPlugins: true } }) : openMcp }) : null);
+        onOpenMcps: selected?.kind === "mcp" && !selected.readOnly ? () => navigate(`/settings/mcp-settings?server=${encodeURIComponent(selected.name)}`, { state: { chatnpdMcpFromPlugins: true } }) : openMcp,
+        onOpenMcpAuthorization: target => navigate(target.to, { state: target.state }) }) : null);
   }
   function Sidebar({ hostId = "local", layout, icons, location: suppliedLocation, navigate: suppliedNavigate }) {
     initialize(); const routerLocation = useLocation(), routerNavigate = useNavigate(), location = suppliedLocation ?? routerLocation, navigate = suppliedNavigate ?? routerNavigate;

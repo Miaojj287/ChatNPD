@@ -64,6 +64,10 @@
 .rea-model-editor-footer{padding-top:20px}
 .rea-model-editor-actions{gap:12px;padding-top:16px}
 .rea-model-editor-actions button{height:32px;min-width:64px}
+.rea-model-editor-actions .rea-model-remove-connection{margin-inline-end:auto;padding:0;border:0;border-radius:0;background:transparent;color:var(--color-text-danger);font:inherit;font-size:.8125rem;cursor:pointer}
+.rea-model-remove-connection:hover{text-decoration:underline}
+.rea-model-remove-connection:focus-visible{outline:2px solid var(--color-ring);outline-offset:4px}
+.rea-model-remove-connection:disabled{opacity:.5;cursor:default;text-decoration:none}
 .rea-model-form-fields{display:flex;flex-direction:column;gap:16px}
 .rea-model-field{display:flex;flex-direction:column;gap:8px;min-width:0;color:var(--color-text-secondary);font-size:.8125rem;line-height:20px}
 .rea-model-field input{min-width:0;width:100%}

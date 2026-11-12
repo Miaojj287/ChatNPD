@@ -9,17 +9,23 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createPackageWithOptions } from "@electron/asar";
+import { readAppInfo, usesOriginalRuntime, refreshOriginalRuntimeIntegrity, verifyOriginalDependencyReceipt, prepareOriginalRuntimeContents, verifyOriginalMainExecutable, runtimeExecutableName, alignOriginalRuntimeEntry }
+  from "./rea-owl-runtime.mjs";
+import { acquirePackageLock } from "./rea-package-lock.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "source");
 const app = path.join(root, "ChatNPD.app");
 const resources = path.join(app, "Contents/Resources");
 const args = process.argv.slice(2);
+const installingOriginalRuntime = args.includes("--original-runtime");
 assert.ok(args.length === 0 || args.length === 1 && args[0] === "--desktop-only" ||
-  args.length === 2 && args[0] === "--prepare",
-  "Use node scripts/repack.mjs [--desktop-only | --prepare NEW_OUTPUT_DIRECTORY]");
-const prepare = args.length === 2;
-const desktopOnly = args[0] === "--desktop-only";
+  args.length === 2 && args[0] === "--prepare" ||
+  args.length === 1 && args[0] === "--original-runtime" ||
+  args.length === 2 && args[0] === "--original-runtime" && args[1] === "--desktop-only",
+  "Use node scripts/repack.mjs [--desktop-only | --prepare NEW_OUTPUT_DIRECTORY | --original-runtime --desktop-only]");
+const prepare = args[0] === "--prepare";
+const desktopOnly = args.includes("--desktop-only");
 const preparedPath = prepare ? path.resolve(args[1]) : null;
 if (preparedPath) {
   assert.ok(preparedPath !== root && !preparedPath.startsWith(app + path.sep) &&
@@ -27,11 +33,15 @@ if (preparedPath) {
     "Prepared archive must be outside the application and editable source");
 }
 const run = promisify(execFile);
+let runtimeInfo = await readAppInfo(app);
+let originalRuntime = usesOriginalRuntime(runtimeInfo);
+let runtimeExecutable = path.join(app, "Contents/MacOS", runtimeExecutableName(runtimeInfo));
+let runtimeEntryAlignment;
 async function assertDesktopStopped() {
-  const executable = path.join(app, "Contents/MacOS/Electron");
+  const executables = ["ChatNPD", "ChatGPT", "Electron"].map(name => path.join(app, "Contents/MacOS", name));
   const { stdout } = await run("/bin/ps", ["-axo", "pid=,command="], { timeout: 10000 });
   const owners = stdout.split("\n").map(line => line.match(/^\s*(\d+)\s+(.+)$/))
-    .filter(match => match && (match[2] === executable || match[2].startsWith(executable + " ")))
+    .filter(match => match && executables.some(executable => match[2] === executable || match[2].startsWith(executable + " ")))
     .map(match => Number(match[1]));
   assert.equal(owners.length, 0,
     "ChatNPD is still running (PID " + owners.join(", ") + "). Wait for its ordinary quit before replacing the package.");
@@ -47,7 +57,31 @@ assert.equal(sourceIdentity.name, "chatnpd-electron", "Keep the independent Chat
 if (!prepare) await assertDesktopStopped();
 const staged = prepare ? (await mkdir(preparedPath), preparedPath) :
   await mkdtemp(path.join(os.tmpdir(), "chatnpd-package-"));
+let releasePackageLock;
+let originalRuntimePreparation;
 try {
+  if (!prepare) {
+    releasePackageLock = await acquirePackageLock(root);
+    await assertDesktopStopped();
+    runtimeInfo = await readAppInfo(app);
+    originalRuntime = usesOriginalRuntime(runtimeInfo);
+    runtimeExecutable = path.join(app, "Contents/MacOS", runtimeExecutableName(runtimeInfo));
+  }
+  if (installingOriginalRuntime) {
+    // Build from the fixed runtime and the current editable source, while
+    // holding the same replacement lock as every normal package operation.
+    const nextContents = path.join(staged, "original-runtime-contents");
+    await mkdir(nextContents);
+    originalRuntimePreparation = await prepareOriginalRuntimeContents(nextContents, runtimeInfo);
+    const sqliteMember = "node_modules/better-sqlite3/build/Release/better_sqlite3.node";
+    const sqliteReference = path.join(root, "reference/fixed-26.1021.31345/ChatGPT.app/Contents/Resources/app.asar.unpacked", sqliteMember);
+    assert.equal(await digest(sqliteReference), "af64595500004c7768c554b288c235036843b746c382693adbf233981eab2f29");
+    await cp(sqliteReference, path.join(source, sqliteMember));
+    await chmod(path.join(source, sqliteMember), 0o755);
+    await verifyOriginalDependencyReceipt(source);
+    originalRuntime = true;
+  }
+  if (originalRuntime && !originalRuntimePreparation) await verifyOriginalMainExecutable(app);
   const dictationSource = path.join(source, "native/rea-local-dictation");
   const dictationBuild = JSON.parse(await readFile(path.join(dictationSource, "native-build.json"), "utf8"));
   const dictationBinary = path.join(dictationSource, "REA Local Dictation");
@@ -73,6 +107,30 @@ try {
   assert.equal(await digest(fileIconBinary), fileIconBuild.binarySha256,
     "Download file icon helper differs from its recorded source build");
   await run("/usr/bin/codesign", ["--verify", "--strict", fileIconBinary], { timeout: 10000 });
+  const safeStorageSource = path.join(source, "native/rea-safe-storage");
+  const safeStorageBuild = JSON.parse(await readFile(path.join(safeStorageSource, "native-build.json"), "utf8"));
+  const safeStorageBinary = path.join(safeStorageSource, "REA Safe Storage");
+  assert.equal(safeStorageBuild.component, "chatnpd-safe-storage-fallback");
+  assert.equal(await digest(path.join(safeStorageSource, "main.swift")), safeStorageBuild.sourceSha256);
+  assert.equal(await digest(path.join(safeStorageSource, "build.mjs")), safeStorageBuild.buildScriptSha256);
+  assert.equal(await digest(safeStorageBinary), safeStorageBuild.binarySha256);
+  await run("/usr/bin/codesign", ["--verify", "--strict", safeStorageBinary], { timeout: 10000 });
+  const systemProxySource = path.join(source, "native/rea-system-proxy");
+  const systemProxyBuild = JSON.parse(await readFile(path.join(systemProxySource, "native-build.json"), "utf8"));
+  const systemProxyBinary = path.join(systemProxySource, "REA System Proxy");
+  assert.equal(systemProxyBuild.component, "chatnpd-system-proxy");
+  assert.equal(await digest(path.join(systemProxySource, "main.swift")), systemProxyBuild.sourceSha256);
+  assert.equal(await digest(path.join(systemProxySource, "build.mjs")), systemProxyBuild.buildScriptSha256);
+  assert.equal(await digest(systemProxyBinary), systemProxyBuild.binarySha256);
+  await run("/usr/bin/codesign", ["--verify", "--strict", systemProxyBinary], { timeout: 10000 });
+  const chromeProfileSource = path.join(source,"native/rea-browser-google-chrome");
+  const chromeProfileBuild=JSON.parse(await readFile(path.join(chromeProfileSource,"native-build.json"),"utf8"));
+  assert.equal(chromeProfileBuild.binary,"ChatNPD Chrome Profile");
+  const chromeProfileBinary=path.join(chromeProfileSource,chromeProfileBuild.executable);
+  assert.equal(await digest(path.join(chromeProfileSource,"main.m")),chromeProfileBuild.sourceSha256);
+  assert.equal(await digest(path.join(chromeProfileSource,"build.mjs")),chromeProfileBuild.buildScriptSha256);
+  assert.equal(await digest(chromeProfileBinary),chromeProfileBuild.binarySha256);
+  await run("/usr/bin/codesign",["--verify","--strict",chromeProfileBinary],{timeout:10000});
   const signedRuntimeSource = path.join(source, "native/rea-runtime-identities");
   const signedRuntimes = JSON.parse(await readFile(path.join(signedRuntimeSource, "manifest.json"), "utf8"));
   assert.equal(signedRuntimes.version, 1);
@@ -102,11 +160,19 @@ try {
   }
   // A signed archive can still contain an addon for the wrong Electron ABI.
   // Verify the editable native modules before replacing any application files.
-  const { stdout: nativeCheck } = await run(path.join(app, "Contents/MacOS/Electron"),
+  let nativeCheck;
+  if (originalRuntime) {
+    // The original host disables ELECTRON_RUN_AS_NODE. Reuse its actual
+    // isolated compatibility check only while every checked input matches.
+    nativeCheck = JSON.stringify(await verifyOriginalDependencyReceipt(source));
+  } else {
+  const result = await run(runtimeExecutable,
     [path.join(root, "scripts/native-check.cjs"), source], {
       env: { HOME: os.homedir(), PATH: process.env.PATH,
         TMPDIR: os.tmpdir(), ELECTRON_RUN_AS_NODE: "1" }, timeout: 15000,
     });
+  nativeCheck = result.stdout;
+  }
   assert.equal(JSON.parse(nativeCheck).status, "native-runtime-compatible");
   const archive = path.join(staged, "app.asar");
   await createPackageWithOptions(source, archive, {
@@ -136,6 +202,32 @@ try {
     console.log(JSON.stringify({ status: "archive-prepared", archive, asarSha256,
       installed: false, guiRestarted: false }));
   } else {
+  if (originalRuntimePreparation) {
+    await assertDesktopStopped();
+    const nextContents = path.join(staged, "original-runtime-contents");
+    // Keep other resources and the inactive stock framework for now. Only
+    // original-runtime components and the explicit app entry are installed.
+    await cp(path.join(nextContents, "Frameworks"), path.join(app, "Contents/Frameworks"),
+      { recursive: true, dereference: false, verbatimSymlinks: true });
+    await cp(path.join(nextContents, "MacOS"), path.join(app, "Contents/MacOS"), { recursive: true });
+    await cp(path.join(nextContents, "Info.plist"), path.join(app, "Contents/Info.plist"));
+    runtimeInfo = await readAppInfo(app);
+    runtimeExecutable = path.join(app, "Contents/MacOS", runtimeExecutableName(runtimeInfo));
+    await run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", "--options", "runtime",
+      "--identifier", "com.miaoyijun.chatnpd.runtime", "--entitlements",
+      path.join(root, "source/native/rea-owl-launcher/runtime-entitlements.plist"),
+      runtimeExecutable], { timeout: 15000 });
+  }
+  if (originalRuntime) {
+    await assertDesktopStopped();
+    runtimeEntryAlignment = await alignOriginalRuntimeEntry(app);
+    runtimeInfo = await readAppInfo(app);
+    runtimeExecutable = path.join(app, "Contents/MacOS", runtimeExecutableName(runtimeInfo));
+    if (runtimeEntryAlignment.nameChanged || runtimeEntryAlignment.launcherChanged)
+      await run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", "--options", "runtime",
+        "--identifier", "com.miaoyijun.chatnpd.runtime", "--entitlements",
+        path.join(root, "source/native/rea-owl-launcher/runtime-entitlements.plist"), runtimeExecutable], { timeout: 15000 });
+  }
   // Auxiliary phone sources are external to ASAR, avoiding a self-hash cycle.
   const mobileRoot = path.join(resources, "rea-mobile-remote");
   const mobileWeb = path.join(source, "mobile-web");
@@ -162,6 +254,22 @@ try {
   let adapter = await readFile(adapterSource, "utf8");
   assert.equal((adapter.match(/'asar': '[a-f0-9]{64}'/g) ?? []).length, 1);
   adapter = adapter.replace(/'asar': '[a-f0-9]{64}'/, `'asar': '${asarSha256}'`);
+  const { stdout: runtimePrefix } = await run(path.join(mobileRoot, "python/bin/python3.12"),
+    ["-B", "-E", "-S", "-c", "import runpy,sys;from pathlib import Path;a=runpy.run_path(sys.argv[1]);print(a['digest_unsigned_executable'](Path(sys.argv[2])))",
+      adapterSource, runtimeExecutable]);
+  assert.match(runtimePrefix.trim(), /^[a-f0-9]{64}$/);
+  adapter = adapter.replace(/'electronPrefix': '[a-f0-9]{64}'/, `'electronPrefix': '${runtimePrefix.trim()}'`);
+  const entry = originalRuntime ? "ChatNPD" : "Electron";
+  const launcherDigest = originalRuntime ? (await run(path.join(mobileRoot, "python/bin/python3.12"),
+    ["-B", "-E", "-S", "-c", "import runpy,sys;from pathlib import Path;a=runpy.run_path(sys.argv[1]);print(a['digest_launcher_code'](Path(sys.argv[2])))",
+      adapterSource, path.join(app, "Contents/MacOS/ChatNPD")])).stdout.trim() : null;
+  if (launcherDigest) assert.match(launcherDigest, /^[a-f0-9]{64}$/);
+  assert.equal((adapter.match(/'entry': '(?:ChatNPD|Electron)'/g) ?? []).length, 1);
+  assert.equal((adapter.match(/'launcher': (?:None|'[a-f0-9]{64}')/g) ?? []).length, 1);
+  adapter = adapter.replace(/'entry': '(?:ChatNPD|Electron)'/, `'entry': '${entry}'`)
+    .replace(/'launcher': (?:None|'[a-f0-9]{64}')/, `'launcher': ${launcherDigest ? "'" + launcherDigest + "'" : "None"}`);
+  assert.equal((adapter.match(/'runtime': '(?:ChatGPT|Electron)'/g) ?? []).length, 1);
+  adapter = adapter.replace(/'runtime': '(?:ChatGPT|Electron)'/, `'runtime': '${runtimeExecutableName(runtimeInfo)}'`);
   // The adapter owns the exact tree digest algorithm.
   const { stdout: treeDigest } = await run(path.join(mobileRoot, "python/bin/python3.12"),
     ["-B", "-E", "-S", "-c", "import runpy,sys;from pathlib import Path;a=runpy.run_path(sys.argv[1]);print(a['source_tree_digest'](Path(sys.argv[2])))",
@@ -204,6 +312,23 @@ try {
   await chmod(fileIconTarget, 0o755);
   await cp(path.join(fileIconSource, "native-build.json"), path.join(path.dirname(fileIconTarget), "native-build.json"));
   assert.equal(await digest(fileIconTarget), fileIconBuild.binarySha256);
+  const safeStorageTarget = path.join(resources, "native/rea-safe-storage/REA Safe Storage");
+  await mkdir(path.dirname(safeStorageTarget), { recursive: true, mode: 0o755 });
+  await cp(safeStorageBinary, safeStorageTarget);
+  await chmod(safeStorageTarget, 0o755);
+  await cp(path.join(safeStorageSource, "native-build.json"), path.join(path.dirname(safeStorageTarget), "native-build.json"));
+  assert.equal(await digest(safeStorageTarget), safeStorageBuild.binarySha256);
+  const systemProxyTarget = path.join(resources, "native/rea-system-proxy/REA System Proxy");
+  await mkdir(path.dirname(systemProxyTarget), { recursive: true, mode: 0o755 });
+  await cp(systemProxyBinary, systemProxyTarget);
+  await chmod(systemProxyTarget, 0o755);
+  await cp(path.join(systemProxySource, "native-build.json"), path.join(path.dirname(systemProxyTarget), "native-build.json"));
+  assert.equal(await digest(systemProxyTarget), systemProxyBuild.binarySha256);
+  const chromeProfileTarget=path.join(resources,"native/rea-browser-google-chrome/ChatNPD Chrome Profile");
+  await mkdir(path.dirname(chromeProfileTarget),{recursive:true,mode:0o755});
+  await cp(chromeProfileBinary,chromeProfileTarget);await chmod(chromeProfileTarget,0o755);
+  await cp(path.join(chromeProfileSource,"native-build.json"),path.join(path.dirname(chromeProfileTarget),"native-build.json"));
+  assert.equal(await digest(chromeProfileTarget),chromeProfileBuild.binarySha256);
   const nextArchive = path.join(resources, "app.build.asar");
   await cp(archive, nextArchive);
   const nextUnpacked = path.join(resources, "app.build.asar.unpacked");
@@ -212,16 +337,56 @@ try {
   await rm(path.join(resources, "app.asar.unpacked"), { recursive: true, force: true });
   await rename(nextUnpacked, path.join(resources, "app.asar.unpacked"));
   await rename(nextArchive, path.join(resources, "app.asar"));
+  const originalIntegrity = originalRuntime
+    ? await refreshOriginalRuntimeIntegrity(app, path.join(resources, "app.asar"),
+      { freshCopy: !!originalRuntimePreparation }) : null;
   for (const relative of ptyNativeFiles) {
     assert.equal((await stat(path.join(resources, "app.asar.unpacked", relative))).mode & 0o777, 0o755,
       "PTY native executable mode was lost in the installed application");
   }
   // Remove stale packaging intermediates left by earlier work.
   await rm(path.join(resources, "app.asar.next.unpacked"), { recursive: true, force: true });
-  await run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", app], { timeout: 60000 });
+  const signing = ["--force", "--deep", "--sign", "-"];
+  if (originalRuntime) signing.push("--timestamp=none", "--options", "runtime", "--entitlements",
+    path.join(root, "source/native/rea-owl-launcher/runtime-entitlements.plist"));
+  await run("/usr/bin/codesign", [...signing, app], { timeout: 60000 });
+  if (originalRuntime) {
+    // Deep signing can change the standalone runtime's signature metadata.
+    // Pin its final prefix, then seal the changed bridge resource by signing
+    // only the outer application; nested runtime code stays at that identity.
+    const { stdout: signedRuntimePrefix } = await run(path.join(mobileRoot, "python/bin/python3.12"),
+      ["-B", "-E", "-S", "-c", "import runpy,sys;from pathlib import Path;a=runpy.run_path(sys.argv[1]);print(a['digest_unsigned_executable'](Path(sys.argv[2])))",
+        adapterSource, runtimeExecutable]);
+    assert.match(signedRuntimePrefix.trim(), /^[a-f0-9]{64}$/);
+    if (signedRuntimePrefix.trim() !== runtimePrefix.trim()) {
+      adapter = adapter.replace(/'electronPrefix': '[a-f0-9]{64}'/, `'electronPrefix': '${signedRuntimePrefix.trim()}'`);
+      await writeFile(adapterSource, adapter);
+      await writeFile(path.join(mobileRoot, "bridge_v18_compat.py"), adapter);
+      await run("/usr/bin/codesign", [...signing.filter(option => option !== "--deep"), app], { timeout: 30000 });
+    }
+  }
   await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], { timeout: 45000 });
+  if (originalIntegrity) originalIntegrity.signaturePending = false;
+  if (originalRuntime) {
+    await verifyOriginalMainExecutable(app);
+    const targets = [app, runtimeExecutable];
+    const helperRoot = path.join(app, "Contents/Frameworks/Codex Framework.framework/Versions", runtimeInfo.ChromiumBaseVersion, "Helpers");
+    for (const entry of await readdir(helperRoot, { withFileTypes: true }))
+      if (entry.isDirectory() && entry.name.endsWith(".app")) targets.push(path.join(helperRoot, entry.name));
+    targets.push(path.join(app, "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app"));
+    for (const target of targets) {
+      const { stdout, stderr } = await run("/usr/bin/codesign", ["-d", "--entitlements", ":-", target]);
+      assert.ok(!/keychain-access-groups|application-identifier|com\.apple\.developer\.team-identifier|com\.apple\.security\.application-groups/.test(stdout + stderr),
+        "The independent runtime inherited a shared account entitlement");
+    }
+  }
   assert.equal(await digest(fileIconTarget), fileIconBuild.binarySha256,
     "Signing changed the download file icon helper identity");
+  assert.equal(await digest(safeStorageTarget), safeStorageBuild.binarySha256,
+    "Signing changed the independent Safe Storage helper identity");
+  assert.equal(await digest(systemProxyTarget), systemProxyBuild.binarySha256,
+    "Signing changed the read-only system proxy helper identity");
+  assert.equal(await digest(chromeProfileTarget),chromeProfileBuild.binarySha256,"Signing changed the Chrome profile helper identity");
   for (const entry of signedRuntimes.entries) {
     await run("/usr/bin/codesign", ["--verify", "--strict", path.join(resources, entry.targetBundle)], { timeout: 15000 });
     assert.equal(await digest(path.join(resources, entry.targetMetadata)), entry.metadataSha256);
@@ -229,7 +394,8 @@ try {
   }
   const manifest = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
   Object.assign(manifest, { asarSha256,
-    electronSha256: await digest(path.join(app, "Contents/MacOS/Electron")),
+    electronSha256: await digest(runtimeExecutable),
+    runtimeExecutable: runtimeExecutableName(runtimeInfo),
     cliSha256: await digest(path.join(resources, "codex-cli/CodexCLI.app/Contents/MacOS/codex")),
     mobileAdapterSha256: await digest(path.join(mobileRoot, "bridge_v18_compat.py")),
     mobileChatHistoryAdapterSha256: chatHistoryAdapterSha256,
@@ -237,10 +403,16 @@ try {
     dictationHelperSha256: await digest(dictationTarget),
     channelCryptoHelperSha256: await digest(channelCryptoTarget),
     downloadFileIconHelperSha256: await digest(fileIconTarget),
+    safeStorageHelperSha256: await digest(safeStorageTarget),
+    systemProxyHelperSha256: await digest(systemProxyTarget),
+    chromeProfileHelperSha256: await digest(chromeProfileTarget),
     signedRuntimeIdentities: signedRuntimes.entries.map(entry => ({
       bundle: entry.targetBundle, metadataSha256: entry.metadataSha256, executableSha256: entry.executableSha256,
     })),
     packagedAt: new Date().toISOString(),
+    ...(originalRuntime ? { originalRuntime: { version: runtimeInfo.ChromiumBaseVersion,
+      frameworkSha256: await digest(path.join(app, "Contents/Frameworks/Codex Framework.framework/Codex Framework")),
+      launcherSha256: await digest(path.join(app, "Contents/MacOS/ChatNPD")), entryAlignment: runtimeEntryAlignment, integrity: originalIntegrity } } : {}),
   });
   await writeFile(path.join(root, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   console.log(JSON.stringify({ status: "packaged-and-signed", app, asarSha256,
@@ -248,4 +420,5 @@ try {
   }
 } finally {
   if (!prepare) await rm(staged, { recursive: true, force: true });
+  await releasePackageLock?.();
 }

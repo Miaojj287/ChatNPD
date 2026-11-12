@@ -10,7 +10,7 @@
       "targetMetadata": "codex-cli/CodexCLI.app/Contents/Info.plist",
       "metadataSha256": "c40b0e6b87b94ef5a232ab8312678c5db2156428f57c3f3d6c32525373be7f59",
       "targetExecutable": "codex-cli/CodexCLI.app/Contents/MacOS/codex",
-      "executableSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e",
+      "executableSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e",
       "bundleIdentifier": "com.openai.codex.cli",
       "changedOnlyNameFields": [
         "CFBundleDisplayName",

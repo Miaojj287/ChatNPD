@@ -20,21 +20,44 @@ function modelErrorMessage(value, { key = "", baseUrl = "", status } = {}) {
   return `${summary}${Number.isInteger(status) ? `（HTTP ${status}）` : ""}${text ? `：${text}` : ""}`;
 }
 
-async function readModelError(response, context) {
-  if (!response.body || !response.headers.get("content-type")?.toLowerCase().includes("json")) return modelErrorMessage(null, { ...context, status: response.status });
+function modelErrorDetails(value, status) {
+  const error=value?.error??value?.response?.error??value;
+  const knownTypes=new Set(["invalid_request_error","authentication_error","permission_error","not_found_error","rate_limit_error","api_error","overloaded_error"]);
+  const knownCodes=new Set(["invalid_request_error","invalid_api_key","model_not_found","model_not_supported","context_length_exceeded","rate_limit_exceeded","insufficient_quota","unsupported_parameter","invalid_parameter","invalid_value","permission_denied"]);
+  const details={httpStatus:Number.isInteger(status)?status:null};
+  if(knownTypes.has(error?.type))details.upstreamType=error.type;
+  if(knownCodes.has(error?.code))details.upstreamCode=error.code;
+  if(typeof error?.param==="string"){
+    const normalized=error.param.replace(/\[\d+\]/g,"");
+    if(/^(?:model|stream|reasoning_effort|thinking|enable_thinking|tool_choice|parallel_tool_calls|max_tokens|max_completion_tokens|max_output_tokens|store|background|previous_response_id|response_format|messages(?:\.(?:role|content|tool_calls|reasoning_content|reasoning))?|input|tools(?:\.function)?(?:\.(?:name|parameters|strict))?)$/.test(normalized))details.parameter=normalized;
+  }
+  if(details.upstreamCode==="model_not_found"||details.upstreamCode==="model_not_supported")details.category="model";
+  else if(details.upstreamCode==="context_length_exceeded")details.category="context";
+  else if(status===401||status===403)details.category="authentication";
+  else if(status===429)details.category="rate-limit";
+  else if(details.parameter||details.upstreamType==="invalid_request_error"||status===400||status===422)details.category="request-contract";
+  else details.category="service";
+  return details;
+}
+
+async function readModelFailure(response, context) {
+  const finish=value=>({message:modelErrorMessage(value,{...context,status:response.status}),...modelErrorDetails(value,response.status)});
+  if (!response.body || !response.headers.get("content-type")?.toLowerCase().includes("json")) return finish(null);
   const reader = response.body.getReader(), parts = []; let bytes = 0, timer;
   const deadline = new Promise(resolve => { timer = setTimeout(() => resolve({ expired: true }), 1500); timer.unref?.(); });
   try {
     for (;;) {
       const part = await Promise.race([reader.read(), deadline]);
       if (part.expired) break;
-      if (part.done) return modelErrorMessage(JSON.parse(Buffer.concat(parts).toString("utf8")), { ...context, status: response.status });
+      if (part.done) return finish(JSON.parse(Buffer.concat(parts).toString("utf8")));
       bytes += part.value.byteLength; if (bytes > 65536) break;
       parts.push(Buffer.from(part.value));
     }
   } catch { /* A malformed error body does not hide the actual HTTP failure. */ }
   finally { clearTimeout(timer); for (const part of parts) part.fill(0); try { void reader.cancel().catch(() => {}); reader.releaseLock(); } catch {} }
-  return modelErrorMessage(null, { ...context, status: response.status });
+  return finish(null);
 }
 
-module.exports = { modelErrorMessage, readModelError };
+async function readModelError(response,context){return (await readModelFailure(response,context)).message;}
+
+module.exports = { modelErrorMessage, modelErrorDetails, readModelFailure, readModelError };

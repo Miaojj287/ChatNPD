@@ -12,6 +12,7 @@ import re
 import plistlib
 import runpy
 import stat
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -25,9 +26,12 @@ BRIDGE_SOURCE = HERE / 'codex-mobile-bridge-extracted'
 DEFAULT_APP = HERE.parents[2]
 EXPECTED_BUNDLES = {
     'ChatNPD.app': {
-        'asar': '3e7e1f4165208093949f81ecc09a3b58601389ce9e6b7fd9250e72b4679e3138',
-        'electronPrefix': 'e3d69c4a8852ddc87fe5dabb5394ff2dd0ea45c4f478e1d0359d3ae6f2c7512b',
-        'cli': 'a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e',
+        'asar': '4a198423903fb56f4a021671b1cd020633abccba2b0f0f07046c368205d7139b',
+        'electronPrefix': '4df46a335c5769a0041f673ca56412c80d776425039982efb6a00cd665a26e47',
+        'cli': 'a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e',
+        'entry': 'ChatNPD',
+        'runtime': 'ChatGPT',
+        'launcher': '78b2beddbca27b6571944f905ca7b679c71e1c6e30c95d98d50a42d4cdd115f8',
     },
 }
 BRIDGE_SOURCE_TREE_SHA256 = 'b58106d31a787a05e0b2d81a0d760b43fc3a0789929d3620d4810110b7978482'
@@ -68,6 +72,43 @@ def digest_unsigned_executable(executable):
     return value.hexdigest()
 
 
+def digest_launcher_code(executable):
+    # The launcher's ad-hoc signature seals this adapter as an app resource.
+    # Bind its machine code while excluding the signature to avoid a cycle.
+    data = bytearray(executable.read_bytes())
+    if len(data) > 1024 * 1024 or len(data) < 32 or struct.unpack_from('<I', data)[0] != 0xfeedfacf:
+        raise CompatibilityError('Launcher Mach-O identity is unsupported')
+    count, command_bytes = struct.unpack_from('<II', data, 16)
+    offset, signature, linkedit = 32, None, None
+    if count > 256 or 32 + command_bytes > len(data):
+        raise CompatibilityError('Launcher load commands are invalid')
+    for _ in range(count):
+        command, size = struct.unpack_from('<II', data, offset)
+        if size < 8 or offset + size > 32 + command_bytes:
+            raise CompatibilityError('Launcher load commands are invalid')
+        if command == 0x1d:
+            if size != 16 or signature is not None:
+                raise CompatibilityError('Launcher signature range is ambiguous')
+            signature = struct.unpack_from('<II', data, offset + 8)
+            data[offset + 8:offset + 16] = bytes(8)
+        if command == 0x19 and data[offset + 8:offset + 24].split(bytes(1))[0] == b'__LINKEDIT':
+            if size < 72 or linkedit is not None:
+                raise CompatibilityError('Launcher linkedit range is invalid')
+            linkedit = offset
+        offset += size
+    if offset != 32 + command_bytes or signature is None or signature[0] + signature[1] != len(data):
+        raise CompatibilityError('Launcher signature range is invalid')
+    if linkedit is None:
+        raise CompatibilityError('Launcher linkedit range is missing')
+    file_offset = struct.unpack_from('<Q', data, linkedit + 40)[0]
+    unsigned_size = signature[0] - file_offset
+    if unsigned_size < 0:
+        raise CompatibilityError('Launcher signature overlaps load metadata')
+    struct.pack_into('<Q', data, linkedit + 48, unsigned_size)
+    struct.pack_into('<Q', data, linkedit + 32, (unsigned_size + 4095) & ~4095)
+    return hashlib.sha256(data[:signature[0]]).hexdigest()
+
+
 def source_tree_digest(root):
     value = hashlib.sha256()
     files = []
@@ -95,9 +136,20 @@ def identity(app):
         raise CompatibilityError('Selected local-model .app path resolves to another bundle')
     expected = EXPECTED_BUNDLES[selected_name]
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
-    if info.get('CFBundleIdentifier') != 'com.miaoyijun.chatnpd' or info.get('CFBundleExecutable') != 'Electron':
+    if info.get('CFBundleIdentifier') != 'com.miaoyijun.chatnpd' or info.get('CFBundleExecutable') != expected['entry']:
         raise CompatibilityError('V18 bundle metadata changed')
-    executable = app / 'Contents/MacOS/Electron'
+    if expected['entry'] == 'ChatNPD':
+        launcher = app / 'Contents/MacOS/ChatNPD'
+        if not launcher.is_file() or digest_launcher_code(launcher) != expected['launcher']:
+            raise CompatibilityError('ChatNPD launcher identity mismatch')
+    elif expected['entry'] != 'Electron' or expected['launcher'] is not None:
+        raise CompatibilityError('Unsupported application entry identity')
+    runtime = expected['runtime']
+    if runtime not in ('Electron', 'ChatGPT') or info.get('ChatNPDRuntimeExecutable', 'Electron') != runtime:
+        raise CompatibilityError('ChatNPD runtime entry identity mismatch')
+    if runtime == 'ChatGPT' and expected['entry'] != 'ChatNPD':
+        raise CompatibilityError('Original host requires the independent ChatNPD entry')
+    executable = app / 'Contents/MacOS' / runtime
     asar = app / 'Contents/Resources/app.asar'
     cli = app / 'Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
     for label, item in [('electron', executable), ('asar', asar), ('cli', cli)]:

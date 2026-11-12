@@ -1,5 +1,9 @@
 "use strict";
 
+const {createHash}=require("node:crypto");
+const {discoveredProtocolCapabilities}=require("./rea-chat-model-protocol-capabilities.cjs");
+const {modelApiEndpoint,modelApiAuthHeaders}=require("./rea-model-api-request.cjs");
+const ANTHROPIC_COMPACTION_BETA="compact-2026-09-04";
 const LIMITS = Object.freeze({ timeoutMs: 12000, bodyBytes: 2 * 1024 * 1024, pages: 10, items: 1000 });
 const PROTOCOLS = new Set(["responses", "openai-chat-completions", "anthropic-messages"]);
 
@@ -29,7 +33,17 @@ function modelId(value) {
   return typeof value === "string" && value.trim() && value.length <= 120 && !/[\x00-\x1f\x7f]/.test(value) &&
     (typeof value.isWellFormed !== "function" || value.isWellFormed()) ? value.trim() : null;
 }
-function metadata(row, anthropic, secret) {
+const CONTEXT_WINDOW_FIELDS = Object.freeze(["context_window", "contextWindow", "context_length", "max_input_tokens"]);
+function contextWindowMetadata(row) {
+  const fields = CONTEXT_WINDOW_FIELDS.filter(field => Object.hasOwn(row, field));
+  if (!fields.length) return { contextWindowStatus: "missing" };
+  const values = fields.map(field => row[field]);
+  if (values.some(value => !Number.isSafeInteger(value) || value < 8192 || value > 2000000))
+    return { contextWindowStatus: "invalid", contextWindowFields: fields };
+  if (values.some(value => value !== values[0])) return { contextWindowStatus: "conflict", contextWindowFields: fields };
+  return { contextWindow: values[0], contextWindowStatus: "advertised", contextWindowSource: "models-api-advertised", contextWindowFields: fields };
+}
+function metadata(row, anthropic, secret, wireApi) {
   const result = { id: modelId(row?.id) };
   if (!result.id || secret && result.id.includes(secret)) return null;
   const displayName = row.display_name ?? row.displayName;
@@ -45,10 +59,10 @@ function metadata(row, anthropic, secret) {
   } else if (!anthropic && Number.isSafeInteger(created) && created >= 0 && created <= 8640000000000) {
     result.createdAt = new Date(created * 1000).toISOString();
   }
-  const context = anthropic ? row.max_input_tokens ?? row.context_window ?? row.contextWindow : row.context_window ?? row.contextWindow;
-  if (Number.isSafeInteger(context) && context > 0) result.contextWindow = context;
+  Object.assign(result, contextWindowMetadata(row));
   const images = anthropic ? row.capabilities?.image_input?.supported ?? row.supports_images ?? row.supportsImages : row.supports_images ?? row.supportsImages;
   if (typeof images === "boolean") result.supportsImages = images;
+  const capabilities=discoveredProtocolCapabilities(row,wireApi);if(capabilities){result.protocolCapabilities=capabilities;result.protocolCapabilitiesSource="models-api-advertised";}
   return result;
 }
 function statusError(status) {
@@ -75,10 +89,11 @@ async function readJson(response, state) {
     }
     state.assertLive();
     let parsed;
-    try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))); }
+    const body=Buffer.concat(chunks);
+    try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)); }
     catch { fail("INVALID_DATA", "服务未返回有效的模型列表 JSON 数据"); }
     state.assertLive();
-    return parsed;
+    return {data:parsed,responseHash:createHash("sha256").update(body).digest("hex"),observedAt:Date.now()};
   } finally {
     // Cancellation must never extend the whole-fetch deadline.
     try { Promise.resolve(reader.cancel()).catch(() => {}); } catch {}
@@ -86,8 +101,9 @@ async function readJson(response, state) {
   }
 }
 
-async function fetchRemoteModels(input, { apiKey = "", assertCurrent = () => {}, fetchImpl = globalThis.fetch } = {}) {
+async function fetchRemoteModels(input, { apiKey = "", assertCurrent = () => {}, fetchImpl = globalThis.fetch, onPage = null } = {}) {
   const request = normalizeDiscoveryRequest(input), key = checkedApiKey(apiKey);
+  if(onPage!==null&&typeof onPage!=="function")fail("INVALID_INPUT","模型目录内部观察合同无效");
   if (typeof fetchImpl !== "function") fail("NETWORK", "模型列表网络服务尚未就绪，请重新打开应用");
   const anthropic = request.wireApi === "anthropic-messages", controller = new AbortController();
   const deadline = Date.now() + LIMITS.timeoutMs;
@@ -99,24 +115,26 @@ async function fetchRemoteModels(input, { apiKey = "", assertCurrent = () => {},
     for (let page = 0; page < LIMITS.pages; page++) {
       assertLive();
       assertCurrent();
-      const endpoint = new URL(`${request.baseUrl}/models`);
+      const endpoint = new URL(modelApiEndpoint(request,"models"));
       if (anthropic) { endpoint.searchParams.set("limit", "100"); if (cursor) endpoint.searchParams.set("after_id", cursor); }
       const response = await fetchImpl(endpoint.href, {
         method: "GET", redirect: "manual", signal: controller.signal,
-        headers: { accept: "application/json", ...(anthropic
-          ? { "anthropic-version": "2023-06-01", ...(key ? { "x-api-key": key } : {}) }
-          : key ? { authorization: `Bearer ${key}` } : {}) },
+        headers: { accept: "application/json", ...modelApiAuthHeaders(request.wireApi,key,{requiredBeta:anthropic?ANTHROPIC_COMPACTION_BETA:null}) },
       });
       assertLive();
       if (!response.ok) { try { Promise.resolve(response.body?.cancel()).catch(() => {}); } catch {} statusError(response.status); }
-      const data = await readJson(response, state);
+      const receipt = await readJson(response, state),data=receipt.data;
       assertCurrent();
       if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.data)) fail("NO_DATA", "服务没有返回模型列表 data 数据");
+      // Private main-process callback: exact complete JSON bytes, not metadata reserialization.
+      // The returned renderer catalog never includes raw data or this receipt.
+      if(anthropic&&onPage)onPage({data,responseHash:receipt.responseHash,observedAt:receipt.observedAt,sourceBinding:{baseUrl:request.baseUrl,wireApi:request.wireApi,beta:ANTHROPIC_COMPACTION_BETA,modelsEndpoint:endpoint.href}});
+      assertCurrent();
       for (const row of data.data) {
         if (inspected >= LIMITS.items) { truncated = true; break; }
         inspected++;
         if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-        const item = metadata(row, anthropic, key);
+        const item = metadata(row, anthropic, key, request.wireApi);
         if (item && !seenIds.has(item.id)) { seenIds.add(item.id); models.push(item); }
       }
       if (!anthropic) { truncated ||= data.has_more === true; break; }

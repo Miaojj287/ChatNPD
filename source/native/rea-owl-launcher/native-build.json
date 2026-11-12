@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "binary": "ChatNPD",
+  "source": "main.c",
+  "sourceSha256": "f76a365499a03bdc1f928fed522e151aefae69071cfc6051a7ef0676bad9103f",
+  "helper": "retire-profiles.m",
+  "helperSha256": "0e49b94d8e834f1ed2d9cce40fd7a77bedd874a995e17544674ede85f99b36d8",
+  "binarySha256": "963ad9690691b54edd27df6bebd84086ffc7340f1a04ab08b5126a47f807a8bb",
+  "builtAtUTC": "2026-11-04T05:17:06.386Z",
+  "status": "built-not-installed",
+  "target": "Contents/MacOS/ChatNPD",
+  "runtime": "Contents/MacOS/ChatGPT",
+  "purpose": "Retire exact deleted browser profile registrations before Chromium; pass the existing profile and exec without shell",
+  "launchPerformed": false,
+  "nativeRuntimeIntegrated": false
+}

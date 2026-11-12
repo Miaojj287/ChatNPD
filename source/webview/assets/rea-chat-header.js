@@ -1,4 +1,4 @@
-import { LT as ThreadTitle, RT as initializeTitle } from "./app-primary-7d7313419f84.js";
+import { LT as ThreadTitle, RT as initializeTitle, d3 as AppShell, f3 as initializeAppShell } from "./app-primary-7d7313419f84.js";
 import { t as ConversationToolbar, r as initializeToolbar } from "./header-145c8ba08c03.js";
 import { GN as Menu, UN as Dropdown, XN as initializeMenu,
   T6 as Button, tkt as initializeButton, D6 as initializeButtonStyles } from "./app-shared-2cae01273bae.js";
@@ -9,7 +9,7 @@ export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin
   const pending = React.useRef(false), titleRef = React.useRef(null), afterClose = React.useRef(null);
   React.useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   if (!thread?.messages?.length) return null;
-  initializeTitle(); initializeToolbar(); initializeMenu(); initializeButton(); initializeButtonStyles();
+  initializeTitle(); initializeToolbar(); initializeMenu(); initializeButton(); initializeButtonStyles(); initializeAppShell();
   const locked = disabled || saving;
   const invoke = async callback => {
     if (locked || pending.current || !isCurrent()) return;
@@ -42,11 +42,14 @@ export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin
       jsx(Menu.Separator, {}, "archive-separator"),
       thread.archived ? item("restore", "恢复聊天", onRestore) : item("archive", "归档", onArchive),
     ] });
-  return jsx("div", { className: "shrink-0", "data-chatnpd-conversation-header": true,
+  // Match the original conversation page: the toolbar belongs to the shell's
+  // titlebar slot, not an extra row above the transcript.
+  return jsx(AppShell.Header, { desktopPlacement: "titlebar", divider: false,
+    children: jsx("div", { className: "min-w-0 w-full", "data-chatnpd-conversation-header": true,
     children: jsx(ConversationToolbar, { isTemporaryChat: false, isCloudTask: false,
       start: jsx("span", { ref: titleRef, className: "flex min-w-0 items-center gap-1", inert: saving || undefined,
         children: jsx(ThreadTitle, { key: thread.id, className: "max-w-[320px]", title: thread.title,
           titleValue: thread.title, onRename: thread.archived || locked ? undefined : title => void invoke(() => onRename(title)) }) }),
       trailing: menu,
-    }) });
+    }) }) });
 }

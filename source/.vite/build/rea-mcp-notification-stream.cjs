@@ -7,10 +7,11 @@ const fail = (code, message) => Object.assign(Error(message), { code });
 /** One caller-owned, non-resuming Streamable HTTP GET. The caller owns MCP
  * initialization, session headers, resource subscriptions and notification policy. */
 function openMcpNotificationStream({ fetchImpl = fetch, url, headers = {}, signal,
-  assertCurrent, onNotification, onFailure, maxEventBytes = DEFAULT_EVENT_BYTES } = {}) {
+  assertCurrent, onNotification, onServerRequest, onFailure, maxEventBytes = DEFAULT_EVENT_BYTES } = {}) {
   if (typeof fetchImpl !== "function" || typeof url !== "string" || !url
     || typeof assertCurrent !== "function" || typeof onNotification !== "function"
     || onFailure != null && typeof onFailure !== "function"
+    || onServerRequest != null && typeof onServerRequest !== "function"
     || !Number.isSafeInteger(maxEventBytes) || maxEventBytes < 1) {
     throw TypeError("Invalid MCP notification stream options");
   }
@@ -57,9 +58,12 @@ function openMcpNotificationStream({ fetchImpl = fetch, url, headers = {}, signa
       for (const item of messages) {
         current();
         if (!record(item) || item.jsonrpc !== "2.0") throw fail("MCP_RESPONSE", "插件通知格式无效");
-        // GET may also carry server requests or resumed responses. They do not
-        // grant this notification-only owner a server request handler.
-        if (Object.hasOwn(item, "id")) continue;
+        // Requests are delivered only to an explicit owner supplied by the
+        // caller. Response IDs on GET never resolve an unrelated POST.
+        if (Object.hasOwn(item, "id")) {
+          if (typeof item.method === "string" && onServerRequest) await onServerRequest(item);
+          continue;
+        }
         if (typeof item.method !== "string" || !item.method || Object.hasOwn(item, "result") || Object.hasOwn(item, "error")
           || Object.hasOwn(item, "params") && !record(item.params)) throw fail("MCP_RESPONSE", "插件通知格式不完整");
         try { await onNotification(item); }

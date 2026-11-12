@@ -1,5 +1,7 @@
 // Public source metadata is local to this Chat and bounded to messages before
 // the current reply. No source number or text position is inferred here.
+import { collectLocalChatSources } from "./rea-chat-source-records.js";
+import { collectChatContextSources } from "./rea-chat-context-sources.js";
 const LIMIT = 256;
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const list = value => Array.isArray(value) ? value : [];
@@ -29,7 +31,9 @@ function normalizeSource(raw, context = {}) {
   const retrieval = timeLabel(observation), query = !retrieval ? timeLabel(queriedAt) : "";
   const notes = [context.prior ? "此前查询资料" : "", evidence === "search-result" ? "搜索摘要，正文未由本记录确认" : evidence === "page-read" ? "已读取网页正文" : evidence === "provider" ? "服务返回的引用" : "",
     retrieval ? `读取时间 ${retrieval}` : query ? `查询时间 ${query}` : ""].filter(Boolean);
-  const snippet = [notes.join(" · "), bounded(raw.snippet, 1400)].filter(Boolean).join("。 ");
+  // Like the original source rows, show the page's own snippet; evidence and
+  // retrieval time stay on the source record, not in the visible text.
+  const snippet = bounded(raw.snippet, 1400) || (context.prior ? notes[0] : "");
   const source = { kind: "primary", label, title: title || label, url, ...(snippet ? { snippet } : {}), evidence, prior: context.prior === true,
     ...(typeof observation === "string" ? { retrievedAt: observation } : {}), ...(context.messageId ? { sourceMessageId: context.messageId } : {}) };
   // Only an explicitly supplied epoch-second publication time is a pubDate.
@@ -69,29 +73,54 @@ export function collectChatCitationSources(message, sourceContext = []) {
 
 /** A Sources panel includes the saved search/read records and explicit source
  * references, including supporting sites. Text URLs are not inferred as cited. */
-export function collectChatPanelSources(message, sourceContext = []) {
+export function collectChatPanelSources(message, sourceContext = [], originalNormalizers = {}) {
   const found = collectChatCitationSources(message, sourceContext);
   function collectReferences(value, prior) {
     if (!record(value)) return;
-    const metadata = value.dynamicContent ?? value;
-    const references = list(metadata.contentReferences ?? metadata.content_references).slice(0, 64);
-    for (const reference of references) {
-      const nested = [reference, ...list(reference?.source_content_references).slice(0, 128)];
-      for (const raw of nested) for (const presentation of sourceFromReference(raw)) for (const source of presentation.sources) {
-        const next = { ...source, prior, sourceMessageId: value.messageId ?? value.id,
+    for (const entry of snapshotChatReferenceSources(value).sources) {
+        const source = entry.source;
+        const next = { ...source, prior, sourceMessageId: entry.sourceMessageId,
+          localMessageId: entry.localMessageId, referenceIndex: entry.referenceIndex, sourceReferenceType: entry.sourceReferenceType,
           ...(prior ? { snippet: ["此前查询资料", source.snippet].filter(Boolean).join("。 ") } : {}) };
         const previous = found.get(next.url);
         if ((!previous || previous.prior && !prior) && (previous || found.size < LIMIT)) found.set(next.url, next);
-      }
     }
   }
   for (const context of list(sourceContext).slice(-64)) collectReferences(context, true);
   collectReferences(message, false);
+  for (const source of collectLocalChatSources(message, sourceContext)) if (found.size < LIMIT) found.set(source.key, source);
+  for (const source of collectChatContextSources(message, sourceContext, originalNormalizers)) if (found.size < LIMIT) found.set(source.key, source);
   return [...found.values()];
+}
+
+/** Keep only bounded public source observations in preceding-reply contexts.
+ * Programs, widget state and private endpoints are not copied into this view. */
+export function snapshotChatReferenceSources(value) {
+  if (value?.referenceSources?.version === 1 && Array.isArray(value.referenceSources.sources)) return value.referenceSources;
+  const sources = [], seen = new Set(); let bytes = 0, omittedSources = 0;
+  const metadata = value?.dynamicContent ?? value ?? {};
+  const references = list(metadata.contentReferences ?? metadata.content_references).slice(0, 64);
+  for (const [referenceIndex, reference] of references.entries()) {
+    for (const raw of [reference, ...list(reference?.source_content_references).slice(0,128)]) {
+      for (const presentation of sourceFromReference(raw)) for (const source of presentation.sources) {
+        const origin = raw.source_message_id ?? reference?.source_message_id ?? value?.messageId ?? value?.id;
+        const entry = { source, referenceIndex, sourceReferenceType: raw.type,
+          localMessageId: value?.messageId ?? value?.id,
+          ...(typeof origin === "string" && origin.length <= 512 && !origin.includes("\0") ? { sourceMessageId: origin } : {}) };
+        const key = JSON.stringify([referenceIndex, source.url, entry.sourceMessageId]);
+        if (seen.has(key)) continue; seen.add(key);
+        const size = new TextEncoder().encode(JSON.stringify(entry)).byteLength;
+        if (sources.length >= LIMIT || bytes + size > 262144) { omittedSources++; continue; }
+        bytes += size; sources.push(entry);
+      }
+    }
+  }
+  return { version: 1, sources, omittedSources };
 }
 
 function sourceFromReference(reference) {
   if (!record(reference) || reference.style === "hidden" || ["loading", "error"].includes(reference.status)) return [];
+  if (reference.category?.toLowerCase() === "memory" || reference.attribution?.toLowerCase() === "past chat" || reference.type === "conversation_context_citation") return [];
   const raw = reference.type === "url" ? [reference.item] : ["webpage", "webpage_extended"].includes(reference.type) ? [reference]
     : ["grouped_webpages", "grouped_webpages_v2", "grouped_webpages_model_predicted_fallback"].includes(reference.type) ? list(reference.items).length ? list(reference.items) : list(reference.fallback_items) : [];
   return raw.flatMap(item => {

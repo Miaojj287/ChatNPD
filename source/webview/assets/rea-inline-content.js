@@ -158,17 +158,23 @@ function createInlineContentRenderObserver() {
   return {
     onRunStart() {
       return {
+        onContentMeasured() { emitInlineContentDiagnostic("observed", "content_measured"); },
+        onContentUpdated() { emitInlineContentDiagnostic("observed", "content_updated"); },
+        onComplete() { emitInlineContentDiagnostic("observed", "run_complete_callback"); },
         onReady(phase) { emitInlineContentDiagnostic("ready", phase); },
-        onFailure(phase, name) { emitInlineContentDiagnostic("failed", phase, name); },
+        onFailure(phase, name, state) { emitInlineContentDiagnostic("failed", phase, name, state); },
+        onLoaderState(phase, state) { emitInlineContentDiagnostic("observed", phase, null, state); },
       };
     },
   };
 }
 
-function emitInlineContentDiagnostic(status, phase, name) {
+function emitInlineContentDiagnostic(status, phase, name, state) {
   if (globalThis.__chatnpdInlineDiagnostics !== true || typeof globalThis.dispatchEvent !== "function" || typeof globalThis.CustomEvent !== "function") return;
   const safe = value => typeof value === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(value) ? value : "unknown";
-  globalThis.dispatchEvent(new CustomEvent("chatnpd:inline-content-diagnostic", { detail: { source: "reply-inline-content", status, phase: safe(phase), name: name == null ? null : safe(name) } }));
+  const allowedState = ["current", "activated", "loaded", "documentReady", "measured", "failed", "cancelled", "aborted", "originalLoaded", "originalReady", "originalMeasured", "originalFailed"];
+  const flags = state && typeof state === "object" ? Object.fromEntries(allowedState.filter(key => typeof state[key] === "boolean").map(key => [key, state[key]])) : null;
+  globalThis.dispatchEvent(new CustomEvent("chatnpd:inline-content-diagnostic", { detail: { source: "reply-inline-content", status, phase: safe(phase), name: name == null ? null : safe(name), ...(flags ? { state: flags } : {}) } }));
 }
 
 export function inlineContentStatusLabel(value, language = globalThis.navigator?.language ?? "en") {

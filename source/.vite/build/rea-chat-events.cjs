@@ -2,7 +2,8 @@
 
 // A trusted window subscribes by reading a local Chat. Tool approval tokens
 // and plugin RPC responses remain with the window that owns the operation.
-const publicTypes = new Set(["queue", "branch-selected", "start", "delta", "progress", "metadata", "done", "message-updated", "settings-updated", "mcp-apps", "mcp-app-context", "mcp-app-actions"]);
+const publicTypes = new Set(["queue", "branch-selected", "context-compaction", "subagents", "research-views", "output-document-updated", "start", "delta", "progress", "metadata", "images", "files", "user-input", "elicitation", "proposed-plan", "plan-updated", "done", "message-updated", "settings-updated", "mcp-apps", "mcp-app-context", "mcp-app-actions"]);
+const independentPublicTypes = new Set(["native-runtime", "elicitation-state", "mcp-app-elicitation", "subagent-state"]);
 function createChatEvents({ hydrate, running }) {
   const readers = new Map();
   function watch(sender, threadId = null) {
@@ -27,7 +28,7 @@ function createChatEvents({ hydrate, running }) {
       messages: wire.thread.messages.map(message => message.requestId === wire.requestId
         ? { ...message, replyEventSeq: wire.eventSeq } : message) } };
     send(sender, wire);
-    if (value.type !== "history" && !publicTypes.has(value.type)) return;
+    if (value.type !== "history" && !publicTypes.has(value.type) && !independentPublicTypes.has(value.type)) return;
     for (const [target, reader] of readers) {
       if (target === sender || value.type !== "history" && reader.threadId !== value.threadId) continue;
       send(target, wire);

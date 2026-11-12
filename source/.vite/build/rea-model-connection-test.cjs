@@ -163,7 +163,8 @@ async function testModelConnection(input, { apiKey = "", assertCurrent = () => {
         typeof input.model.isWellFormed === "function" && !input.model.isWellFormed() || key && input.model.includes(key)) fail("INVALID_MODEL", "请填写有效的模型 ID");
     model = input.model.trim();
     const suffix = { responses: "responses", "openai-chat-completions": "chat/completions", "anthropic-messages": "messages" }[protocol];
-    endpoint = safeText(`${request.baseUrl}/${suffix}`, key, 700);
+    const requestEndpoint=protocol==="openai-chat-completions"?require("./rea-chat-openai-compatible-protocol.cjs").openaiCompatibleEndpoint(request.baseUrl):`${request.baseUrl}/${suffix}`;
+    endpoint = safeText(requestEndpoint, key, 700);
     if (typeof fetchImpl !== "function" || typeof assertCurrent !== "function") fail("NETWORK", "模型测试服务尚未就绪，请重新打开应用");
     controller = new AbortController();
     const deadline = started + LIMITS.timeoutMs;
@@ -180,7 +181,7 @@ async function testModelConnection(input, { apiKey = "", assertCurrent = () => {
       if (signal.aborted) cancelExternal(); else signal.addEventListener("abort", cancelExternal, { once: true });
     }
     state.check();
-    const response = await state.wait(fetchImpl(`${request.baseUrl}/${suffix}`, {
+    const response = await state.wait(fetchImpl(requestEndpoint, {
       method: "POST", redirect: "manual", signal: controller.signal,
       headers: { accept: "text/event-stream", "content-type": "application/json", ...(protocol === "anthropic-messages"
         ? { "anthropic-version": "2023-06-01", ...(key ? { "x-api-key": key } : {}) }
@@ -188,7 +189,7 @@ async function testModelConnection(input, { apiKey = "", assertCurrent = () => {
       body: JSON.stringify(requestBody(request, model))
     }));
     state.check();
-    if (response.redirected || response.status >= 300 && response.status < 400 || response.url && new URL(response.url).href !== new URL(`${request.baseUrl}/${suffix}`).href) {
+    if (response.redirected || response.status >= 300 && response.status < 400 || response.url && new URL(response.url).href !== new URL(requestEndpoint).href) {
       cancelBody(response.body); fail("REDIRECT", "模型测试接口发生重定向，已停止请求；请填写最终服务地址");
     }
     if (!response.ok) return result({ message: await errorDetails(response, state, key, httpMessage(response.status)) });

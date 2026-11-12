@@ -40,7 +40,7 @@ function fileDescription(file) {
   return `${format} · ${size}`;
 }
 
-function FileDetails({ React, jsx, jsxs, file, onClose, onOpenOffice }) {
+export function FileDetails({ React, jsx, jsxs, file, onClose, onOpenOffice }) {
   initializeDialogShell(); initializeButton(); initializeButtonStyles(); initializeDialogBody();
   return jsx(DialogShell, { title: file.name, subtitle: fileDescription(file), size: "wide", onClose,
     footer: jsxs(DialogFooter, { expandSingleButton: false, children: [

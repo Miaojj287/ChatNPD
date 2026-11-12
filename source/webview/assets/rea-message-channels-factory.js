@@ -1,11 +1,13 @@
+import { readChatMcpFormDraft, saveChatMcpFormDraft, answerChatMcpFormDraft } from "./rea-channel-chat-elicitation-draft.js";
 import {readWorkChannelOutputs} from "./rea-message-channels-work-outputs.js";
 import {workChannelApprovals,decideWorkChannelApproval} from "./rea-message-channels-work-approvals.js";
+import {workChannelInputs,saveWorkChannelInputDraft,answerWorkChannelInput} from "./rea-message-channels-work-user-input.js";
 import { createChannelChatSessions } from "./rea-message-channels-chat-session.js";
 import { prepareWorkChannelMessage,verifyWorkChannelMessage } from "./rea-message-channels-work-attachments.js";
 import { LW as initializeOriginalCreation, RW as startOriginalConversation, irr as getOriginalManager, Xzn as readOriginalResumeInputs, Zzn as initializeOriginalResumeInputs } from "./app-initial-feb30b196d11.js";
 
-const operations=new Set(["create","list","verify","resume","send","status","stop","outputs","approvals","approve"]);
-const operationFields={create:["cwd","title","mode"],list:[],verify:["sessionId"],resume:["sessionId","cwd"],send:["sessionId","text","clientMessageId","createdAt","attachmentTicket"],status:["sessionId","turnId"],stop:["sessionId","turnId"],outputs:["sessionId","turnId","clientMessageId"],approvals:["sessionId","turnId","clientMessageId"],approve:["sessionId","turnId","clientMessageId","approvalId","approved"]};
+const operations=new Set(["create","list","verify","resume","send","status","stop","outputs","approvals","approve","inputs","input-draft","input-answer","form-read","form-draft","form-answer"]);
+const operationFields={create:["cwd","title","mode"],list:[],verify:["sessionId"],resume:["sessionId","cwd"],send:["sessionId","text","clientMessageId","createdAt","attachmentTicket"],status:["sessionId","turnId"],stop:["sessionId","turnId"],outputs:["sessionId","turnId","clientMessageId"],approvals:["sessionId","turnId","clientMessageId"],approve:["sessionId","turnId","clientMessageId","approvalId","approved"],inputs:["sessionId","turnId","clientMessageId"],"input-draft":["sessionId","turnId","clientMessageId","inputId","draft","expectedDraftToken"],"input-answer":["sessionId","turnId","clientMessageId","inputId","draft","expectedDraftToken"],"form-read":["sessionId","turnId","clientMessageId","inputId","formToken","schema","createdAt","expiresAt"],"form-draft":["sessionId","turnId","clientMessageId","inputId","formToken","schema","createdAt","expiresAt","fieldName","value","expectedDraftToken"],"form-answer":["sessionId","turnId","clientMessageId","inputId","formToken","schema","createdAt","expiresAt","action","expectedDraftToken","expectedContent","scopeReplyPermit"]};
 const error=(code,message)=>Object.assign(new Error(message),{code});
 const chatSessions=createChannelChatSessions({api:()=>window.electronBridge?.reaChat});
 const assertId=value=>{if(typeof value!=="string"||!value.trim()||value.length>256||/[\x00-\x1f\x7f]/.test(value))throw error("invalid_id","桌面会话标识无效");};
@@ -23,6 +25,18 @@ export async function runDesktopChannelAction(scope,request,isCurrent=()=>true){
   for(const key of operationFields[request.operation])if(request[key]!==undefined)claim[key]=request[key];
   if(!bridge||await bridge.request(claim)!==true)throw error("operation_owner_invalid","此请求没有本机消息频道授权");
   initializeOriginalCreation();initializeOriginalResumeInputs();
+  if (["form-read","form-draft","form-answer"].includes(request.operation)) {
+    if (!request.sessionId?.startsWith("chat:")) throw error("invalid_session", "插件表单只支持普通Chat");
+    const action = {"form-read":readChatMcpFormDraft,"form-draft":saveChatMcpFormDraft,"form-answer":answerChatMcpFormDraft}[request.operation];
+    try { return await action(scope,request,window.electronBridge?.reaChat,isCurrent); }
+    catch (cause) {
+      const rejected=request.operation!=="form-answer"||cause?.definitelyNotSubmitted===true||cause?.operationRejected===true;
+      return {status:rejected?"error":"outcome-unknown",sessionId:request.sessionId,turnId:request.turnId,inputId:request.inputId,
+        code:rejected?(cause?.code??"channel_form_invalid"):"channel_form_outcome_unknown",
+        message:rejected?(cause?.message??"插件字段未保存，请重新读取表单。") : "插件回答结果未确认，请在桌面检查；不会自动重发。",
+        definitelyNotSubmitted:rejected,submitted:!rejected};
+    }
+  }
   if(request.operation==="create"&&request.mode==="chat"||request.operation!=="list"&&request.sessionId?.startsWith("chat:"))return chatSessions.run(request,isCurrent);
   const original=await runOriginalDesktopChannelAction({scope,request,isCurrent,getManager:getOriginalManager,readResumeInputs:readOriginalResumeInputs,startOriginalConversation});
   if(request.operation!=="list"||original.status!=="ready")return original;
@@ -110,6 +124,9 @@ export async function runOriginalDesktopChannelAction({scope,request,isCurrent=(
     if(request.operation==="outputs"){const result=await readWorkChannelOutputs({manager,request,current});return {status:"ready",sessionId:request.sessionId,turnId:request.turnId,...result,warnings:result.references?.length?["部分结果只有远端或文档引用，请在桌面导出原件。"]:result.warnings?.length?["部分工作结果原件暂时不可读取，请在桌面查看。"]:[]};}
     if(request.operation==="approvals")return {status:"ready",sessionId:request.sessionId,turnId:request.turnId,approvals:await workChannelApprovals({manager,request,current})};
     if(request.operation==="approve")return decideWorkChannelApproval({manager,request,current});
+    if(request.operation==="inputs")return await workChannelInputs({scope,manager,request,current});
+    if(request.operation==="input-draft")return await saveWorkChannelInputDraft({scope,manager,request,current});
+    if(request.operation==="input-answer")return await answerWorkChannelInput({scope,manager,request,current});
     if(request.operation==="stop"){
       let interruptedTurnId,goalPauseFailed=false;
       try{interruptedTurnId=await manager.interruptConversation(request.sessionId,"user-stop",request.turnId);}

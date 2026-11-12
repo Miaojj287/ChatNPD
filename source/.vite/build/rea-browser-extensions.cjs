@@ -3,7 +3,7 @@
 /** Local extension lifecycle and the toolbar contract used by the fixed client. */
 const fs = require("node:fs");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const { ownCleanup, isClosing } = require("./rea-native-lifetime.cjs");
 const { createController } = require("./rea-extension-actions.cjs");
 const PARTITION = "persist:codex-browser-app";
@@ -37,33 +37,39 @@ function resource(extension, relative) {
   } catch { return null; }
 }
 
-function install(electron, home) {
+function install(electron, legacyHome) {
   if (installed) return;
   installed = true;
   const { app, session, webContents, BrowserWindow, Menu, dialog, ipcMain, nativeImage } = electron;
   electron.protocol.registerSchemesAsPrivileged([{ scheme: "chatnpd-extensions",
     privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
-  const registryFile = path.join(home, "browser-extensions", "registry.json");
-
-  function write(entries) {
-    fs.mkdirSync(path.dirname(registryFile), { recursive: true, mode: 0o700 });
-    const temp = registryFile + "." + randomUUID() + ".tmp";
-    try {
-      fs.writeFileSync(temp, JSON.stringify({ version: 1, entries }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-      fs.renameSync(temp, registryFile);
-    } finally { fs.rmSync(temp, { force: true }); }
-  }
-
   function patchSession(s) {
     if (states.has(s)) return states.get(s);
     // The manager and persisted user extensions belong only to the browser profile.
-    const browser = s === session.fromPartition(PARTITION);
+    const browser = require("./rea-browser-profiles.cjs").isBrowserSession(s);
     const api = s.extensions;
     if (!browser || !api || typeof api.loadExtension !== "function") return null;
+    const home = require("./rea-browser-profiles.cjs").dataHomeForSession(s, legacyHome);
+    const registryFile = path.join(home, "browser-extensions", "registry.json");
+
+    function write(entries, previous = null) {
+      fs.mkdirSync(path.dirname(registryFile), { recursive: true, mode: 0o700 });
+      const temp = registryFile + "." + randomUUID() + ".tmp";
+      try {
+        fs.writeFileSync(temp, JSON.stringify(previous ? { ...previous, version: 1, entries } : { version: 1, entries }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+        fs.renameSync(temp, registryFile);
+      } finally { fs.rmSync(temp, { force: true }); }
+    }
+
     const state = { session: s, api, entries: [], ready: false, busy: false, queue: Promise.resolve(), errors: new Map(),
-      popups: new Map(), menus: new Map(), touchedIds: new Set(), closing: false };
+      popups: new Map(), menus: new Map(), touchedIds: new Set(), pinImportAttempts: new Set(), closing: false };
     states.set(s, state);
     const load = api.loadExtension.bind(api), remove = api.removeExtension.bind(api);
+    const nativeToolbar = api.getExtensionToolbarState?.bind(api);
+    const nativePin = api.setExtensionPinned?.bind(api);
+    // Detect before installing our compatibility methods. The original host
+    // owns its Chrome APIs; stock preloads must not replace that native state.
+    const nativeExtensionApi = require("./rea-browsing-data.cjs").hasOriginalBrowserData(s);
     const onLoaded = (_event, extension) => state.touchedIds.add(extension.id);
     api.on("extension-loaded", onLoaded);
     const enqueue = fn => {
@@ -75,43 +81,105 @@ function install(electron, home) {
       state.queue = task.catch(() => {});
       return task;
     };
-    const notify = () => api.emit("pinned-extensions-changed", {}, state.toolbar());
+    // The original host emits its own event. Do not invent a native payload.
+    const notify = () => { if (!nativeExtensionApi) api.emit("pinned-extensions-changed", {}, state.toolbar()); };
     const closeExtension = id => {
       for (const [target, popup] of [...state.popups]) if (popup.id === id) popup.close();
       for (const [menuId, menu] of [...state.menus]) if (menu.extensionId === id) menu.close();
     };
-    state.toolbar = () => ({ ready: state.ready,
-      pinnedExtensionIds: state.entries.filter(e => e.enabled && e.pinned && api.getExtension(e.id)).map(e => e.id),
-      storedPinnedExtensionIds: state.entries.filter(e => e.pinned).map(e => e.id), forcePinnedExtensionIds: [] });
+    state.toolbar = nativeExtensionApi ? () => {
+      if (!nativeToolbar) throw Error("原生扩展工具栏暂不可用");
+      return nativeToolbar();
+    } : () => require("./rea-browser-data-compat.cjs").toolbar(nativeToolbar?.(), state.entries, id => !!api.getExtension(id), state.ready);
     state.actions = createController({ electron, session: s, resource, iconFor,
       isClosing: () => state.closing || isClosing(), isPinned: id => state.toolbar().pinnedExtensionIds.includes(id) });
     state.syncStorage = require("./rea-extension-sync-controller.cjs").createController({ electron, session: s, home, isClosing: () => state.closing || isClosing() });
     state.downloads = require("./rea-extension-downloads.cjs").createController({ electron, session: s, home, isClosing: () => state.closing || isClosing() });
-    api.getExtensionToolbarState ??= state.toolbar;
-    api.setExtensionPinned ??= (id, pinned) => {
+    if (!nativeExtensionApi) {
+    api.getExtensionToolbarState = state.toolbar;
+    api.setExtensionPinned = (id, pinned) => {
       if (!state.ready || state.closing || state.busy || typeof pinned !== "boolean") return "invalid-target";
       const entry = state.entries.find(e => e.id === id);
-      if (!entry || !api.getExtension(id)) return "invalid-extension";
+      if (!entry) return nativePin?.(id, pinned) ?? "invalid-extension";
+      if (!api.getExtension(id)) return "invalid-extension";
       if (entry.pinned === pinned) return "unchanged";
+      const nativeBefore = nativeToolbar?.().pinnedExtensionIds?.includes(id) ?? entry.pinned;
+      if (nativePin) {
+        const result = nativePin(id, pinned);
+        if (!["updated", "unchanged"].includes(result)) return result;
+      }
       const entries = state.entries.map(e => e.id === id ? { ...e, pinned } : e);
-      write(entries); state.entries = entries; notify(); return "updated";
+      try { write(entries); }
+      catch (error) { try { nativePin?.(id, nativeBefore); } catch {} throw error; }
+      state.entries = entries; notify(); return "updated";
     };
+    }
     api.getExtensionCounts ??= async () => {
       await state.queue;
       return { enabled: api.getAllExtensions().length,
         disabled: state.entries.filter(e => !e.enabled || state.errors.has(e.id)).length,
         terminated: 0 };
     };
-    state.list = () => ({ ready: state.ready, extensions: state.entries.map(entry => {
+    const nativePinSupported = nativeExtensionApi && !!nativeToolbar && !!nativePin;
+    const pinCandidates = entries => nativePinSupported ? entries.filter(entry => entry.pinned && entry.nativePinImported !== true &&
+      !state.pinImportAttempts.has(entry.id) && !!api.getExtension(entry.id)) : [];
+    state.list = () => {
+      const toolbar = nativePinSupported ? nativeToolbar() : null;
+      return { ready: state.ready, nativePinSupported, legacyPinCandidates: pinCandidates(state.entries).map(entry => ({ id: entry.id, name: api.getExtension(entry.id)?.name ?? entry.name })), extensions: state.entries.map(entry => {
       const live = api.getExtension(entry.id);
       let manifest = live?.manifest;
       try { manifest ??= manifestAt(entry.path).manifest; } catch { /* Display failed restoration. */ }
       const icon = live ? iconFor(live) : nativeImage.createEmpty();
       return { id: entry.id, name: live?.name ?? manifest?.name ?? entry.name, version: manifest?.version ?? "",
         description: manifest?.description ?? "", enabled: entry.enabled && !!live,
-        requestedEnabled: entry.enabled, pinned: entry.pinned, error: state.errors.get(entry.id) ?? null,
+        requestedEnabled: entry.enabled, pinned: nativePinSupported ? toolbar.pinnedExtensionIds.includes(entry.id) || toolbar.storedPinnedExtensionIds.includes(entry.id) : entry.pinned,
+        forcePinned: nativePinSupported && toolbar.forcePinnedExtensionIds.includes(entry.id), error: state.errors.get(entry.id) ?? null,
         iconDataUrl: icon.isEmpty() ? null : icon.toDataURL(), permissions: permissions(manifest ?? {}) };
-    }) });
+    }) }; };
+    state.importLegacyPins = (parent, current) => enqueue(async () => {
+      if (!nativePinSupported || !state.ready || state.registryError) throw Error("旧固定项迁入暂不可用");
+      const stat = fs.lstatSync(registryFile, { throwIfNoEntry: false });
+      if (!stat?.isFile() || stat.isSymbolicLink() || stat.size > 4 * 1024 * 1024 || typeof process.getuid === "function" && stat.uid !== process.getuid()) throw Error("旧扩展记录文件无效");
+      const originalBytes = fs.readFileSync(registryFile), saved = JSON.parse(originalBytes.toString("utf8"));
+      if (saved.version !== 1 || !Array.isArray(saved.entries) || saved.entries.length > 200 ||
+          saved.entries.some(entry => !/^[a-p]{32}$/.test(entry.id) || !path.isAbsolute(entry.path) || typeof entry.name !== "string" || typeof entry.enabled !== "boolean" || typeof entry.pinned !== "boolean") ||
+          new Set(saved.entries.map(entry => entry.id)).size !== saved.entries.length) throw Error("旧扩展注册表无效");
+      const beforeHash = createHash("sha256").update(originalBytes).digest("hex");
+      const unchanged = () => {
+        const now = fs.lstatSync(registryFile, { throwIfNoEntry: false });
+        return now?.isFile() && !now.isSymbolicLink() && ["dev", "ino", "uid", "size", "mtimeMs", "ctimeMs"].every(key => now[key] === stat[key]) &&
+          createHash("sha256").update(fs.readFileSync(registryFile)).digest("hex") === beforeHash;
+      };
+      const candidates = pinCandidates(saved.entries);
+      if (!candidates.length) return { imported: 0, marked: 0, failed: 0, cancelled: false, markerSaved: true };
+      const options = { type: "question", title: "迁入旧固定项", message: `将 ${candidates.length} 个旧固定项固定到原生工具栏？`,
+        detail: candidates.map(entry => api.getExtension(entry.id)?.name ?? entry.name).join("\n") + "\n只恢复这些旧固定项，不会取消其它固定。后续以原生工具栏操作为准，旧选择不会自动重放。",
+        buttons: ["取消", "迁入固定项"], defaultId: 0, cancelId: 0, noLink: true };
+      const answer = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+      if (answer.response !== 1) return { imported: 0, marked: 0, failed: 0, cancelled: true, markerSaved: true };
+      if (state.closing || isClosing() || !current() || !unchanged()) throw Error("页面或旧记录已变化，未迁入固定项");
+      const imported = new Set(); let failed = 0;
+      for (const entry of candidates) {
+        if (state.closing || isClosing() || !current()) { failed += candidates.length - imported.size - failed; break; }
+        if (!api.getExtension(entry.id)) { failed++; continue; }
+        try {
+          const result = nativePin(entry.id, true);
+          if (["updated", "unchanged"].includes(result)) { imported.add(entry.id); state.pinImportAttempts.add(entry.id); }
+          else failed++;
+        } catch { failed++; }
+      }
+      if (!imported.size) return { imported: 0, marked: 0, failed, cancelled: false, markerSaved: true };
+      const entries = saved.entries.map(entry => imported.has(entry.id) ? { ...entry, nativePinImported: true } : entry);
+      try {
+        if (!unchanged()) throw Error("旧扩展注册表已变化");
+        write(entries, saved); state.entries = entries;
+        return { imported: imported.size, marked: imported.size, failed, cancelled: false, markerSaved: true };
+      } catch {
+        // Native changes succeeded. Never roll them back for a legacy marker.
+        return { imported: imported.size, marked: 0, failed, cancelled: false, markerSaved: false,
+          warning: "固定状态已经更改，但旧记录迁入标记未保存。没有回滚原生固定，也不会自动重试；请检查旧扩展记录。" };
+      }
+    });
 
     state.loadSelected = parent => enqueue(async () => {
       const choice = await dialog.showOpenDialog(parent, { title: "加载浏览器扩展", buttonLabel: "选择扩展",
@@ -140,7 +208,7 @@ function install(electron, home) {
       try {
         await plan.verifySources?.();
         storage = await require("./rea-extension-storage-import.cjs").install({ session: s,
-          electronData: require("./rea-environment.cjs").electronData, home, plan, touchedIds: state.touchedIds });
+          electronData: require("./rea-environment.cjs").sessionData, home, plan, touchedIds: state.touchedIds });
         if (plan.enabled) {
           const extension = await load(plan.path, { allowFileAccess: false });
           if (extension.id !== plan.id) { remove(extension.id); throw Error("扩展身份已变化"); }
@@ -191,10 +259,13 @@ function install(electron, home) {
     });
 
     s.registerPreloadScript({ type: "frame", filePath: path.join(__dirname, "rea-extensions-manager-preload.cjs") });
-    for (const type of ["frame", "service-worker"]) {
-      s.registerPreloadScript({ type, filePath: path.join(__dirname, "rea-extension-actions-preload.cjs") });
-      s.registerPreloadScript({ type, filePath: path.join(__dirname, "rea-extension-sync-preload.cjs") });
-      s.registerPreloadScript({ type, filePath: path.join(__dirname, "rea-extension-downloads-preload.cjs") });
+    if (!nativeExtensionApi) {
+      const types = typeof s.serviceWorkers?.getWorkerFromVersionID === "function" ? ["frame", "service-worker"] : ["frame"];
+      for (const type of types) {
+        s.registerPreloadScript({ type, filePath: path.join(__dirname, "rea-extension-actions-preload.cjs") });
+        s.registerPreloadScript({ type, filePath: path.join(__dirname, "rea-extension-sync-preload.cjs") });
+        s.registerPreloadScript({ type, filePath: path.join(__dirname, "rea-extension-downloads-preload.cjs") });
+      }
     }
     s.protocol.handle("chatnpd-extensions", request => {
       const url = new URL(request.url);
@@ -216,19 +287,25 @@ function install(electron, home) {
               new Set(saved.entries.map(e => e.id)).size !== saved.entries.length) throw Error("扩展注册表无效");
           state.entries = saved.entries;
         }
-        require("./rea-extension-storage-import.cjs").recover({ session: s,
-          electronData: require("./rea-environment.cjs").electronData, home, entries: state.entries });
-        for (const entry of state.entries.filter(e => e.enabled)) {
-          if (state.closing) break;
-          try {
-            const x = await load(manifestAt(entry.path).root, { allowFileAccess: false });
-            if (x.id !== entry.id) { remove(x.id); throw Error("扩展身份已改变，请重新加载"); }
-          } catch (error) { state.errors.set(entry.id, error.message); }
+        // The native extension store owns restoration and the user's choices
+        // in chrome://extensions. A legacy record is not an instruction to
+        // load or recover that extension again without a user action.
+        if (!nativeExtensionApi) {
+          require("./rea-extension-storage-import.cjs").recover({ session: s,
+            electronData: require("./rea-environment.cjs").sessionData, home, entries: state.entries });
+          for (const entry of state.entries.filter(e => e.enabled)) {
+            if (state.closing) break;
+            try {
+              const x = await load(manifestAt(entry.path).root, { allowFileAccess: false });
+              if (state.closing || isClosing()) { remove(x.id); break; }
+              if (x.id !== entry.id) { remove(x.id); throw Error("扩展身份已改变，请重新加载"); }
+            } catch (error) { state.errors.set(entry.id, error.message); }
+          }
         }
       } catch (error) { state.registryError = error.message; }
-      state.ready = true; notify();
+      if (!state.closing && !isClosing()) { state.ready = true; notify(); }
     })();
-    ownCleanup(() => {
+    state.dispose = ownCleanup(() => {
       state.closing = true;
       state.actions.dispose();
       state.syncStorage.dispose();
@@ -238,6 +315,7 @@ function install(electron, home) {
       for (const menu of [...state.menus.values()]) menu.close();
       s.protocol.unhandle("chatnpd-extensions");
     });
+    require("./rea-profile-service-lifecycle.cjs").registerProfileCleanup(s, state.dispose);
     return state;
   }
 
@@ -396,7 +474,16 @@ function install(electron, home) {
       case "load": await state.loadSelected(parent); break;
       case "enable": await state.setEnabled(request.id, request.enabled); break;
       case "remove": await state.remove(request.id, parent); break;
-      case "pin": state.api.setExtensionPinned(request.id, request.pinned); break;
+      case "pin": {
+        const result = state.api.setExtensionPinned(request.id, request.pinned);
+        if (state.list().nativePinSupported && !["updated", "unchanged"].includes(result)) throw Error("原生固定操作未完成：" + result);
+        break;
+      }
+      case "import-legacy-pins": {
+        const current = () => !isClosing() && !event.sender.isDestroyed() && event.sender.mainFrame === frame && frame.url === MANAGER && (!parent || !parent.isDestroyed());
+        const pinMigration = await state.importLegacyPins(parent, current);
+        return { ...state.list(), pinMigration };
+      }
       default: throw Error("Unknown extension manager operation");
     }
     return state.list();

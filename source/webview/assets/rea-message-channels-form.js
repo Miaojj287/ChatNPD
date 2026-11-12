@@ -8,7 +8,14 @@ export function channelFormRequirements(draft, qr) {
   if (!clean(draft?.name)) missing.push({ field: "name", message: "请填写频道名称。" });
   if (draft?.enabled !== true) return missing;
   const confirmed = qr?.status === "confirmed";
-  if (draft.kind !== "api" && !confirmed) {
+  if (draft.kind === "slack") {
+    const bot=clean(draft.slackBotToken),app=clean(draft.slackAppToken);
+    if(!draft.hasSecret||draft.recoveryAction==="reauthorize"||bot||app){
+      if(!/^xoxb-[A-Za-z0-9-]{8,8192}$/.test(bot))missing.push({field:"slackBotToken",message:"请填写 Slack Bot Token（xoxb）。"});
+      if(!/^xapp-[A-Za-z0-9-]{8,8192}$/.test(app))missing.push({field:"slackAppToken",message:"请填写 Slack App Token（xapp）。"});
+    }
+  }
+  if (draft.kind !== "api" && draft.kind !== "slack" && !confirmed) {
     if (!["telegram", "discord"].includes(draft.kind) && !clean(draft.appId))
       missing.push({ field: "appId", message: draft.kind === "wechat" ? "请填写微信 iLink Bot ID，或完成扫码授权。" : "请填写应用或机器人 ID，或完成扫码授权。" });
     if ((!draft.hasSecret || draft.recoveryAction === "reauthorize") && !clean(draft.appSecret))

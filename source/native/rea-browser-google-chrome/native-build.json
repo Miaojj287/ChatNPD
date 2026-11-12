@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "component": "chatnpd-google-chrome-profile",
+  "binary": "ChatNPD Chrome Profile",
+  "executable": "ChatNPD Chrome Profile",
+  "signingIdentifier": "com.miaoyijun.chatnpd.chrome-profile",
+  "supportedOperations": [
+    "inspect",
+    "focus",
+    "quit",
+    "assert-removable",
+    "hide",
+    "presentation-state",
+    "present-window",
+    "confirmation-state"
+  ],
+  "expectedIdentityRequiredForPresentation": true,
+  "doesNotHideDesktopChrome": true,
+  "googleBundleId": "com.google.Chrome",
+  "googleTeamId": "EQHXZ8M8AV",
+  "exactArgumentInspection": true,
+  "currentUserProcessInspection": true,
+  "doesNotDecodeEnvironment": true,
+  "doesNotLaunchChrome": true,
+  "normalQuitRequiresExactOwnedRoot": true,
+  "desktopProfileInspectionOnly": true,
+  "desktopRootScope": "system-user-google-chrome",
+  "doesNotReadCredentials": true,
+  "binarySha256": "93f1794070316eaeee1e02ad03ef2cef6e2b523ba730c571d51db7f59bf71f8b",
+  "sourceSha256": "49f1821190bd5a8170c34ef895adcc35a4b79482ce3750b050b5a41ed5b399b9",
+  "buildScriptSha256": "1aa726deed37926f9cfb6d387a5296f96b71dad8538afc76fed103ccb9fa87f6"
+}

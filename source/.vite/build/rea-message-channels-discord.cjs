@@ -1,4 +1,5 @@
 "use strict";
+const {createTextPartReceipt}=require("./rea-channel-receipt-parts.cjs");
 const crypto=require("node:crypto");
 const {normalizeDiscordMessage,snowflake}=require("./rea-channel-discord-content.cjs");
 const {admitBatch}=require("./rea-channel-admission-batch.cjs");
@@ -96,7 +97,7 @@ function createDiscordPlatform({config,fetch:fetchImpl=globalThis.fetch,WebSocke
   async function reply(event,content,receiptId){
     const current=controller,context=contexts.get(event.messageId);if(!active(current)||!context||Date.now()-context.at>24*3600000||context.event.actorId!==event.actorId||context.event.conversationId!==event.conversationId)throw Error("Discord 回复上下文已失效，请在平台发送新消息");
     const parts=splitReplyText(content,{maxBytes:6000,maxCodePoints:2000});
-    return sendReplyParts(parts,async(part,index)=>{if(!active(current))throw Error("Discord 频道已断开，回复未发送");const result=await request("channels/"+context.event.conversationId+"/messages",{content:part,allowed_mentions:{parse:[],replied_user:false},nonce:crypto.createHash("sha256").update(receiptId+":"+index).digest("hex").slice(0,20),enforce_nonce:true,message_reference:{message_id:context.event.replyTo,channel_id:context.event.conversationId,fail_if_not_exists:false}},current);if(!snowflake(result?.id))throw Error("Discord 未确认回复消息");return result.id;},"Discord");
+    return sendReplyParts(parts,async(part,index)=>{if(!active(current))throw Error("Discord 频道已断开，回复未发送");const result=await request("channels/"+context.event.conversationId+"/messages",{content:part,allowed_mentions:{parse:[],replied_user:false},nonce:crypto.createHash("sha256").update(receiptId+":"+index).digest("hex").slice(0,20),enforce_nonce:true,message_reference:{message_id:context.event.replyTo,channel_id:context.event.conversationId,fail_if_not_exists:false}},current);if(!snowflake(result?.id))throw Error("Discord 未确认回复消息");return createTextPartReceipt({platform:"discord",messageId:result.id});},"Discord");
   }
   function outputContext(event,current=controller){
     const context=contexts.get(event?.messageId),target=context?.outputTarget;

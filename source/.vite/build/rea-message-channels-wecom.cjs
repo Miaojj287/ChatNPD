@@ -1,4 +1,5 @@
 "use strict";
+const {createTextPartReceipt}=require("./rea-channel-receipt-parts.cjs");
 
 const crypto = require("node:crypto");
 const { splitReplyText, sendReplyParts } = require("./rea-channel-reply-text.cjs");
@@ -185,10 +186,11 @@ function createWecomPlatform({ config, onMessage, onState, fetch=globalThis.fetc
     if (context.receivedAt < Date.now() - REPLY_TTL) throw Error("企业微信回复窗口已过期，完整回复保留在桌面聊天，不会自动改为主动推送");
     const parts = splitReplyText(text, { maxBytes: MAX_REPLY_BYTES });
     context.receiptId = receiptId;
-    const pendingReply = (async()=>{await context.notificationPending?.catch(()=>{});return sendReplyParts(parts, (part,index) => {
+    const pendingReply = (async()=>{await context.notificationPending?.catch(()=>{});return sendReplyParts(parts, async (part,index) => {
       if (!current(context.generation, context.socket) || !authenticated || context.receivedAt < Date.now() - REPLY_TTL) throw Error("企业微信回复已取消或过期");
-      return requestAck(context.generation, context.socket, "aibot_respond_msg", context.reqId,
+      await requestAck(context.generation, context.socket, "aibot_respond_msg", context.reqId,
         { msgtype: "stream", stream: { id: index===0&&context.streamId?context.streamId:"chatnpd_stream_" + crypto.randomUUID(), finish: true, content: part } }, "回复");
+      return createTextPartReceipt({platform:"wecom",statusAccepted:true});
     }, "企业微信");})();
     context.replyPromise = pendingReply;
     return pendingReply;

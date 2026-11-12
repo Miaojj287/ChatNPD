@@ -11,15 +11,19 @@ function credentialOrigin(value) {
   } catch { return null; }
 }
 function install(electron, { getStore, authentication }) {
-  let browserSession; const contents = new Set(), tickets = new Map(), listeners = new Map();
+  const browserSessions = new Set(); const contents = new Set(), tickets = new Map(), listeners = new Map();
   function cancel(c) { const state = tickets.get(c); state?.controller?.abort(); tickets.delete(c); }
   function patch(s) {
-    if (s !== electron.session.fromPartition(PARTITION) || browserSession) return;
-    browserSession = s;
+    if (!require("./rea-browser-profiles.cjs").isBrowserSession(s) || browserSessions.has(s)) return;
+    browserSessions.add(s);
     s.registerPreloadScript({ type: "frame", filePath: path.join(__dirname, "rea-password-fill-preload.cjs") });
+    require("./rea-profile-service-lifecycle.cjs").registerProfileCleanup(s, () => {
+      browserSessions.delete(s);
+      for (const c of [...contents]) if (c.session === s) { cancel(c); listeners.get(c)?.(); listeners.delete(c); contents.delete(c); }
+    });
   }
   function watch(c) {
-    patch(c.session); if (c.session !== browserSession || contents.has(c)) return;
+    patch(c.session); if (!browserSessions.has(c.session) || contents.has(c)) return;
     contents.add(c);
     const navigation = (_event, _url, _inPlace, mainFrame) => { if (mainFrame) cancel(c); };
     const destroyed = () => { cancel(c); contents.delete(c); listeners.delete(c); };
@@ -28,7 +32,7 @@ function install(electron, { getStore, authentication }) {
   }
   function bind(event, request) {
     const c = event.sender, frame = event.senderFrame;
-    if (isClosing() || c.isDestroyed() || !contents.has(c) || c.session !== browserSession || !frame || frame.parent != null || frame !== c.mainFrame) throw Error("网页已变化，请重新选择密码");
+    if (isClosing() || c.isDestroyed() || !contents.has(c) || !browserSessions.has(c.session) || !frame || frame.parent != null || frame !== c.mainFrame) throw Error("网页已变化，请重新选择密码");
     const origin = credentialOrigin(frame.url);
     if (!origin || request.url !== frame.url || credentialOrigin(request.formAction) !== origin) throw Error("当前网页或表单地址不匹配，未填写密码");
     if (require("./rea-browser-webcontents.cjs").browserState(c)?.agentActive === true) throw Error("请在手动浏览时选择密码");
@@ -50,7 +54,7 @@ function install(electron, { getStore, authentication }) {
       cancel(bound.c); const state = { ...bound, ticket: randomUUID(), at: Date.now(), controller: new AbortController() };
       tickets.set(bound.c, state);
       try {
-        const result = await getStore().passwordChoices({ origin: bound.origin });
+        const result = await getStore(bound.c).passwordChoices({ origin: bound.origin });
         if (!current(state)) throw Error("网页已变化，请重新选择密码");
         state.revision = result.revision; state.ids = new Set(result.accounts.map(r => r.id));
         return { ...result, ticket: state.ticket, origin: bound.origin };
@@ -65,7 +69,7 @@ function install(electron, { getStore, authentication }) {
       if (!current(state)) throw Error("网页已变化，未填写密码");
       await authentication.authenticate(bound.c, state.controller.signal);
       if (!current(state) || state.controller.signal.aborted) throw Error("网页已变化，未填写密码");
-      const result = await getStore().credential({ id: request.id, revision: request.revision, origin: bound.origin });
+      const result = await getStore(bound.c).credential({ id: request.id, revision: request.revision, origin: bound.origin });
       if (!current(state)) throw Error("网页已变化，未填写密码");
       return { ...result, origin: bound.origin, formAction: bound.formAction };
     } finally { if (tickets.get(bound.c) === state) cancel(bound.c); }

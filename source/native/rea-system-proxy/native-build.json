@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "component": "chatnpd-system-proxy",
+  "preparedAt": "2026-11-03T01:31:35.168Z",
+  "source": "main.swift",
+  "binary": "REA System Proxy",
+  "sourceSha256": "5c481d8be9a23ebfe1006972dea94aead4c540df76dd8d5a0dc9e6fb7b7dda77",
+  "buildScriptSha256": "7fc839bf9c93ec6ed780972338fb7fc6748362668d90425a58ebb93dda875f05",
+  "binarySha256": "c537b1f825d3bdba7635407099ee3427b3b1c2f7ec75ab50d28bbafe9da05b00",
+  "binaryBytes": 85056,
+  "compilerPath": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+  "compiler": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
+  "target": "arm64-apple-macosx13.3",
+  "sdk": "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+  "signingIdentifier": "com.miaoyijun.chatnpd.system-proxy",
+  "readOnly": true,
+  "authenticationAccess": false,
+  "automaticProxyConfiguration": "explicitly unsupported",
+  "networkRequests": false
+}

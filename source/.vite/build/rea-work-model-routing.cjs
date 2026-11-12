@@ -24,7 +24,7 @@ function createWorkModelRouting({ catalog, loadDefaultSettings = () => ({}), rea
         expected = JSON.stringify(value.settings);
       }
       const { settings, key } = value;
-      return { baseUrl: settings.baseUrl, wireApi: settings.wireApi, model: settings.model, key,
+      return { baseUrl: settings.baseUrl, wireApi: settings.wireApi, model: settings.model, configurationRevision:settings.configurationRevision??null, providerRevision:settings.providerRevision??null, providerType:settings.providerType??null, protocolOrigin:settings.protocolOrigin??null, protocolCapabilities:settings.protocolCapabilities??null, maxOutputTokens:settings.maxOutputTokens??null,outputTokenParameter:settings.outputTokenParameter??null,contextWindow:settings.contextWindow??null,key,
         body: (() => { const requested = body.reasoning?.effort ?? null;
           const supported = settings.reasoningEfforts ?? [];
           const configured = reasoningForModel(settings, supported.includes(requested) ? requested : null);

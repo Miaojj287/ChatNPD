@@ -12,7 +12,7 @@ function generatePassword(length = 20) {
   return chars.join("");
 }
 function install(electron, { getStore }) {
-  let browserSession; const contents = new Set(), proposals = new Map(), listeners = new Map();
+  const browserSessions = new Set(); const contents = new Set(), proposals = new Map(), listeners = new Map();
   function cancel(c) { const state = proposals.get(c); if (!state) return; state.allowed = false; state.password = ""; clearTimeout(state.timer); state.controller.abort(); proposals.delete(c); }
   function current(state) {
     return !isClosing() && state.allowed && proposals.get(state.c) === state && !state.c.isDestroyed() &&
@@ -20,11 +20,15 @@ function install(electron, { getStore }) {
       require("./rea-browser-webcontents.cjs").browserState(state.c)?.agentActive !== true;
   }
   function patch(s) {
-    if (s !== electron.session.fromPartition(PARTITION) || browserSession) return;
-    browserSession = s; s.registerPreloadScript({ type: "frame", filePath: path.join(__dirname, "rea-password-lifecycle-preload.cjs") });
+    if (!require("./rea-browser-profiles.cjs").isBrowserSession(s) || browserSessions.has(s)) return;
+    browserSessions.add(s); s.registerPreloadScript({ type: "frame", filePath: path.join(__dirname, "rea-password-lifecycle-preload.cjs") });
+    require("./rea-profile-service-lifecycle.cjs").registerProfileCleanup(s, () => {
+      browserSessions.delete(s);
+      for (const c of [...contents]) if (c.session === s) { cancel(c); listeners.get(c)?.(); listeners.delete(c); contents.delete(c); }
+    });
   }
   function watch(c) {
-    patch(c.session); if (c.session !== browserSession || contents.has(c)) return; contents.add(c);
+    patch(c.session); if (!browserSessions.has(c.session) || contents.has(c)) return; contents.add(c);
     const nav = (_event, url, _inPlace, mainFrame) => { if (mainFrame && credentialOrigin(url) !== proposals.get(c)?.origin) cancel(c); };
     const destroy = () => { cancel(c); contents.delete(c); listeners.delete(c); };
     c.on("did-start-navigation", nav); c.once("destroyed", destroy);
@@ -32,7 +36,7 @@ function install(electron, { getStore }) {
   }
   function bind(event, request) {
     const c = event.sender, frame = event.senderFrame, origin = credentialOrigin(frame?.url);
-    if (isClosing() || c.isDestroyed() || !contents.has(c) || c.session !== browserSession || !frame || frame.parent != null || frame !== c.mainFrame ||
+    if (isClosing() || c.isDestroyed() || !contents.has(c) || !browserSessions.has(c.session) || !frame || frame.parent != null || frame !== c.mainFrame ||
         !origin || request.url !== frame.url || credentialOrigin(request.formAction) !== origin ||
         require("./rea-browser-webcontents.cjs").browserState(c)?.agentActive === true) throw Error("网页或表单已变化，无法处理密码");
     return { c, origin, url: frame.url };
@@ -46,7 +50,7 @@ function install(electron, { getStore }) {
     const state = { ...bound, username: request.username, password: request.password, allowed: true, controller: new AbortController() };
     proposals.set(bound.c, state); state.timer = setTimeout(() => cancel(bound.c), 120000); state.timer.unref?.();
     try {
-      const proposal = await getStore().passwordProposal(state);
+      const proposal = await getStore(bound.c).passwordProposal(state);
       if (!current(state)) return { saved: false, cancelled: true };
       if (proposal.unchanged) return { saved: false, unchanged: true };
       const parent = electron.BrowserWindow.fromWebContents(bound.c.hostWebContents ?? bound.c);
@@ -59,7 +63,7 @@ function install(electron, { getStore }) {
         buttons: zh ? ["暂不", update ? "更新" : "保存"] : ["Not now", update ? "Update" : "Save"],
         defaultId: 1, cancelId: 0, noLink: true, signal: state.controller.signal });
       if (answer.response !== 1 || !current(state)) return { saved: false, cancelled: true };
-      return await getStore().savePasswordProposal({ ...proposal, origin: state.origin, username: state.username, password: state.password }, () => current(state));
+      return await getStore(bound.c).savePasswordProposal({ ...proposal, origin: state.origin, username: state.username, password: state.password }, () => current(state));
     } catch {
       if (current(state)) {
         const parent = electron.BrowserWindow.fromWebContents(bound.c.hostWebContents ?? bound.c);

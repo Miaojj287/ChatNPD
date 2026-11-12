@@ -43,7 +43,8 @@ function checkProgram(program) {
 }
 
 function collectDynamicContent(event, wireApi) {
-  const extras = ["source_format", "view_state", "source_message_id", "source_message_status", "source_safe_urls", "source_content_references"];
+  const extras = ["source_format", "view_state", "source_message_id", "source_message_status", "source_safe_urls", "source_content_references",
+    "conversation_context_citation_metadata", "conversation_context_citation_metadata_status", "pca_source_filter_mask", "skill_name", "skill_id", "skill_plugin_id", "skill_plugin_name"];
   const nativeFields = ["contentReferences", "content_references", "model_dil_v2", "model_dil", "dil", "prebuiltWidget"];
   const hasFields = node => record(node) && nativeFields.some(key => Object.hasOwn(node, key));
   const hasEnvelope = node => record(node) && (record(own(node, "metadata")) || hasFields(node) || hasFields(own(node, "metadata")));

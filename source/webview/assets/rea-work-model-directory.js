@@ -3,14 +3,27 @@ import { XVt as reactRuntime } from "./app-shared-2cae01273bae.js";
 // Reuse the original model menu and its selection callbacks. Only its local
 // provider catalogue changes; thread, power and navigation behaviour stay owned
 // by the original caller.
+// Catalogue load failures are shared with the model menu footer so it can show
+// the original "Could not load models" state and a retry action.
+const directoryStatus = { error: false, listeners: new Set() };
+function setDirectoryError(value) {
+  if (directoryStatus.error === value) return;
+  directoryStatus.error = value;
+  for (const listener of directoryStatus.listeners) listener();
+}
+function subscribeDirectoryStatus(listener) { directoryStatus.listeners.add(listener); return () => directoryStatus.listeners.delete(listener); }
+export function useWorkModelDirectoryLoadFailed() {
+  return reactRuntime().useSyncExternalStore(subscribeDirectoryStatus, () => directoryStatus.error);
+}
+export function retryWorkModelDirectory() { globalThis.dispatchEvent(new Event("chatnpd:model-catalog-changed")); }
 export function useWorkModelDirectory(models, options) {
   const React = reactRuntime(), api = globalThis.electronBridge?.reaChatProviders;
   const [catalog, setCatalog] = React.useState(null);
   React.useEffect(() => {
     let active = true;
-    const refresh = () => void api?.list?.().then(value => { if (active) setCatalog(value); }).catch(() => {});
+    const refresh = () => void api?.list?.().then(value => { if (active) { setCatalog(value); setDirectoryError(false); } }).catch(() => { if (active) setDirectoryError(true); });
     refresh();
-    const dispose = globalThis.electronBridge?.reaChat?.onEvent?.(event => { if (event.type === "model-catalog" && active) setCatalog(event.catalog); });
+    const dispose = globalThis.electronBridge?.reaChat?.onEvent?.(event => { if (event.type === "model-catalog" && active) { setCatalog(event.catalog); setDirectoryError(false); } });
     globalThis.addEventListener("chatnpd:model-catalog-changed", refresh);
     return () => { active = false; dispose?.(); globalThis.removeEventListener("chatnpd:model-catalog-changed", refresh); };
   }, [api]);

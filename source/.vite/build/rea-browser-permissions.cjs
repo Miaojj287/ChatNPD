@@ -214,8 +214,11 @@ function createBroker({ file, getSystemAccess = () => "unknown", openSystemSetti
 
 function install(electron, home) {
   const { app, session, ipcMain, BrowserWindow, systemPreferences, shell } = electron;
-  const settingsSessions = new Set(), observed = new Map(), pageInfo = new Map();
-  let broker, browserSession;
+  const nativeContract = require("./rea-browser-permission-native.cjs");
+  const nativePermissions = nativeContract.hasNativePermissionContract();
+  const disposeCapability = nativeContract.installCapability(electron, nativePermissions);
+  const profiles = require("./rea-browser-profiles.cjs");
+  const settingsSessions = new Set(), observed = new Map(), pageInfo = new Map(), browserSessions = new Set(), brokers = new Map();
   function notifyQueries() {
     for (const contents of observed.keys()) {
       if (contents.isDestroyed()) continue;
@@ -225,21 +228,29 @@ function install(electron, home) {
     }
   }
   electron.protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
-  function getBroker() {
-    return broker ??= createBroker({ file: path.join(home, "browser-site-permissions", "settings.json"),
+  function getBroker(s) {
+    const id = profiles.profileIdForSession(s);
+    if (!id) throw Error("此页面不属于浏览器资料");
+    profiles.getProfile(id);
+    if (brokers.has(id)) return brokers.get(id);
+    const broker = createBroker({ file: path.join(profiles.dataHomeForSession(s, home), "browser-site-permissions", "settings.json"),
       getSystemAccess: type => systemPreferences.getMediaAccessStatus(type),
       onChanged: notifyQueries,
       openSystemSettings: type => {
         const name = type === "camera" ? "Camera" : "Microphone";
         shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${name}`); return true;
       } });
+    brokers.set(id, broker);
+    require("./rea-profile-service-lifecycle.cjs").registerProfileCleanup(s, () => { broker.dispose(); brokers.delete(id); });
+    return broker;
   }
-  require("./rea-browsing-data.cjs").setPermissionReset((included, excluded, range) => getBroker().resetAll(included, excluded, range));
+  require("./rea-browsing-data.cjs").setPermissionReset((included, excluded, range, s) => getBroker(s).resetAll(included, excluded, range));
   function patchSession(s) {
-    if (s === session.fromPartition(BROWSER) && !browserSession) {
-      browserSession = s;
+    if (profiles.isBrowserSession(s) && !browserSessions.has(s)) {
+      browserSessions.add(s);
+      if (!nativePermissions) {
       s.registerPreloadScript({ type: "frame", filePath: path.join(__dirname, "rea-browser-permission-query-preload.cjs") });
-      const b = getBroker(), request = s.setPermissionRequestHandler.bind(s), check = s.setPermissionCheckHandler.bind(s);
+      const b = getBroker(s), request = s.setPermissionRequestHandler.bind(s), check = s.setPermissionCheckHandler.bind(s);
       let originalRequest, originalCheck;
       s.setPermissionPromptHandler = handler => b.setPromptHandler(handler);
       s.setPermissionRequestHandler = handler => {
@@ -254,8 +265,16 @@ function install(electron, home) {
         check((contents, permission, securityOrigin, details = {}) => permissionTypes(permission, details)
           ? b.check(contents, permission, securityOrigin, details) : originalCheck?.(contents, permission, securityOrigin, details) === true);
       };
+      }
     }
-    if (settingsSessions.has(s) || s !== session.fromPartition(SETTINGS) && s !== browserSession) return;
+    if (settingsSessions.has(s)) return;
+    if (!browserSessions.has(s)) {
+      const basename = path.basename(s.getStoragePath?.() ?? s.storagePath ?? "");
+      const match = basename.match(/^codex-site-settings(?:-([0-9a-f-]{36}))?$/);
+      if (!match) return;
+      const id = match[1] ?? "default";
+      try { profiles.getProfile(id); profiles.registerProfileSession(s, id, { kind: "site-settings" }); } catch { return; }
+    }
     settingsSessions.add(s);
     s.registerPreloadScript({ type: "frame", filePath: path.join(__dirname, "rea-site-settings-preload.cjs") });
     s.protocol.handle(SCHEME, request => {
@@ -269,8 +288,10 @@ function install(electron, home) {
   }
   function patchContents(contents) {
     patchSession(contents.session);
-    if (contents.session !== browserSession || observed.has(contents)) return;
-    observed.set(contents, getBroker().observe(contents));
+    // The original browser owns prompts, PermissionStatus and page information.
+    if (nativePermissions) return;
+    if (!browserSessions.has(contents.session) || observed.has(contents)) return;
+    observed.set(contents, getBroker(contents.session).observe(contents));
     contents.once("destroyed", () => observed.delete(contents));
     contents.showPageInfoDialog ??= ({ siteUrl, anchorBounds } = {}) => {
       if (contents.isDestroyed() || isClosing()) return false;
@@ -285,7 +306,7 @@ function install(electron, home) {
       const y = Math.max(area.y, Math.min(area.y + area.height - height, (anchorBounds?.y ?? base.y + 40) + (anchorBounds?.height ?? 24)));
       const popup = new BrowserWindow({ parent, x: Math.round(x), y: Math.round(y), width, height,
         show: false, frame: false, resizable: false, minimizable: false, maximizable: false, skipTaskbar: true,
-        backgroundColor: "#ffffff", webPreferences: { session: browserSession, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+        backgroundColor: "#ffffff", webPreferences: { session: contents.session, sandbox: true, contextIsolation: true, nodeIntegration: false } });
       const url = `${BASE}siteDetails?site=${encodeURIComponent(site)}&embedding=${encodeURIComponent(site)}&compact=1`;
       let closed = false;
       const cleanup = () => {
@@ -311,7 +332,14 @@ function install(electron, home) {
     const info = [...pageInfo.values()].find(p => p.window.webContents === event.sender);
     if (event.sender.getType() === "window" && (!info || info.url !== frame.url || info.target.isDestroyed() || origin(info.target.getURL()) !== info.site)) throw Error("Website info target changed");
     if (site != null && origin(site) !== site || embedding != null && origin(embedding) !== embedding) throw Error("Invalid website origin");
-    const b = getBroker();
+    const b = getBroker(event.sender.session);
+    const snapshot = () => ({ ...b.snapshot(site, embedding), legacyOnly: nativePermissions,
+      ...(nativePermissions ? { notice: "这里只保留旧网站权限记录。当前权限以原生网站设置为准，旧记录未自动迁入或生效。" } : {}) });
+    if (nativePermissions) {
+      if (request?.type === "reset") { if (site == null) b.resetAll(); else b.reset(site, embedding); }
+      else if (request?.type !== "list") throw Error("旧权限记录仅支持查看和删除；请在原生网站设置中修改当前权限");
+      return snapshot();
+    }
     if (request?.type === "clear-site-data" && site != null && embedding === site) {
       const parent = BrowserWindow.fromWebContents(event.sender.hostWebContents ?? event.sender);
       const answer = await electron.dialog.showMessageBox(parent, { type: "question", title: "删除网站数据",
@@ -320,7 +348,7 @@ function install(electron, home) {
       if (answer.response !== 1) return { ...b.snapshot(site, embedding), dataCleared: false };
       if (isClosing() || event.sender.isDestroyed() || event.senderFrame !== frame || frame.url !== u.href ||
           info && (info.target.isDestroyed() || origin(info.target.getURL()) !== info.site)) throw Error("网站已变化，请重新打开网站信息");
-      await browserSession.clearData({ dataTypes: ["cookies", "siteData", "cache"], origins: [site], timeRange: "allTime" });
+      await profiles.resolveProfileSession(profiles.profileIdForSession(event.sender.session)).clearData({ dataTypes: ["cookies", "siteData", "cache"], origins: [site], timeRange: "allTime" });
       return { ...b.snapshot(site, embedding), dataCleared: true };
     }
     if (request?.type === "set") b.set(site, embedding, request.permission, request.decision);
@@ -330,9 +358,9 @@ function install(electron, home) {
   });
   ipcMain.handle(QUERY_CHANNEL, (event, permission) => {
     const frame = event.senderFrame;
-    if (isClosing() || event.sender.isDestroyed() || event.sender.session !== browserSession ||
+    if (nativePermissions || isClosing() || event.sender.isDestroyed() || !browserSessions.has(event.sender.session) ||
         !frame || !origin(frame.url) || !QUERY_TYPES.has(permission)) throw Error("Invalid website permission query owner");
-    return getBroker().query(event.sender, permission, frame.url);
+    return getBroker(event.sender.session).query(event.sender, permission, frame.url);
   });
   app.on("session-created", patchSession);
   app.on("web-contents-created", (_event, contents) => patchContents(contents));
@@ -341,7 +369,8 @@ function install(electron, home) {
     for (const contents of electron.webContents.getAllWebContents()) patchContents(contents);
   });
   ownCleanup(() => {
-    broker?.dispose(); for (const cleanup of observed.values()) cleanup(); observed.clear();
+    disposeCapability();
+    for (const broker of brokers.values()) broker.dispose(); brokers.clear(); for (const cleanup of observed.values()) cleanup(); observed.clear(); browserSessions.clear();
     for (const info of [...pageInfo.values()]) info.close();
     for (const s of settingsSessions) s.protocol.unhandle(SCHEME);
     ipcMain.removeHandler(CHANNEL);

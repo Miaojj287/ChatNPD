@@ -11,10 +11,13 @@ const names = { dingtalk: "钉钉", wecom: "企业微信" };
 
 function McpSettings() {
   const React = reactRuntime(), jsx = jsxRuntime(), location = useLocation(), navigate = useNavigate();
-  const candidate = new URLSearchParams(location.search).get("preset");
+  const params = new URLSearchParams(location.search);
+  const candidate = params.get("preset");
   const preset = Object.hasOwn(names, candidate) ? candidate : null;
-  const server = new URLSearchParams(location.search).get("server");
+  const server = params.get("server");
   const selectedKey = !preset && typeof server === "string" && server.length > 0 && server.length <= 200 && !/[\0\r\n]/.test(server) ? server : null;
+  const auth = params.get("auth");
+  const authorizationName = !preset && !selectedKey && typeof auth === "string" && auth.length > 0 && auth.length <= 200 && !/[\0\r\n]/.test(auth) ? auth : null;
   const { selectedHostId } = useMcpHost();
   const hostId = selectedHostId ?? "local";
   const fromPlugins = location.state?.chatnpdMcpFromPlugins === true;
@@ -51,7 +54,7 @@ function McpSettings() {
       : jsx.jsxs(React.Fragment, { children: [
         jsx.jsx("p", { className: "mb-4 text-sm text-secondary", children: `${names[preset]}企业应用连接默认停用。填写应用凭据与 Agent ID 后保存，再在插件页开启；可用权限由平台授权决定。` }),
         jsx.jsx(ReaMcpSection, { creation, hostId: "local", cwd: null, searchQuery: "", useActiveWorkspaceRoot: false }, preset),
-      ] }) : jsx.jsx(ReaMcpSection, { creation, hostId: selectedKey ? "local" : hostId, cwd: null, searchQuery: "", useActiveWorkspaceRoot: !selectedKey && hostId === "local" }, selectedKey ?? hostId),
+      ] }) : jsx.jsx(ReaMcpSection, { creation, hostId: selectedKey || authorizationName ? "local" : hostId, cwd: null, searchQuery: authorizationName ?? "", useActiveWorkspaceRoot: !selectedKey && !authorizationName && hostId === "local" }, selectedKey ?? authorizationName ?? hostId),
   });
 }
 const initialize = lazyInitialize(() => { initializeRouter(); initializeLayout(); initializeSettings(); initializePlugins(); initializeReaMcpSection(); });

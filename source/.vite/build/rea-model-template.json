@@ -12,10 +12,9 @@
       ],
       "supports_image_detail_original": false,
       "truncation_policy": {
-        "mode": "bytes",
+        "mode": "tokens",
         "limit": 10000
       },
-      "supports_parallel_tool_calls": false,
       "tool_mode": null,
       "multi_agent_version": null,
       "multi_agent_reasoning_effort": null,

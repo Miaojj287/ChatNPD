@@ -65,7 +65,7 @@ function createChatToolClientPool({ home, readConnection, makeClient, watch = tr
         kind: configured.kind, origin: configured.origin ?? null,
         toolFilters: { enabledTools: Array.isArray(configured.entry.enabled_tools) ? [...configured.entry.enabled_tools] : null, disabledTools: Array.isArray(configured.entry.disabled_tools) ? [...configured.entry.disabled_tools] : [] } };
       entries.set(key, entry);
-      try { entry.client = makeClient(configured, () => assertEntry(entry), { chatId }); }
+      try { entry.client = makeClient(configured, () => assertEntry(entry), { chatId, serverName }); }
       catch (error) { entries.delete(key); throw error; }
     }
     return entry;
@@ -77,19 +77,23 @@ function createChatToolClientPool({ home, readConnection, makeClient, watch = tr
     const abort = () => { if (entry.active === token && entry.busyToken === token) void retire(entry, fail("ABORTED", "运行中的工具操作已停止，原工具会话已释放；没有自动重试")); };
     signal?.addEventListener("abort", abort, { once: true });
     const assertLease = () => { checkAbort(signal); if (entry.active !== token) throw fail("MCP_LEASE", "本回合工具租约已结束"); assertEntry(entry); };
-    async function run(method, args, operationSignal) {
+    async function run(method, args, operationSignal, callContext) {
       assertLease(); if (entry.busy) throw fail("MCP_BUSY", "当前工具已有调用在进行，不会并发修改同一运行时");
       entry.busy = true; entry.busyToken = token;
       const combined = AbortSignal.any([entry.controller.signal, ...(signal ? [signal] : []), ...(operationSignal ? [operationSignal] : [])]);
-      try { const value = await entry.client[method](...args, combined); assertLease(); return value; }
+      let live=true;
+      const scoped=["call","readResource"].includes(method)&&callContext?Object.freeze({...callContext,chatId:entry.chatId,serverName:entry.serverName,turnRequestId:options.requestId,
+        generation:entry.generation,connectionRevision:entry.revision,
+        assertCurrent:()=>{if(!live||entry.busyToken!==token)throw fail("MCP_CALL_ENDED","原工具调用已结束");checkAbort(combined);assertLease();callContext.assertCurrent?.();callContext.budget?.assertCurrent();}}):undefined;
+      try { const value = await entry.client[method](...args, combined, scoped); assertLease(); return value; }
       catch (error) { if (method === "refreshDescriptions" || combined.aborted || broken.has(error?.code) || entry.client?.status?.().closed) void retire(entry, error); throw error; }
-      finally { if (entry.busyToken === token) { entry.busy = false; entry.busyToken = null; } }
+      finally { live=false;if (entry.busyToken === token) { entry.busy = false; entry.busyToken = null; } }
     }
     return Object.freeze({ generation: entry.generation, connectionRevision: entry.revision, toolFilters: entry.toolFilters,
       assertCurrent: assertLease,
       descriptions: operationSignal => run("refreshDescriptions", [], operationSignal),
-      call: (name, args, operationSignal) => run("call", [name, args], operationSignal),
-      readResource: (uri, operationSignal) => run("readResource", [uri], operationSignal),
+      call: (name, args, operationSignal, callContext) => run("call", [name, args], operationSignal, callContext),
+      readResource: (uri, operationSignal, callContext) => run("readResource", [uri], operationSignal, callContext),
       readCatalog: (method, params, operationSignal) => run("readCatalog", [method, params], operationSignal),
       sanitize: value => { assertLease(); return entry.client.sanitize(value); },
       release() { signal?.removeEventListener("abort", abort); if (entry.active !== token) return; if (entry.busyToken === token) void retire(entry, fail("MCP_LEASE", "未完成的工具租约已结束，结果未确认")); entry.active = null; },
@@ -110,8 +114,21 @@ function createChatToolClientPool({ home, readConnection, makeClient, watch = tr
     const guard = () => { checkAbort(combined); if (!active || entry.busyToken !== token) throw fail("MCP_APP_SESSION_CHANGED", "本次插件页面操作已结束"); assertEntry(entry); };
     const invoke = async (method, args) => { guard(); const result = await entry.client[method](...args, combined); guard(); return result; };
     try { return await operation(Object.freeze({ toolFilters: entry.toolFilters,
-      descriptions: () => invoke("refreshDescriptions", []), call: (name, args) => invoke("call", [name, args]),
-      readResource: uri => invoke("readResource", [uri]), readCatalog: (method, params) => invoke("readCatalog", [method, params]),
+      descriptions: () => invoke("refreshDescriptions", []), call: async(name,args,callContext)=>{
+        guard();
+        if(callContext!=null&&(typeof callContext!=="object"||typeof callContext.assertCurrent!=="function"||typeof callContext.budget?.assertCurrent!=="function"))throw fail("MCP_APP_CALL_CONTEXT","插件页面信息请求缺少本次操作归属");
+        const scoped=callContext==null?undefined:Object.freeze({...callContext,chatId:entry.chatId,serverName:entry.serverName,generation:entry.generation,connectionRevision:entry.revision,
+          assertCurrent:()=>{guard();callContext.assertCurrent();callContext.budget.assertCurrent();},sanitize:value=>{guard();return entry.client.sanitize(value);}});
+        scoped?.assertCurrent();const result=await entry.client.call(name,args,combined,scoped);guard();scoped?.assertCurrent();return result;
+      },
+      readResource: async(uri,operationSignal,callContext)=>{
+        guard();checkAbort(operationSignal);
+        if(callContext!=null&&(typeof callContext!=="object"||typeof callContext.assertCurrent!=="function"||typeof callContext.budget?.assertCurrent!=="function"))throw fail("MCP_APP_CALL_CONTEXT","插件页面资源信息请求缺少本次操作归属");
+        const readSignal=operationSignal?AbortSignal.any([combined,operationSignal]):combined;
+        const scoped=callContext==null?undefined:Object.freeze({...callContext,chatId:entry.chatId,serverName:entry.serverName,generation:entry.generation,connectionRevision:entry.revision,
+          assertCurrent:()=>{guard();checkAbort(readSignal);callContext.assertCurrent();callContext.budget.assertCurrent();},sanitize:value=>{guard();checkAbort(readSignal);return entry.client.sanitize(value);}});
+        scoped?.assertCurrent();const result=await entry.client.readResource(uri,readSignal,scoped);guard();checkAbort(readSignal);scoped?.assertCurrent();return result;
+      }, readCatalog: (method, params) => invoke("readCatalog", [method, params]),
       registerResourceOwner: (ownerId, notify, failure) => { guard(); entry.client.registerResourceOwner(ownerId, notification => { assertEntry(entry); notify(notification); }, error => { if (entries.get(entry.key) === entry) failure?.(error); }); },
       subscribeResource: (ownerId, uri) => invoke("subscribeResource", [ownerId, uri]),
       unsubscribeResource: (ownerId, uri) => invoke("unsubscribeResource", [ownerId, uri]),

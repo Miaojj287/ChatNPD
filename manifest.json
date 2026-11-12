@@ -1,19 +1,19 @@
 {
   "app": "ChatNPD.app",
   "bundleId": "com.miaoyijun.chatnpd",
-  "asarSha256": "3e7e1f4165208093949f81ecc09a3b58601389ce9e6b7fd9250e72b4679e3138",
-  "electronSha256": "e29a73897fbb5104c75f27a84637bc42ca4b2dcfea6e90aa537740d9313e276d",
-  "cliSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e",
-  "mobileAdapterSha256": "101deb6dc80229e0cfbefd1406db3ca4ee6f3c54b9a2baa71e990736eb63b594",
+  "asarSha256": "4a198423903fb56f4a021671b1cd020633abccba2b0f0f07046c368205d7139b",
+  "electronSha256": "b5698d08ea51a819403dadddafc053c4714a2c27c84bc0cc0faefad2757bb8f0",
+  "cliSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e",
+  "mobileAdapterSha256": "501c185bc70acbb7d2dcb8ffb465f3644395ad38e7e425852f5e2b7f9dad22f1",
   "iconSha256": "aba16029b5c7417a4faabcfef4c54be7b80ee25d68ff969ad66c4159e325dd9f",
-  "packagedAt": "2026-11-01T16:58:06.040Z",
+  "packagedAt": "2026-11-12T11:01:56.002Z",
   "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c",
   "channelCryptoHelperSha256": "2b4f367f7437302cb232f35fabb803135660098927670833d44dc061f97ba2fe",
   "signedRuntimeIdentities": [
     {
       "bundle": "codex-cli/CodexCLI.app",
       "metadataSha256": "c40b0e6b87b94ef5a232ab8312678c5db2156428f57c3f3d6c32525373be7f59",
-      "executableSha256": "a04752e4d46a4d89e53e6f61c59c5349a638c8ce172ffbf391fd482b4d902a4e"
+      "executableSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e"
     },
     {
       "bundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
@@ -21,5 +21,47 @@
       "executableSha256": "47ad8bdd901e4e55de649c319e8590eda3308f5f69c11d75486e13bd90bedeb7"
     }
   ],
-  "mobileChatHistoryAdapterSha256": "051a0b3c01775b4f5411c23a8279f6929ac5b8c0359293be0904def0a227545d"
+  "mobileChatHistoryAdapterSha256": "051a0b3c01775b4f5411c23a8279f6929ac5b8c0359293be0904def0a227545d",
+  "downloadFileIconHelperSha256": "084dc2b8582e58454377b3bb5a330ed257edce57393b81b99d8dbc584e2be7b2",
+  "safeStorageHelperSha256": "7e81a2c1a1322f6cda15f719aebe34437c1c710fc37fe5c18ad25b4548066524",
+  "originalRuntime": {
+    "version": "156.0.8078.48",
+    "frameworkSha256": "c9fb4dc95be974c6fe28782468295ef4c996e0ec83313f4c4533485ab23af16e",
+    "launcherSha256": "68e82baebb4d6a8ec2b7f1c8a0cb3b4fec473c8acf9f21f3ffa6497a6ae9d416",
+    "entryAlignment": {
+      "nameChanged": false,
+      "launcherChanged": false,
+      "runtime": "Contents/MacOS/ChatGPT",
+      "originalCodeRetained": true,
+      "profileChanged": false,
+      "controlsChanged": false,
+      "nativeMissingApiRepaired": false,
+      "diagnosticPathRestored": true
+    },
+    "integrity": {
+      "originalFrameworkSha256": "317689e7db4e669bc796ab829396049f28663c00bec3536ca45900cae9987d93",
+      "integrityDigest": "da14d3562327d7aca6aa2a1493d24c2b47610567d164c1313235cef411589f60",
+      "headerSha256": "a3e2a571a9981d4741ffb36848533c90ac2edd6a89f53ae869c98d772b90ecc3",
+      "controls": "0101",
+      "exactMetadataBytes": 32,
+      "code": [
+        {
+          "section": "__text",
+          "bytes": 224607472,
+          "sha256": "b2075a9d92a843a884480d469e573a05f920ea66fbc37b81d74996e06686fbaf"
+        },
+        {
+          "section": "__stubs",
+          "bytes": 20688,
+          "sha256": "d415470460010923bf3feadf2c2935586a0b07cf8d31e6939da4b829685feef4"
+        }
+      ],
+      "originalFusesRetained": true,
+      "signaturePending": false,
+      "sourceModified": false
+    }
+  },
+  "runtimeExecutable": "ChatGPT",
+  "systemProxyHelperSha256": "c537b1f825d3bdba7635407099ee3427b3b1c2f7ec75ab50d28bbafe9da05b00",
+  "chromeProfileHelperSha256": "93f1794070316eaeee1e02ad03ef2cef6e2b523ba730c571d51db7f59bf71f8b"
 }

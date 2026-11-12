@@ -1,5 +1,6 @@
 import originalCss from "./rea-chat-legacy-styles.js";
 import { copyCurrentNativeNode } from "./rea-chat-native-node-copy.js";
+import { nativeRuntimeFeedback, nativeRuntimeFeedbackKey, watchNativeResourceErrors } from "./rea-chat-native-runtime-feedback.js";
 
 const MAX_BYTES = 1048576;
 const ROOT_STATE = "dil:legacy:root";
@@ -51,13 +52,16 @@ export function createOriginalLegacyContent({ React, createActionHandlers }) {
   const h = React.createElement;
   return function OriginalLegacyContent({ reference, theme = "light", streaming = false, isCurrent,
     onAction, confirmIssueNewTurn, canOpenUrl, persistState, onRegisterSnapshot,
-    onLoad, onStateMutation, onError, disableExternalMedia = true }) {
+    onLoad, onStateMutation, onError, onRuntimeEvent, disableExternalMedia = true }) {
     const [original, setOriginal] = React.useState(null);
     const [failure, setFailure] = React.useState(null);
     const [actionFailure, setActionFailure] = React.useState(null);
+    const [runtimeFailures, setRuntimeFailures] = React.useState([]);
+    const failureKeys = React.useRef(new Set()), container = React.useRef(null);
+    const identity = `${reference?.id ?? ''}:${reference?.revision ?? ''}:${JSON.stringify(reference?.legacy ?? null)}`;
     const options = React.useRef({});
     options.current = { reference, isCurrent, onAction, confirmIssueNewTurn, canOpenUrl, persistState,
-      onRegisterSnapshot, onLoad, onStateMutation, onError };
+      onRegisterSnapshot, onLoad, onStateMutation, onError, onRuntimeEvent, identity };
     const imperative = React.useRef(null);
     const renderedNode = React.useRef(null);
     const embeddedIds = React.useRef(new Set());
@@ -80,6 +84,20 @@ export function createOriginalLegacyContent({ React, createActionHandlers }) {
       return [...types];
     }, [rawText]);
     const current = () => options.current.isCurrent?.() === true;
+    const currentIdentity = () => options.current.identity === identity && current();
+    const reportRuntimeFailure = React.useCallback(input => {
+      if (options.current.identity !== identity || options.current.isCurrent?.() !== true) return;
+      const value = nativeRuntimeFeedback(input, { reference: options.current.reference });
+      if (!value) return;
+      const key = nativeRuntimeFeedbackKey(value);
+      if (failureKeys.current.has(key) || failureKeys.current.size >= 32) return;
+      failureKeys.current.add(key);
+      setRuntimeFailures(rows => [...rows, value].slice(-32));
+      try { Promise.resolve(options.current.onRuntimeEvent?.(value)).catch(() => {}); } catch {}
+    }, [identity]);
+    React.useEffect(() => { failureKeys.current.clear(); setRuntimeFailures([]); }, [identity]);
+    React.useEffect(() => watchNativeResourceErrors(container.current, {
+      isCurrent: currentIdentity, onFailure: reportRuntimeFailure }), [identity, original, reportRuntimeFailure]);
     const readSavedRoot = () => {
       const saved = options.current.persistState?.getItem(ROOT_STATE);
       if (typeof saved !== "string") return reference?.viewState?.root ?? reference?.initialState ?? {};
@@ -131,7 +149,7 @@ export function createOriginalLegacyContent({ React, createActionHandlers }) {
         return options.current.onAction(action);
       },
       isCurrent: () => options.current.isCurrent?.() === true,
-      confirmIssueNewTurn: query => options.current.confirmIssueNewTurn?.(query) ?? false,
+      confirmIssueNewTurn: (query, request) => options.current.confirmIssueNewTurn?.(query, request) ?? false,
       canOpenUrl: url => typeof options.current.canOpenUrl === "function"
         ? options.current.canOpenUrl(url, options.current.reference?.safeUrls ?? []) === true
         : options.current.reference?.safeUrls?.includes(url) === true,
@@ -191,19 +209,28 @@ export function createOriginalLegacyContent({ React, createActionHandlers }) {
       options.current.onStateMutation?.(event);
     }, []);
     const handleError = React.useCallback(error => {
+      if (options.current.identity !== identity || !current()) return;
       const message = error?.message ?? "旧动态内容无法显示";
       if (error?.code === "NATIVE_NODE_COPY" || message.startsWith("此动态操作暂未连接") || message.startsWith("当前聊天已改变")) setActionFailure(message);
-      else { release(); setFailure(message); options.current.onError?.(error); }
-    }, []);
+      else { reportRuntimeFailure({ kind: "node-error", stage: "render_error", component: "legacy-root" }); release(); setFailure(message); options.current.onError?.(error); }
+    }, [identity, reportRuntimeFailure]);
+    const handleSoftFailure = React.useCallback(event => {
+      // Original errorMode=soft applies its own prop fallback/action no-op or
+      // node boundary. Preserve the root store and all successful siblings.
+      reportRuntimeFailure({ kind: "node-error", stage: event?.scope === "action-resolution" ? "callback_error" : "render_error",
+        component: "legacy-node" });
+    }, [reportRuntimeFailure]);
     if (failure || !reference?.legacy || reference.availability !== "ready") return h("div", { className: "text-text/60 text-sm", role: "status" }, failure ?? "旧动态内容暂时不可用");
     if (!original) return h("div", { className: "text-text/60 text-sm", role: "status", "aria-busy": true }, "正在加载旧动态内容…");
     if (!parsed?.widget) return h("div", { className: "text-text/60 text-sm", role: "status" }, "旧动态内容格式无法读取");
-    return h("div", { className: "my-3", "data-dil-source-message-id": reference.sourceMessageId,
+    return h("div", { ref: container, className: "my-3", "data-dil-source-message-id": reference.sourceMessageId,
       "data-chatgpt-copy-reference": reference.index >= 0 ? reference.index : undefined, "data-markdown-copy": "contents" },
       h(original.Renderer, { key: reference.id, widget: parsed.widget, initialState, theme, streaming,
         disableExternalMedia, customCss: originalCss, errorMode: "soft", supportedClientActions: actionTypes,
         onLoad: handleLoad, onStateMutation: handleMutation, onAction: handleAction, onError: handleError,
-        onSoftFailure: event => handleError(event.error ?? Error("旧动态内容节点无法显示")),
-      }), actionFailure ? h("div", { className: "mt-2 text-text/60 text-sm", role: "status" }, actionFailure) : null);
+        onSoftFailure: handleSoftFailure,
+      }), runtimeFailures.length ? h("div", { className: "mt-2 text-text/60 text-sm", role: "status", "data-native-runtime-feedback": reference.id },
+        "部分动态内容或资源未能完成。已显示的内容与控件保留。") : null,
+      actionFailure ? h("div", { className: "mt-2 text-text/60 text-sm", role: "status" }, actionFailure) : null);
   };
 }

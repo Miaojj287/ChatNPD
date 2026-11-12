@@ -3,7 +3,19 @@ const path = require("node:path");
 const { ownCleanup } = require("./rea-native-lifetime.cjs");
 const CHANNEL = "chatnpd:browser:media-state";
 const states = new WeakMap();
+function hasNativeMediaCapture() {
+  try {
+    const prototype = process._linkedBinding("electron_browser_web_contents").WebContents?.prototype;
+    // Inspect the original class, not instance methods filled by the stock
+    // web-contents adapter. Native capture state also covers streams created
+    // before a page preload, so its methods and events must keep ownership.
+    return typeof prototype?.createWebViewTransfer === "function" &&
+      ["isCapturingUserMedia", "isCapturingCamera", "isCapturingMicrophone"]
+        .every(name => typeof prototype[name] === "function");
+  } catch { return false; }
+}
 function install(electron) {
+  if (hasNativeMediaCapture()) return;
   const patchedSessions = new Set(), owned = new Set();
   function patchSession(session) {
     if (patchedSessions.has(session)) return;

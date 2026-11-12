@@ -1,6 +1,8 @@
 import { YNt as jsxRuntime, XVt as reactRuntime, T6 as Button, D6 as initializeButton,
   MN as Dialog, IN as initializeDialog, AN as initializeDialogBody, wN as DialogBody,
   EN as DialogHeader, FN as DialogTitle, TN as DialogFooter, ZN as Switch, QN as initializeSwitch } from "./app-shared-2cae01273bae.js";
+import { t as OriginalApprovalCard, n as initializeOriginalApprovalCard,
+  r as OriginalApprovalDetail } from "./composer-approval-request-card-ef55e8ccb5d5.js";
 
 function initialize() { initializeButton(); initializeDialog(); initializeDialogBody(); initializeSwitch(); }
 export function ChatToolConnections({ open, api, selected = [], disabled, onClose, onSave, onConfigure }) {
@@ -26,17 +28,18 @@ export function ChatToolConnections({ open, api, selected = [], disabled, onClos
   ]})});
 }
 
-export function ChatToolApproval({ approval, api, onResolved, disabled }) {
-  initialize();const R=reactRuntime(),J=jsxRuntime(),h=J.jsx,hs=J.jsxs;
+export function ChatToolApproval({ approval, api, onResolved, disabled, isCurrent }) {
+  initializeOriginalApprovalCard();const R=reactRuntime(),J=jsxRuntime(),h=J.jsx;
   const [busy,setBusy]=R.useState(false),[error,setError]=R.useState("");
   R.useEffect(()=>{setBusy(false);setError("")},[approval?.token]);
   if(!approval)return null;
-  const decide=async approved=>{if(busy)return;setBusy(true);setError("");try{await api.respondToolApproval({token:approval.token,approved});onResolved(approval.token)}catch(e){setError(e.message??"操作确认已结束");onResolved(approval.token)}finally{setBusy(false)}};
-  return h(Dialog,{open:true,onOpenChange:value=>{if(!value&&!busy)void decide(false)},size:"wide",children:hs(DialogBody,{className:"gap-4",children:[
-    h(DialogHeader,{title:h(DialogTitle,{children:"允许这次插件操作？"}),subtitle:"此工具可能读取私有数据或修改外部服务。请核对工具和参数；只有本次操作会获得许可。"}),
-    hs("div",{className:"flex flex-col gap-1",children:[h("p",{className:"font-medium text-default",children:approval.serverName}),h("p",{className:"text-sm text-secondary break-words",children:approval.toolName})]}),
-    h("pre",{className:"max-h-80 overflow-auto rounded-lg border border-default p-3 text-sm whitespace-pre-wrap break-words",children:JSON.stringify(approval.arguments,null,2)}),
-    error?h("p",{role:"alert",className:"text-sm text-danger",children:error}):null,
-    hs(DialogFooter,{className:"gap-2",children:[h(Button,{color:"secondary",disabled:busy,onClick:()=>decide(false),children:"拒绝"}),h(Button,{disabled:busy||disabled,onClick:()=>decide(true),children:"允许这次"})]})
-  ]})});
+  const decide=async approved=>{if(busy||disabled||isCurrent?.()!==true)return;setBusy(true);setError("");try{await api.respondToolApproval({token:approval.token,approved});onResolved(approval.token)}catch(e){setError(e.message??"操作确认暂时未送达，请重试")}finally{setBusy(false)}};
+  return h(OriginalApprovalCard,{title:`${approval.serverName} 请求使用工具`,subtitle:"这次确认只适用于当前工具调用。",
+    details:h(R.Fragment,{children:[
+      h(OriginalApprovalDetail,{label:"工具",children:approval.toolName}),
+      h(OriginalApprovalDetail,{label:"参数",children:h("pre",{className:"max-h-64 overflow-auto whitespace-pre-wrap break-words text-size-chat",children:JSON.stringify(approval.arguments,null,2)})}),
+    ]}),
+    body:error?h("p",{role:"alert",className:"px-4 pb-2 text-sm text-danger",children:error}):null,
+    actions:{disabled:disabled===true,isLoading:busy,onApprove:()=>void decide(true),onDeny:()=>void decide(false),approveLabel:"允许这次",denyLabel:"拒绝"},
+  });
 }

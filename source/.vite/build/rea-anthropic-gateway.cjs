@@ -92,7 +92,12 @@ function toAnthropicRequest(request, definitions) {
   return output;
 }
 
-async function relayAnthropic(response, upstream, model, definitions) {
+// Public thinking (Work compatible route only): a thinking block becomes a
+// Responses reasoning item with summary text. Signatures and redacted blocks
+// stay private. The first HEAD characters stream live, the last TAIL follow.
+const THINKING_HEAD = 10000, THINKING_TAIL = 10000;
+
+async function relayAnthropic(response, upstream, model, definitions, { publicThinking = false } = {}) {
   const id = `resp_rea_${randomUUID()}`;
   const created = { id, object: "response",
     created_at: Math.floor(Date.now() / 1000), model,
@@ -108,6 +113,31 @@ async function relayAnthropic(response, upstream, model, definitions) {
   let seenTool = false;
   let stopReason = null;
   let usage = { input_tokens: 0, output_tokens: 0 };
+  function thinkingText(block, delta) {
+    if (!delta) return;
+    if (!block.item) {
+      // Blocks are sequential, so this slot stays output.length until stop.
+      block.item = { id: `rs_${randomUUID()}`, type: "reasoning", summary: [] };
+      block.outputIndex = output.length;
+      if (!block.defer) {
+        writeEvent(response, "response.output_item.added", { response_id: id, output_index: block.outputIndex, item: { ...block.item, status: "in_progress" } });
+        writeEvent(response, "response.reasoning_summary_part.added", { response_id: id, item_id: block.item.id,
+          output_index: block.outputIndex, summary_index: 0, part: { type: "summary_text", text: "" } });
+      }
+    }
+    const chars = Array.from(delta), room = block.tail || block.omitted ? 0 : Math.max(0, THINKING_HEAD - block.text.length);
+    const live = chars.slice(0, room).join("");
+    if (live) {
+      block.text += live;
+      if (!block.defer) writeEvent(response, "response.reasoning_summary_text.delta", { response_id: id, item_id: block.item.id,
+        output_index: block.outputIndex, summary_index: 0, delta: live });
+    }
+    if (chars.length > room) {
+      const tail = Array.from(block.tail + chars.slice(room).join(""));
+      if (tail.length > THINKING_TAIL) { block.omitted += tail.length - THINKING_TAIL; block.tail = tail.slice(-THINKING_TAIL).join(""); }
+      else block.tail = tail.join("");
+    }
+  }
   for await (const frame of readSse(upstream)) {
     const event = JSON.parse(frame.data);
     const type = frame.event ?? event.type;
@@ -149,7 +179,10 @@ async function relayAnthropic(response, upstream, model, definitions) {
           alias: block.name, input: block.input,
           partialJson: "" });
       } else if (["thinking", "redacted_thinking"].includes(block?.type)) {
-        blocks.set(event.index, { kind: "thinking" });
+        const entry = { kind: "thinking", public: publicThinking && block.type === "thinking",
+          item: null, outputIndex: null, text: "", tail: "", omitted: 0, defer: seenTool };
+        blocks.set(event.index, entry);
+        if (entry.public && typeof block.thinking === "string") thinkingText(entry, block.thinking);
       } else throw Error(`Unsupported Anthropic content block: ${block?.type}`);
     } else if (type === "content_block_delta") {
       const block = blocks.get(event.index);
@@ -169,13 +202,32 @@ async function relayAnthropic(response, upstream, model, definitions) {
         block.partialJson += event.delta.partial_json;
       } else if (block.kind === "thinking" &&
         ["thinking_delta", "signature_delta"].includes(event.delta?.type)) {
+        if (block.public && event.delta.type === "thinking_delta") {
+          if (typeof event.delta.thinking !== "string") throw Error("Anthropic thinking delta is invalid");
+          thinkingText(block, event.delta.thinking);
+        }
         continue;
       } else throw Error("Anthropic content delta does not match its block");
     } else if (type === "content_block_stop") {
       const block = blocks.get(event.index);
       if (!block) throw Error("Anthropic content stop lacks a block");
       blocks.delete(event.index);
-      if (block.kind === "text") {
+      if (block.kind === "thinking") {
+        if (!block.item) continue;
+        const rest = block.omitted ? `\n\n…（模型思考过长，已省略中间 ${block.omitted} 字）…\n\n${block.tail}` : block.tail;
+        block.text += rest;
+        const part = { type: "summary_text", text: block.text };
+        const item = { ...block.item, summary: [part] };
+        if (block.defer) deferred.add(block.outputIndex);
+        else {
+          const ids = { response_id: id, item_id: item.id, output_index: block.outputIndex, summary_index: 0 };
+          if (rest) writeEvent(response, "response.reasoning_summary_text.delta", { ...ids, delta: rest });
+          writeEvent(response, "response.reasoning_summary_text.done", { ...ids, text: block.text });
+          writeEvent(response, "response.reasoning_summary_part.done", { ...ids, part });
+          writeEvent(response, "response.output_item.done", { response_id: id, output_index: block.outputIndex, item });
+        }
+        output.push(item);
+      } else if (block.kind === "text") {
         const part = { type: "output_text", text: block.text,
           annotations: [] };
         const item = { ...block.item, status: "completed", content: [part] };
@@ -192,7 +244,12 @@ async function relayAnthropic(response, upstream, model, definitions) {
         }
         output.push(item);
       } else if (block.kind === "tool") {
-        const original = definitions.byAlias.get(block.alias);
+        // An undeclared name is relayed as a plain function_call under the
+        // model's own name and call id; the original Codex executor answers
+        // it with a same-ID "unsupported call" result so the model continues
+        // (as the OpenAI-compatible path does) instead of failing the reply.
+        const original = definitions.byAlias.get(block.alias)
+          ?? (typeof block.alias === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(block.alias) ? { name: block.alias, namespace: null, custom: false, undeclared: true } : null);
         if (!original || typeof block.callId !== "string") {
           throw Error("Anthropic returned an unknown tool call");
         }
@@ -246,11 +303,21 @@ async function relayAnthropic(response, upstream, model, definitions) {
   const tokens = { ...usage,
     total_tokens: usage.input_tokens + usage.output_tokens };
   const visible = stopReason === "max_tokens"
-    ? output.filter((item) => item.type === "message") : output;
+    ? output.filter((item) => item.type === "message" || item.type === "reasoning") : output;
   for (const [outputIndex, item] of visible.entries()) {
     if (stopReason !== "max_tokens" && !deferred.has(outputIndex)) continue;
     if (stopReason === "max_tokens" && !deferred.has(output.indexOf(item))) continue;
-    if (item.type === "message") {
+    if (item.type === "reasoning") {
+      const part = item.summary[0];
+      const ids = { response_id: id, item_id: item.id, output_index: outputIndex, summary_index: 0 };
+      writeEvent(response, "response.output_item.added", {
+        response_id: id, output_index: outputIndex,
+        item: { ...item, summary: [], status: "in_progress" } });
+      writeEvent(response, "response.reasoning_summary_part.added", { ...ids, part: { type: "summary_text", text: "" } });
+      writeEvent(response, "response.reasoning_summary_text.delta", { ...ids, delta: part.text });
+      writeEvent(response, "response.reasoning_summary_text.done", { ...ids, text: part.text });
+      writeEvent(response, "response.reasoning_summary_part.done", { ...ids, part });
+    } else if (item.type === "message") {
       const part = item.content[0];
       writeEvent(response, "response.output_item.added", {
         response_id: id, output_index: outputIndex,
@@ -296,7 +363,7 @@ async function relayAnthropic(response, upstream, model, definitions) {
       status: "incomplete", output: visible,
       usage: tokens, incomplete_details: { reason: "max_output_tokens" } } });
   } else {
-    if (output.length === 0) throw Error("Anthropic Messages returned no visible content");
+    if (!output.some((item) => item.type !== "reasoning")) throw Error("Anthropic Messages returned no visible content");
     writeEvent(response, "response.completed", { response: { ...created,
       status: "completed", output, usage: tokens } });
   }

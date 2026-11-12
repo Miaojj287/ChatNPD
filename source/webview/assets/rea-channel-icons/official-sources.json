@@ -79,6 +79,28 @@
       "sha256": "d06eaa51e78a9984ebbd3fbc82f0245ac2ecb5bf0150f537204397c1da5c7bd8",
       "license": "Official brand/trademark asset for platform identification; no open-source license declared in retrieved pages",
       "modified": false
+    },
+    {
+      "platform": "slack",
+      "file": "slack.png",
+      "page": "https://docs.slack.dev/",
+      "assetUrl": "https://docs.slack.dev/img/logos/favicon.ico",
+      "nature": "Official Slack developer website favicon container: original embedded 256×256 transparent full-color Slack mark PNG retained byte-for-byte; no redraw/recompression",
+      "container": {
+        "format": "ICO",
+        "bytes": 24499,
+        "sha256": "4fd3cddc170cb38ff02baae1fb10f032b1c91c5f6ed02258e8d28a3f1bdd9054",
+        "memberOffset": 15102,
+        "memberLength": 9397,
+        "memberFormat": "PNG",
+        "memberWidth": 256,
+        "memberHeight": 256
+      },
+      "bytes": 9397,
+      "sha256": "87e808f92506fc7c85c41ba42df39e22abb3452923eae2c8415496e61456cfee",
+      "license": "Official Slack brand/trademark asset for platform identification; ownership remains with Slack, no open-source license declared in retrieved media-kit",
+      "modified": false,
+      "reviewedAtUTC": "2026-11-01T18:11:14.089046+00:00"
     }
   ],
   "reviewReceipt": "research/2026-11-01-channel-feedback-latest/icon-audit.md",

@@ -6,6 +6,7 @@
 const net = require("node:net");
 const dns = require("node:dns").promises;
 const { fetchPublicSearch } = require("./rea-chat-public-search-transport.cjs");
+const { resolveSystemProxy } = require("./rea-system-proxy.cjs");
 const PUBLIC_ORIGINS = new Set([
   "https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com",
   "https://stockanalysis.com", "https://api.nasdaq.com",
@@ -30,6 +31,7 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
   const isolated=sessionApi.fromPartition(partition,{cache:false});
   if(typeof isolated.fetch!=="function")throw fail("RESEARCH_SESSION","当前 Electron 网络会话尚未提供 fetch");
   netApi ??= require("electron").net;
+  const resolveProxy = href => resolveSystemProxy(isolated, href);
   isolated.setPermissionRequestHandler?.((contents,permission,callback)=>callback(false));
   isolated.setPermissionCheckHandler?.(()=>false);
   async function fetchConfigured(input,init={}) {
@@ -37,6 +39,14 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
     // Configured authentication headers are supplied explicitly by the owner.
     // Chromium credentials and cookies are omitted even for configured MCP.
     return isolated.fetch(url.href,{...init,credentials:"omit",bypassCustomProtocolHandlers:true,redirect:init.redirect??"error"});
+  }
+  async function fetchModelConfigured(input,init={}) {
+    // Model authentication belongs to the selected explicit connection. Use
+    // Chromium's current system proxy while omitting browser cookies; a failed
+    // POST is reported once and never replayed through another transport.
+    if (init.signal?.aborted) throw init.signal.reason ?? fail("ABORTED", "模型操作已停止");
+    try { return require("./rea-chat-openai-compatible-protocol.cjs").modelResponseBody(await fetchConfigured(input,{...init,redirect:"error"}),init.signal); }
+    catch (error) { throw require("./rea-chat-openai-compatible-protocol.cjs").modelNetworkFailure(error,init.signal); }
   }
   function publicRequest(url, { signal, headers, maximum = 2 * 1024 * 1024 } = {}) {
     // session.fetch currently rejects manual redirects with "Redirect was
@@ -58,6 +68,7 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
       request.on("response", response => {
         const replyHeaders = new Headers();
         for (const [name, values] of Object.entries(response.headers ?? {})) for (const value of Array.isArray(values) ? values : [values]) replyHeaders.append(name, value);
+        const transportEvidence=require("./rea-chat-web-response-evidence.cjs").captureWebResponseEvidence(response.headers,{transport:"isolated-chromium",status:response.statusCode});
         let size = 0; const chunks = [];
         response.on("data", chunk => {
           if (settled) return;
@@ -66,7 +77,7 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
           chunks.push(Buffer.from(chunk));
         });
         response.on("error", () => finish(fail("WEB_BODY", "网页正文读取失败")));
-        response.on("end", () => finish(null, new Response([204, 205, 304].includes(response.statusCode) ? null : Buffer.concat(chunks), { status: response.statusCode, headers: replyHeaders })));
+        response.on("end", () => {const received=new Response([204,205,304].includes(response.statusCode)?null:Buffer.concat(chunks),{status:response.statusCode,headers:replyHeaders});received.webTransportEvidence=transportEvidence;finish(null,received);});
         response.on("aborted", () => finish(fail("WEB_BODY", "网页读取未完成")));
       });
       for (const [name, value] of new Headers(headers ?? {})) request.setHeader(name, value);
@@ -89,13 +100,13 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
         // addresses. Only these fixed public HTTPS origins may proceed through
         // a non-DIRECT system proxy; page reads verify public DNS first.
         const onlyProxyFake=addresses.every(item=>net.isIPv4(item.address)&&/^198\.(?:18|19)\./.test(item.address));
-        let route="";if(onlyProxyFake)try{route=await isolated.resolveProxy(url.href);}catch{}
+        let route="";if(onlyProxyFake)route=await resolveProxy(url.href);
         if(!onlyProxyFake||!/(?:^|;)\s*(?:PROXY|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+[^;]+/i.test(route))throw fail("RESEARCH_PRIVATE_ADDRESS","公开信息服务指向本机或私网，未读取");
       }
       let response=await publicRequest(url,{signal:init.signal,headers});
       if (response.status === 429 && url.origin === "https://search.brave.com" && process.platform === "darwin") {
         await response.body?.cancel?.().catch(() => {});
-        response = await fetchPublicSearch(url, { signal: init.signal, resolveProxy: href => isolated.resolveProxy(href) });
+        response = await fetchPublicSearch(url, { signal: init.signal, resolveProxy });
       }
       if(![301,302,303,307,308].includes(response.status))return response;
       const location=response.headers.get("location");await response.body?.cancel?.().catch(()=>{});
@@ -113,7 +124,7 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
     const addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true, verbatim: true }).catch(() => { throw fail("WEB_DNS", "网页域名暂时无法解析"); });
     if (addresses.length && addresses.every(item => isPublic(item.address))) return;
     const fake = addresses.length && addresses.every(item => net.isIPv4(item.address) && /^198\.(?:18|19)\./.test(item.address));
-    const route = fake ? await isolated.resolveProxy(url.href) : "";
+    const route = fake ? await resolveProxy(url.href) : "";
     if (!fake || !/(?:^|;)\s*(?:PROXY|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+[^;]+/i.test(route)) throw fail("WEB_PRIVATE_ADDRESS", "网页域名指向本机或私网，未读取");
     const replies = await Promise.all(["A", "AAAA"].map(async type => {
       const response = await publicFetch(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=${type}`, { signal, headers: { accept: "application/dns-json" } });
@@ -133,30 +144,32 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
       if (signal?.aborted) throw signal.reason;
       await validatePageHost(url, signal);
       const response = await publicRequest(url, { signal, maximum,
-        headers: { accept: "text/html,application/xhtml+xml,text/plain,application/rss+xml,application/xml;q=0.8", "user-agent": "Mozilla/5.0" } });
+        headers: { accept: "text/html,application/xhtml+xml,text/plain,application/json,application/rss+xml,application/xml;q=0.8", "user-agent": "Mozilla/5.0", "cache-control":"no-cache" } });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const next = response.headers.get("location"); await response.body?.cancel?.().catch(() => {});
         if (!next || redirects === 3) throw fail("WEB_REDIRECT", "网页重定向过多或目标无效");
         url = webUrl(new URL(next, url).href); continue;
       }
-      if (!response.ok) { await response.body?.cancel?.().catch(() => {}); throw fail("WEB_HTTP", `网页返回 HTTP ${response.status}`); }
+      if (!response.ok) { await response.body?.cancel?.().catch(() => {}); throw require("./rea-chat-page-reader-failure.cjs").webHttpFailure(response.status); }
       // Keep original bytes/declared charset. Chromium has already decompressed.
       const declared = Number(response.headers.get("content-length"));
       if (declared > maximum) { await response.body?.cancel?.().catch(() => {}); throw fail("TOOL_RESULT_LIMIT", "网页超过读取大小限制"); }
       let size = 0; const parts = [];
       try { for await (const chunk of response.body ?? []) { size += chunk.byteLength; if (size > maximum) throw fail("TOOL_RESULT_LIMIT", "网页超过读取大小限制"); parts.push(Buffer.from(chunk)); } }
       catch (error) { if (signal?.aborted) throw signal.reason; if (error.code === "TOOL_RESULT_LIMIT") throw error; throw fail("WEB_BODY", "网页正文读取失败"); }
-      return { url: url.href, contentType: response.headers.get("content-type") ?? "", bytes: Buffer.concat(parts) };
+      return { url: url.href, contentType: response.headers.get("content-type") ?? "", bytes: Buffer.concat(parts), transportEvidence:response.webTransportEvidence,
+        cacheRequest:{directive:"no-cache",originRevalidation:"not-established"} };
     }
     throw fail("WEB_REDIRECT", "网页重定向未完成");
   }
   return {
     fetch:fetchConfigured,
+    fetchModel:fetchModelConfigured,
     publicFetch,
     readPublicPage,
     async diagnostics() {
       let proxyMode="unknown";
-      try{const route=await isolated.resolveProxy("https://query1.finance.yahoo.com");proxyMode=/\b(?:SOCKS|SOCKS4|SOCKS5)\b/.test(route)?"system-socks":/\b(?:PROXY|HTTPS)\b/.test(route)?"system-proxy":route.trim()==="DIRECT"?"direct":"unknown";}catch{}
+      try{const route=await resolveProxy("https://query1.finance.yahoo.com");proxyMode=/\b(?:SOCKS|SOCKS4|SOCKS5)\b/.test(route)?"system-socks":/\b(?:PROXY|HTTPS)\b/.test(route)?"system-proxy":route.trim()==="DIRECT"?"direct":"unknown";}catch{}
       return {networkStack:"chromium",dedicatedPartition:true,persistentPartition:false,cookies:"omitted",proxyMode,
         arbitraryPublicRead:"isolated Chromium; public host validation with public DNS verification for proxy fake DNS"};
     },

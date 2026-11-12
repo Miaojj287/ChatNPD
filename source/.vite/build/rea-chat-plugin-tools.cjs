@@ -61,19 +61,32 @@ function stdioConfiguration(entry) {
   return { command: entry.command, args: entry.args ?? [], env, cwd,
     secrets: [...Object.values(entry.env ?? {}), ...(entry.env_vars ?? []).map(name => process.env[name]).filter(Boolean)] };
 }
-function stdioClient(entry, assertCurrent, { configuration = stdioConfiguration(entry), threadId = null } = {}) {
+function stdioClient(entry, assertCurrent, { configuration = stdioConfiguration(entry), threadId = null, serverName = "所选插件", onServerRequest = null, onServerNotification = null, onServerReply = null, samplingSupported = false } = {}) {
+  const modern = require("./rea-chat-mcp-modern-client.cjs");
+  if (modern.configuredModernProtocol(entry)) return modern.createModernMcpClient({
+    transport:modern.createModernStdioExchange({configuration,assertCurrent}),assertCurrent,
+    sanitize:value=>sanitized(value,configuration.secrets),serverName,threadId,onServerRequest,samplingSupported });
   const { env, secrets } = configuration, pending = new Map();
   let child, buffer = "", nextId = 1, closed = false, initialization, toolList, listing, exitPromise = Promise.resolve(), closeTimer = null, forceClosed = false, closeWait = null, closeOutcome = null;
   const ownProcessGroup = process.platform !== "win32";
-  let resourcesSupported = false, catalogCapabilities = null;
+  let resourcesSupported = false, catalogCapabilities = null, protocolVersion = onServerRequest ? "2025-11-25" : PROTOCOL;
+  const serverRequestGate=require("./rea-chat-mcp-request-gate.cjs").createMcpServerRequestGate(),notificationIdentity={serverName,threadId,notificationOwner:randomUUID()};
   const resourceNotifications = createMcpResourceNotifications({ send: (method, params, signal) => send(method, { ...params, ...contextMeta() }, signal), initialize, supported: () => catalogCapabilities?.resources?.subscribe === true,
     prepareNotifications: async () => {}, sanitize: value => sanitized(value, secrets), assertCurrent });
   const contextMeta = () => threadId ? { _meta: { thread_id: threadId, threadId } } : {};
   const rejectPending = reason => { for (const item of pending.values()) item.reject(reason); pending.clear(); };
-  const rejectRequests = message => {
-    if (message?.id != null && typeof message.method === "string") child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: message.id,
-      error: { code: -32601, message: "This Chat client does not provide server-initiated requests" } }) + "\n");
-  };
+  async function receiveServerRequest(message){
+    return serverRequestGate.dispatch(message, async () => {
+      const calls=[...pending.values()].filter(item=>item.callContext),row=calls.length===1?calls[0]:null;
+      const context=row?{...row.callContext,...notificationIdentity,sanitize:value=>sanitized(value,secrets),assertCurrent:()=>{if(![...pending.values()].includes(row))throw Error("原工具调用已结束");row.callContext.assertCurrent();}}:null;
+      const reply=await require("./rea-chat-mcp-server-request.cjs").serverRequestResponse(message,context,onServerRequest,protocolVersion,{samplingSupported});
+      if(!closed&&!row?.signal?.aborted){
+        assertCurrent();
+        try { await new Promise((resolve,reject)=>child.stdin.write(JSON.stringify(reply)+"\n",error=>error?reject(error):resolve())); onServerReply?.(message,notificationIdentity,"sent"); }
+        catch(error){onServerReply?.(message,notificationIdentity,"unknown");throw error;}
+      }
+    });
+  }
   function start() {
     if (closed) throw fail("MCP_CLOSED", "插件连接已关闭");
     if (child) return;
@@ -89,13 +102,14 @@ function stdioClient(entry, assertCurrent, { configuration = stdioConfiguration(
         const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1); if (!line) continue;
         let message; try { message = JSON.parse(line); } catch { rejectPending(fail("MCP_RESPONSE", "插件返回了无效协议内容")); close(); return; }
         if (message?.jsonrpc !== "2.0") continue;
+        if(typeof message.method==="string"&&Object.hasOwn(message,"id")){void receiveServerRequest(message).catch(()=>{rejectPending(fail("MCP_RESPONSE","插件信息请求无法回复"));void close();});continue;}
         const item = pending.get(message.id);
         if (!item) {
           if (message.id == null && typeof message.method === "string") {
             if (message.method === "notifications/tools/list_changed") toolList = null;
-            try { resourceNotifications.publish(message); }
+            try { onServerNotification?.(message,notificationIdentity); resourceNotifications.publish(message); }
             catch { rejectPending(fail("MCP_RESPONSE", "插件更新通知无效或过大")); void close(); return; }
-          } else rejectRequests(message);
+          }
           continue;
         }
         pending.delete(message.id);
@@ -116,7 +130,7 @@ function stdioClient(entry, assertCurrent, { configuration = stdioConfiguration(
     catch (error) { if (error.code !== "ESRCH") try { child.kill(signal); } catch {} }
   }
   function close({ force = false } = {}) {
-    resourceNotifications.close();
+    serverRequestGate.clear(); resourceNotifications.close();
     if (!closed) { closed = true; rejectPending(fail("MCP_CLOSED", "插件连接已关闭")); child?.stdin.end(); }
     if (child && child.exitCode == null && child.signalCode == null) {
       if (force && !forceClosed) { forceClosed = true; clearTimeout(closeTimer); closeTimer = null; signalOwned("SIGKILL"); }
@@ -136,24 +150,26 @@ function stdioClient(entry, assertCurrent, { configuration = stdioConfiguration(
     });
     return closeWait;
   }
-  async function send(method, params, signal, notification = false) {
+  async function send(method, params, signal, notification = false, callContext = null) {
     checkAbort(signal); assertCurrent(); start();
     const id = nextId++, message = bounded({ jsonrpc: "2.0", ...notification ? {} : { id }, method, ...params == null ? {} : { params } });
     if (notification) { child.stdin.write(JSON.stringify(message) + "\n"); return null; }
     return new Promise((resolve, reject) => {
       const finish = fn => value => { clearTimeout(timer); signal?.removeEventListener("abort", abort); pending.delete(id); fn(value); };
       const abort = () => { finish(reject)(signal.reason ?? fail("ABORTED", "工具操作已停止")); close(); };
-      const timer = setTimeout(() => { finish(reject)(fail("MCP_TIMEOUT", "插件操作超时，结果未确认；没有自动重试")); close(); }, 30000);
-      timer.unref();
-      pending.set(id, { resolve: finish(resolve), reject: finish(reject) });
+      const timer = callContext?.budget ? null : setTimeout(() => { finish(reject)(fail("MCP_TIMEOUT", "插件操作超时，结果未确认；没有自动重试")); close(); }, 30000);
+      timer?.unref();
+      pending.set(id, { resolve: finish(resolve), reject: finish(reject), signal,
+        ...(callContext?{callContext:{...callContext,rpcId:id,serverName}}:{}) });
       signal?.addEventListener("abort", abort, { once: true });
       child.stdin.write(JSON.stringify(message) + "\n");
     });
   }
   async function initialize(signal) {
     initialization ??= (async () => {
-      const result = await send("initialize", { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "chatnpd-chat-plugins", version: "1" } }, signal);
+      const result = await send("initialize", { protocolVersion, capabilities: onServerRequest ? {elicitation:{form:{},url:{}},...(samplingSupported?{sampling:{}}:{})} : {}, clientInfo: { name: "chatnpd-chat-plugins", version: "1" } }, signal);
       if (!record(result) || typeof result.protocolVersion !== "string" || result.capabilities?.tools == null) throw fail("MCP_TOOLS", "插件没有提供工具目录");
+      protocolVersion=result.protocolVersion;
       resourcesSupported = result.capabilities?.resources != null;
       catalogCapabilities = result.capabilities;
       await send("notifications/initialized", null, signal, true);
@@ -190,16 +206,16 @@ function stdioClient(entry, assertCurrent, { configuration = stdioConfiguration(
       return catalogPage(method, sanitized(bounded(await send(method, { ...input, ...(threadId ? { _meta: { ...input._meta, ...contextMeta()._meta } } : {}) }, signal)), secrets));
     },
     async readResource(uri, signal) { readResourceUri(uri); await initialize(signal); if (!resourcesSupported) throw fail("MCP_RESOURCES", "所选插件没有声明页面资源读取能力"); return normalizeResource(sanitized(bounded(await send("resources/read", { uri, ...contextMeta() }, signal)), secrets)); },
-    status: () => ({ closed, pid: child?.pid ?? null, ownedProcessGroup: ownProcessGroup, exited: child == null || child.exitCode != null || child.signalCode != null, cleanupUnconfirmed: closeOutcome?.confirmed === false }), async call(name, args, signal) {
+    status: () => ({ closed, pid: child?.pid ?? null, ownedProcessGroup: ownProcessGroup, exited: child == null || child.exitCode != null || child.signalCode != null, cleanupUnconfirmed: closeOutcome?.confirmed === false }), async call(name, args, signal, callContext) {
     const list = await descriptions(signal); if (!list.some(tool => tool.name === name)) throw fail("MCP_TOOL_MISSING", "插件目录已没有所需工具");
-    const result = await send("tools/call", { name, arguments: args, ...contextMeta() }, signal);
+    const result = await send("tools/call", { name, arguments: args, ...contextMeta() }, signal, false, callContext);
     checkAbort(signal); assertCurrent();
     if (!record(result)) throw fail("MCP_RESPONSE", "插件返回格式无效");
     return sanitized(bounded(result), secrets);
   } };
 }
 
-function createChatPluginClientPool({ home, fetchImpl = fetch, watch = true } = {}) {
+function createChatPluginClientPool({ home, fetchImpl = fetch, watch = true, onServerRequest = null, onServerNotification = null, onServerReply = null, samplingSupported = false } = {}) {
   const registry = createAppMcpRegistry({ home });
   const readConnection = name => {
     const configured = registry.connection(name); if (!configured || configured.entry.enabled === false) return null;
@@ -212,12 +228,12 @@ function createChatPluginClientPool({ home, fetchImpl = fetch, watch = true } = 
     return { revision: hash(JSON.stringify(stableArguments({ entry, configuration }))), entry, configuration, kind: "stdio" };
   };
   return createChatToolClientPool({ home, readConnection, watch,
-    makeClient: (configured, assertCurrent, { chatId }) => configured.kind === "http"
-      ? mcpClient(configured.config, fetchImpl, assertCurrent, { serverName: "所选插件", allTools: true, threadId: chatId })
-      : stdioClient(configured.entry, assertCurrent, { configuration: configured.configuration, threadId: chatId }) });
+    makeClient: (configured, assertCurrent, { chatId, serverName }) => configured.kind === "http"
+      ? mcpClient(configured.config, fetchImpl, assertCurrent, { serverName, allTools: true, threadId: chatId, onServerRequest, onServerNotification, onServerReply, samplingSupported })
+      : stdioClient(configured.entry, assertCurrent, { configuration: configured.configuration, threadId: chatId, serverName, onServerRequest, onServerNotification, onServerReply, samplingSupported }) });
 }
 
-function createChatPluginTools({ home, selectedConnections = [], researchTools, signal, fetchImpl = fetch, confirm, clientPool = null, chatId, requestId } = {}) {
+function createChatPluginTools({ home, selectedConnections = [], researchTools, signal, fetchImpl = fetch, confirm, clientPool = null, chatId, requestId, mcpSamplingHandler = null } = {}) {
   const registry = createAppMcpRegistry({ home }), names = selection(registry, selectedConnections), records = new Map(), clients = [];
   let discovered, discoveryFailures = [];
   const denied = new Set(), writeAttempts = new Set();
@@ -272,9 +288,14 @@ function createChatPluginTools({ home, selectedConnections = [], researchTools, 
     return discovered = definitions;
   }
   return { definitions: discover, discoveryFailures: () => discoveryFailures.map(item => ({ ...item })), close,
+    configurationIdentity: () => hash(JSON.stringify({ builtin: researchTools?.configurationIdentity?.() ?? null, plugins: names.map(name => {
+      const current = registry.connection(name), entry = current?.entry;
+      const environment = [...Object.values(entry?.env_http_headers ?? {}), entry?.bearer_token_env_var].filter(value => typeof value === "string");
+      return [name, current?.revision ?? null, [...new Set(environment)].sort().map(key => [key, hash(process.env[key] ?? "")])];
+    }) })),
     async execute(alias, args, options) {
       const selected = records.get(alias);
-      if (!selected) return researchTools.execute(alias, args, options);
+      if (!selected) return researchTools.execute(alias, args, {...options,threadId:chatId,requestId});
       checkAbort(options?.signal ?? signal); selected.assertCurrent();
       if (!record(args)) throw fail("MCP_ARGUMENTS", "插件工具参数须为对象");
       const input = bounded(args, 32768);
@@ -289,8 +310,10 @@ function createChatPluginTools({ home, selectedConnections = [], researchTools, 
       checkAbort(options?.signal ?? signal); selected.assertCurrent();
       if (selected.requiresConfirmation) writeAttempts.add(attemptKey);
       options?.onProgress?.({ label: `正在调用 ${selected.serverName} / ${selected.toolName}` });
-      const callSignal = AbortSignal.any([AbortSignal.timeout(30000), ...((options?.signal ?? signal) ? [options?.signal ?? signal] : [])]);
-      const result = await selected.client.call(selected.toolName, input, callSignal);
+      const budget=require("./rea-chat-call-budget.cjs").createChatCallBudget(options?.signal??signal);
+      let result;
+      try{result=await selected.client.call(selected.toolName,input,budget.signal,{assistantId:options?.assistantId,toolCallId:options?.toolCallId,budget,...(typeof mcpSamplingHandler==="function"?{allowMcpSampling:true,mcpSamplingHandler}:{})});}
+      finally{budget.close();}
       const toolInput = selected.client.sanitize(input), resultDescriptor = uiDescriptor(result._meta);
       const resource = resultDescriptor.resourceUri ?? selected.uiDescriptor.resourceUri;
       const mcpApp = result.isError !== true && resource && clientPool && typeof options?.toolCallId === "string" && typeof options?.assistantId === "string"
@@ -337,12 +360,13 @@ async function openChatMcpAppClient({ clientPool, binding: source, isCurrent, si
       closed = true; lifetime.abort(fail("MCP_APP_CLOSED", "插件页面已关闭"));
       return clientPool.releaseResourceOwner({ ...bound(), ownerId: requestId });
     },
-    async request({ method, params = {}, requestId: operationId, signal: operationSignal } = {}) {
+    async request({ method, params = {}, requestId: operationId, signal: operationSignal, callContext } = {}) {
       check();
       if (!["resources/read","resources/list","resources/templates/list","resources/subscribe","resources/unsubscribe","prompts/list","tools/list","tools/call"].includes(method) || !record(params) || typeof operationId !== "string" || !operationId || operationId.length > 256 || /[\0\r\n]/.test(operationId)) throw fail("MCP_APP_REQUEST", "插件页面操作无效");
       if (requests.has(operationId)) throw fail("MCP_APP_REPLAY", "此插件页面操作已处理，不会重复执行");
       requests.add(operationId);
-      const callSignal = AbortSignal.any([AbortSignal.timeout(30000), lifetime.signal, ...(signal ? [signal] : []), ...(operationSignal ? [operationSignal] : [])]);
+      const ownerSignal = AbortSignal.any([lifetime.signal, ...(signal ? [signal] : []), ...(operationSignal ? [operationSignal] : [])]);
+      const callSignal = AbortSignal.any([AbortSignal.timeout(30000), ownerSignal]);
       if (method === "resources/subscribe" || method === "resources/unsubscribe") {
         readResourceUri(params.uri); if (Object.keys(params).some(key => key !== "uri")) throw fail("MCP_APP_REQUEST", "插件订阅参数无效");
         const result = await clientPool.withBoundClient(bound(callSignal), client => method === "resources/subscribe"
@@ -351,7 +375,9 @@ async function openChatMcpAppClient({ clientPool, binding: source, isCurrent, si
       }
       if (method === "resources/read") {
         readResourceUri(params.uri); if (Object.keys(params).some(key => key !== "uri")) throw fail("MCP_APP_RESOURCE_FORBIDDEN", "本页面不能覆盖资源读取的来源参数");
-        const result = await clientPool.withBoundClient(bound(callSignal), client => client.readResource(params.uri)); check(); return result;
+        callContext?.assertCurrent();
+        const readSignal=callContext?.budget?.signal?AbortSignal.any([callContext.budget.signal,ownerSignal]):callSignal;
+        const result = await clientPool.withBoundClient(bound(readSignal), client => client.readResource(params.uri,readSignal,callContext)); callContext?.assertCurrent();check(); return result;
       }
       if (["resources/list","resources/templates/list","prompts/list"].includes(method)) {
         const input = catalogRequest(method, params);
@@ -363,27 +389,40 @@ async function openChatMcpAppClient({ clientPool, binding: source, isCurrent, si
       const directory = await clientPool.withBoundClient(bound(callSignal), toolsFor); check();
       const chosen = directory.find(item => item.name === params.name);
       if (!chosen) throw fail("MCP_APP_TOOL_CHANGED", "本页面没有获准使用这个当前工具");
+      if(callContext!=null&&(typeof callContext!=="object"||typeof callContext.assertCurrent!=="function"||typeof callContext.budget?.assertCurrent!=="function"||typeof callContext.budget.userWait!=="function"))throw fail("MCP_APP_CALL_CONTEXT","插件页面工具请求缺少本次信息等待归属");
+      callContext?.assertCurrent();
       if (chosen.annotations?.readOnlyHint !== true || chosen.annotations?.destructiveHint === true) {
-        if (typeof confirm !== "function" || await confirm({ serverName: binding.serverName, toolName: chosen.name, arguments: input, signal: callSignal }) !== true) throw fail("MCP_APP_NOT_APPROVED", "这次插件页面操作没有获得允许，工具未执行");
+        const decide=waitSignal=>confirm?.({ serverName: binding.serverName, toolName: chosen.name, arguments: input, signal: waitSignal });
+        if (typeof confirm !== "function" || await (callContext?.budget?callContext.budget.userWait(decide):decide(ownerSignal)) !== true) throw fail("MCP_APP_NOT_APPROVED", "这次插件页面操作没有获得允许，工具未执行");
       }
-      check(); const result = await clientPool.withBoundClient(bound(callSignal), client => client.call(chosen.name, input)); check(); return result;
+      callContext?.assertCurrent();check(); const executionSignal = AbortSignal.any([...(callContext?.budget?.signal?[callContext.budget.signal]:[AbortSignal.timeout(30000)]), ownerSignal]);
+      const result = await clientPool.withBoundClient(bound(executionSignal), client => client.call(chosen.name, input,callContext)); callContext?.assertCurrent();check(); return result;
     } };
 }
 
-function createToolApprovalBroker({ ipcMain, trusted }) {
+function createToolApprovalBroker({ ipcMain, trusted, canDecide }) {
   const pending = new Map(), completedPhone = new Map();
   ipcMain.handle("rea:chat:tool-approval", (event, input) => {
     trusted(event);
     if (!record(input) || typeof input.token !== "string" || typeof input.approved !== "boolean" && input.shown !== true) throw fail("MCP_APPROVAL", "插件确认内容无效");
     const current = pending.get(input.token);
-    if (!current || current.sender !== event.sender) throw fail("MCP_APPROVAL", "这次插件确认已结束或属于另一个窗口");
+    if (!current || current.sender !== event.sender || current.expiresAt <= Date.now()
+      || canDecide && canDecide(event.sender, current) !== true) throw fail("MCP_APPROVAL", "这次插件确认已结束或不属于当前聊天窗口");
     if (input.shown === true && input.approved === undefined) current.shown();
     else current.finish(input.approved); return true;
   });
   return {
+    desktopSnapshot(sender, threadId) {
+      if (sender.isDestroyed()) return [];
+      return [...pending.entries()].filter(([, row]) => row.sender === sender && row.threadId === threadId
+        && row.expiresAt > Date.now()).map(([token, row]) => ({ type: "tool-approval", token,
+        threadId: row.threadId, requestId: row.requestId, serverName: row.serverName, toolName: row.toolName,
+        arguments: bounded(row.args, 32768), expiresAt: row.expiresAt,
+        ...(row.mcpAppSource ? { mcpAppSource: bounded(row.mcpAppSource, 4096) } : {}) }));
+    },
     phoneSnapshot(threadId, requestId) {
       if (typeof requestId !== "string") return [];
-      return [...pending.values()].filter(row => row.threadId === threadId && row.requestId === requestId && !row.mcpAppSource)
+      return [...pending.values()].filter(row => row.threadId === threadId && row.requestId === requestId && !row.mcpAppSource && !row.desktopOnly)
         .map(row => { row.shown(); return { approvalId: row.phoneId, turnId: row.requestId, serverName: row.serverName,
           toolName: row.toolName, arguments: row.args, expiresAt: row.expiresAt }; });
     },
@@ -394,28 +433,30 @@ function createToolApprovalBroker({ ipcMain, trusted }) {
         if (old.threadId !== threadId || old.requestId !== requestId || old.approved !== approved) throw fail("MCP_APPROVAL", "这条审批已经结束，不能改作其它决定");
         return { handled: true, duplicate: true, approved, approvalId, turnId: requestId };
       }
-      const row = [...pending.values()].find(row => row.phoneId === approvalId && row.threadId === threadId && row.requestId === requestId && !row.mcpAppSource);
+      const row = [...pending.values()].find(row => row.phoneId === approvalId && row.threadId === threadId && row.requestId === requestId && !row.mcpAppSource && !row.desktopOnly);
       if (!row || row.expiresAt <= Date.now() || row.sender.isDestroyed()) throw fail("MCP_APPROVAL", "这条手机审批已过期或不属于当前回复，工具未获得新许可");
       row.finish(approved);
       return { handled: true, duplicate: false, approved, approvalId, turnId: requestId };
     },
-    request({ sender, threadId, requestId, serverName, toolName, arguments: args, signal, mcpAppSource, phoneControlled = false }) {
+    request({ sender, threadId, requestId, serverName, toolName, arguments: args, signal, mcpAppSource, phoneControlled = false, desktopOnly = false }) {
     checkAbort(signal); if (sender.isDestroyed()) return Promise.resolve(false);
     const token = randomUUID(), phoneId = randomUUID(), publicArgs = bounded(args,32768), expiresAt = Date.now() + 5 * 60 * 1000;
     return new Promise(resolve => {
       const finish = approved => {
         if (!pending.has(token)) return;
-        pending.delete(token); signal?.removeEventListener("abort", abort); sender.removeListener("destroyed", abort); clearTimeout(deliveryTimer); clearTimeout(decisionTimer);
+        pending.delete(token); signal?.removeEventListener("abort", abort); sender.removeListener("destroyed", abort); clearTimeout(decisionTimer);
         completedPhone.set(phoneId, { threadId, requestId, approved });
         while (completedPhone.size > 256) completedPhone.delete(completedPhone.keys().next().value);
         if (!sender.isDestroyed()) { try { sender.send("rea:chat:event", { type: "tool-approval-resolved", token, threadId, requestId }); } catch {} }
         resolve(approved);
       };
       const abort = () => finish(false);
-      const deliveryTimer = setTimeout(abort, 15000), decisionTimer = setTimeout(abort, 5 * 60 * 1000);
-      deliveryTimer.unref(); decisionTimer.unref();
-      const shown = () => clearTimeout(deliveryTimer);
-      pending.set(token, { sender, threadId, requestId, finish, shown, phoneId, serverName, toolName, args: publicArgs, expiresAt, mcpAppSource });
+      // Pending requests belong to the live operation, independently of the
+      // renderer's current page. Reopening that page reads the same request.
+      const decisionTimer = setTimeout(abort, 5 * 60 * 1000);
+      decisionTimer.unref();
+      const shown = () => {};
+      pending.set(token, { sender, threadId, requestId, finish, shown, phoneId, serverName, toolName, args: publicArgs, expiresAt, mcpAppSource, desktopOnly:desktopOnly===true });
       signal?.addEventListener("abort", abort, { once: true }); sender.once("destroyed", abort);
       if (signal?.aborted || sender.isDestroyed()) { abort(); return; }
       sender.send("rea:chat:event", { type: "tool-approval", token, threadId, requestId, serverName, toolName, arguments: publicArgs, phoneControlled: phoneControlled === true,

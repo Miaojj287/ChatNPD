@@ -22,6 +22,12 @@ function reconcile(parent, children) {
 }
 function render() {
   if (!snapshot) return;
+  if (snapshot.legacyOnly) {
+    byId("title").textContent = site ? "旧网站权限记录 · " + site : "旧网站权限记录";
+    byId("reset").hidden = false; byId("reset").textContent = site ? "删除此网站旧权限" : "删除全部旧权限记录";
+    byId("clear-data").hidden = true;
+    byId("description").textContent = snapshot.notice; document.title = byId("title").textContent;
+  }
   const category = { camera: "camera", microphone: "microphone", location: "geolocation", clipboard: "clipboard-read", notifications: "notifications" }[url.pathname.split("/").at(-1)];
   const rows = [];
   for (const permission of snapshot.permissions.filter(p => !category || p.type === category)) {
@@ -45,7 +51,7 @@ function render() {
       }
       entry.siteOptions = !!site;
     }
-    select.value = pendingChange?.permission === permission.type ? pendingChange.decision : permission.decision; select.disabled = pending;
+    select.value = pendingChange?.permission === permission.type ? pendingChange.decision : permission.decision; select.disabled = pending || snapshot.legacyOnly === true;
     rows.push(row);
   }
   reconcile(byId("permissions"), rows); byId("reset").disabled = pending;
@@ -97,7 +103,7 @@ async function request(operation) {
   byId("error").hidden = true; render();
   try {
     const value = await window.siteSettings.request(operation);
-    if (own === revision) { snapshot = value; byId("status").textContent = operation.type === "clear-site-data" ? snapshot.dataCleared ? "网站数据已删除，请重新加载网站" : "" : "权限已保存"; }
+    if (own === revision) { snapshot = value; byId("status").textContent = snapshot.legacyOnly ? "旧权限记录已删除，当前原生设置保持不变" : operation.type === "clear-site-data" ? snapshot.dataCleared ? "网站数据已删除，请重新加载网站" : "" : "权限已保存"; }
   } catch (error) { if (own === revision) showError(error); }
   finally {
     if (own === revision) {

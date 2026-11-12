@@ -2991,6 +2991,10 @@ ${s?j:``}`)}`}function S(e){return`<script>${g.replace(JSON.stringify(P),JSON.st
           reportEnvironmentError("Visualization script could not be loaded");
         }
       });
+    } else if (["img", "video", "audio", "source", "link"].includes(event.target?.localName)) {
+      const failure = new Error("Visualization resource could not be loaded");
+      failure.name = "VisualizationResourceError";
+      reportEnvironmentError(failure);
     } else if (event.target === globalThis) {
       reportEnvironmentError(event.error ?? event.message);
     }
