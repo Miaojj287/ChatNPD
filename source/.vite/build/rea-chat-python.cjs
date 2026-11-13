@@ -12,7 +12,7 @@ const TIMEOUT_MS = 60000, MAX_CAPTURE = 256 * 1024, MAX_TEXT = 20000, MAX_CODE =
 const MAX_OUTPUT_FILES = 8, MAX_OUTPUT_FILE_BYTES = 8 * 1024 * 1024, MAX_OUTPUT_TOTAL = 12 * 1024 * 1024;
 const PYTHON = "/usr/bin/python3", SANDBOX = "/usr/bin/sandbox-exec";
 const DEFINITION = { name: "python", label: "运行 Python",
-  description: "在本机隔离沙箱中运行Python 3代码，用于精确计算、数据分析、处理CSV/Excel/JSON、绘制图表或生成Word/Excel/图片等文件（可用本机已装的numpy、matplotlib、openpyxl、python-docx等；缺少的库不要安装，改用标准库）。无网络。工作目录是当前聊天专用目录，跨回合保留变量以外的文件；用户在本聊天上传的附件副本位于 ./inputs/。把要交给用户的文件保存到 ./outputs/，会作为回复文件附上（每次最多8个）。60秒超时；用print输出需要的结果，返回stdout/stderr（最多20000字）。",
+  description: "在本机隔离沙箱中运行Python 3代码，用于精确计算、数据分析、处理CSV/Excel/JSON、绘制图表或生成Word/Excel/图片等文件（可用本机已装的numpy、matplotlib、openpyxl、python-docx等；缺少的库不要安装，改用标准库）。无网络。工作目录是当前聊天专用目录，跨回合保留变量以外的文件；用户在本聊天上传的附件副本位于 ./inputs/。把要交给用户的文件保存到 ./outputs/（每次最多8个）；结果会返回每个文件的绝对路径，回答时用 Markdown 嵌入：图片、视频（mp4/webm，可用 matplotlib.animation 配合本机 ffmpeg 生成）和音频（wav/mp3等）用 ![说明](路径) 直接显示播放，其它文件用 [文件名](路径) 显示为文件链接。不要贴 base64。60秒超时；用print输出需要的结果，返回stdout/stderr（最多20000字）。",
   parameters: { type: "object", properties: { code: { type: "string", description: "完整的Python 3代码；每次独立运行，需要的数据请从文件读取或在代码中重新计算" } }, required: ["code"], additionalProperties: false } };
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -76,7 +76,7 @@ function createChatPython({ home, threadFiles = () => [], fileDirectory = path.j
     const started = Date.now();
     const { stdout, stderr, exitCode, timedOut } = await new Promise((resolve, reject) => {
       const child = spawn(SANDBOX, ["-p", sandboxProfile(work, tmp, site), PYTHON, "-B", script], { cwd: work, stdio: ["ignore", "pipe", "pipe"],
-        env: { PATH: "/usr/bin:/bin", HOME: work, TMPDIR: tmp, LANG: "en_US.UTF-8", PYTHONIOENCODING: "utf-8", MPLBACKEND: "Agg",
+        env: { PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", HOME: work, TMPDIR: tmp, LANG: "en_US.UTF-8", PYTHONIOENCODING: "utf-8", MPLBACKEND: "Agg",
           MPLCONFIGDIR: path.join(tmp, "mpl"), ...(site ? { PYTHONPATH: site } : {}) } });
       let out = "", err = "", timedOut = false;
       const take = (current, chunk) => current.length >= MAX_CAPTURE ? current : current + chunk.toString("utf8").slice(0, MAX_CAPTURE - current.length);
@@ -90,13 +90,20 @@ function createChatPython({ home, threadFiles = () => [], fileDirectory = path.j
     if (signal?.aborted) throw signal.reason ?? fail("ABORTED", "已停止");
     const after = listFiles(outputs), changed = [...after].filter(([name, sig]) => before.get(name) !== sig).map(([name]) => name);
     const content = [], files = [], warnings = []; let total = 0;
+    // Immutable per-run copies: later runs that rewrite outputs/<name> must not
+    // change files an earlier reply already embeds by path.
+    const published = path.join(work, "published", String(started)); let publishedReady = false;
     for (const name of changed.slice(0, MAX_OUTPUT_FILES)) {
       const full = path.join(outputs, name), stat = fs.lstatSync(full);
       if (!stat.isFile() || stat.isSymbolicLink()) continue;
       if (stat.size > MAX_OUTPUT_FILE_BYTES || total + stat.size > MAX_OUTPUT_TOTAL) { warnings.push(`${name} 超过回复文件大小上限，未附上`); continue; }
       const bytes = fs.readFileSync(full); total += bytes.length;
       const mimeType = MIME[path.extname(name).toLowerCase()] ?? "application/octet-stream";
-      files.push({ name, bytes: bytes.length, mimeType, sha256: createHash("sha256").update(bytes).digest("hex") });
+      let publishedPath = null;
+      try { if (!publishedReady) { fs.mkdirSync(published, { recursive: true, mode: 0o700 }); publishedReady = true; }
+        publishedPath = path.join(published, name); try { fs.linkSync(full, publishedPath); } catch { fs.copyFileSync(full, publishedPath); } }
+      catch { publishedPath = null; }
+      files.push({ name, bytes: bytes.length, mimeType, sha256: createHash("sha256").update(bytes).digest("hex"), ...(publishedPath ? { path: publishedPath } : {}) });
       // Reply-file storage skips image/* resources (those are MCP inline images), so
       // charts are attached as ordinary downloadable files under their own name.
       content.push({ type: "resource", resource: { uri: `file:///outputs/${encodeURIComponent(name)}`, name, mimeType: mimeType.startsWith("image/") ? "application/octet-stream" : mimeType, blob: bytes.toString("base64") } });
@@ -114,7 +121,7 @@ function createChatPython({ home, threadFiles = () => [], fileDirectory = path.j
 function modelResultOf(result) {
   if (!result || typeof result !== "object") return result;
   const { result: _raw, ...rest } = result;
-  return rest.outputFiles?.length ? { ...rest, outputFilesNote: "这些文件已作为回复文件附给用户，回答中说明文件名即可，不要粘贴文件内容或base64。" } : rest;
+  return rest.outputFiles?.length ? { ...rest, outputFilesNote: "在回答中合适的位置用 Markdown 展示这些文件（与原版桌面应用一致）：图片、mp4/webm 视频和音频写 ![简短说明](path)，会直接显示或播放；其它文件写 [文件名或“下载 xxx”](path)，会显示为可点击打开的文件链接。path 用上面 outputFiles 里的绝对路径原样写（含空格也照写）。没有在正文里引用的文件会自动列在回答末尾。不要粘贴文件内容或 base64。" } : rest;
 }
 
 module.exports = { createChatPython, modelResultOf, DEFINITION, sandboxProfile };

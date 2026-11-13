@@ -59,9 +59,9 @@ export function useChatSlashCommands(commands) {
   initialize();
   for (const command of commands) registerSlashCommand(command);
 }
-export function chatSlashCommand({ id, title, description, hint = null, enabled = true, onSelect, dependencies = [] }) {
+export function chatSlashCommand({ id, title, description, hint = null, enabled = true, onSelect, dependencies = [], requiresEmptyComposer = true }) {
   initialize();
-  return { id, title, description, requiresEmptyComposer: true, enabled, Icon: hint ? hintIcons[hint]?.secondary ?? hintIcons[hint] : hintIcons.reason, onSelect: async () => onSelect(), dependencies };
+  return { id, title, description, requiresEmptyComposer, enabled, Icon: hint ? hintIcons[hint]?.secondary ?? hintIcons[hint] : hintIcons.reason, onSelect: async () => onSelect(), dependencies };
 }
 
 // "Add browser tabs": open in-app browser pages, attached as text files.

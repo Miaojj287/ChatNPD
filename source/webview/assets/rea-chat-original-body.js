@@ -15,7 +15,8 @@ import { Vw as OriginalTurnContext, Uw as initializeTurnContext, $O as OriginalE
 Dun as initializeContentReferences, aun as referenceDirectiveName,
   AQn as initializeOriginalScopes, GQn as originalThreadScope, CQn as originalUrlScope,
   PXn as originalComposerScope, KXn as initializeComposerScope } from "./app-initial-feb30b196d11.js";
-import { lCt as OriginalScopeProvider, yIt as initializePreload, vIt as preloadWithStyles } from "./app-shared-2cae01273bae.js";
+import { lCt as OriginalScopeProvider, yIt as initializePreload, vIt as preloadWithStyles, rCt as useOriginalScope } from "./app-shared-2cae01273bae.js";
+import { WK as openOriginalFile, UK as initializeOriginalFile } from "./app-initial-feb30b196d11.js";
 import { n as initializeReferenceMatch, t as matchReference } from "./content-reference-directive-match-ba3372726c29.js";
 import { projectOriginalAssistantMessage } from "./rea-chat-original-message.js";
 import { normalizeDynamicReferences } from "./rea-chat-dynamic-content.js";
@@ -94,6 +95,22 @@ export function createOriginalChatBody({ React, NativeReference, LegacyContent }
     initializeOriginalBody(); requestOriginalBodyStyles();
     const inlineRuntimeCurrent = React.useRef(null);
     inlineRuntimeCurrent.current = { message, isCurrent, onRuntimeEvent };
+    // The body's own route scope is "other", where the original file-link
+    // action has no side panel. Open local file references (Python outputs,
+    // tool files) with the original opener in the surrounding route scope,
+    // as Chat's MCP apps already do.
+    const outerRouteScope = useOriginalScope(originalUrlScope);
+    const openLocalFileReference = React.useCallback(event => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+      if (event.type === "click" && event.button !== 0) return;
+      const link = event.target?.closest?.("[data-file-reference=\"true\"][data-prompt-link-href]");
+      const path = link?.getAttribute("data-prompt-link-href");
+      if (!path || !path.startsWith("/")) return;
+      event.preventDefault(); event.stopPropagation();
+      try { initializeOriginalFile(); openOriginalFile({ scope: outerRouteScope, path, cwd: null, hostId: "local", openInSidePanel: true, sidePanelOptions: { fileOpenOrigin: "app" } }); }
+      catch (error) { console.warn("ChatNPD file reference open failed", error); }
+    }, [outerRouteScope]);
     React.useEffect(() => observeInlineVisualizationFailures({ ownerDocument: document, threadId,
       getCurrent: () => inlineRuntimeCurrent.current,
       onFailure: value => inlineRuntimeCurrent.current.onRuntimeEvent?.(value) }), [threadId, message.id]);
@@ -159,7 +176,8 @@ export function createOriginalChatBody({ React, NativeReference, LegacyContent }
       h(OriginalScopeProvider, { scope: originalUrlScope, value: routeValue },
       h(OriginalScopeProvider, { scope: originalComposerScope, value: composerValue },
         h(LocalReplyContext.Provider, { value: local },
-          h("div", { className: "text-size-chat leading-relaxed", "data-chatnpd-original-body": realBody ? "vr" : "gl" }, body)))));
+          h("div", { className: "text-size-chat leading-relaxed", "data-chatnpd-original-body": realBody ? "vr" : "gl",
+            onClickCapture: openLocalFileReference, onKeyDownCapture: openLocalFileReference }, body)))));
   }
 
   return function ChatOriginalAssistantContent(props) {

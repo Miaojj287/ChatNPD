@@ -1,4 +1,5 @@
 import { activeLocalChatId, currentMode, openLocalChat, prepareLocalNewChat, subscribeChatNavigation, subscribeLocalChatSelection } from "./rea-chat-navigation.js";
+import { DeleteChatDialog } from "./rea-chat-delete.js";
 
 const visibleKey = "chatnpd-chat-sidebar-visible-v1", orderKey = "chatnpd-recents-order-v1", pinnedOrderKey = "chatnpd-pinned-order-v1";
 const listeners = new Set(), wrappers = new WeakMap(), pendingDrops = new Set();
@@ -154,7 +155,7 @@ export function renderChatRecentRow(props) { return props.jsx(ChatRecentRow, pro
 function ChatRecentRow({ React, jsx, jsxs, Row, Menu, Button, MoreIcon, PinControl, initializePinControl, containerId, onOrderChange, navigate, conversation }) {
   const { thread: item, isActive, sortMode, recentKeys } = conversation, api = globalThis.electronBridge.reaChat;
   const [editing, setEditing] = React.useState(false), [title, setTitle] = React.useState(item.title), [saving, setSaving] = React.useState(false), [error, setError] = React.useState("");
-  const opening = React.useRef(false);
+  const opening = React.useRef(false), [deleting, setDeleting] = React.useState(false);
   const pinning = React.useRef(false);
   function action(run) { void Promise.resolve().then(run).catch(failure => setError(failure.message ?? "操作失败，请重试。")); }
   async function open() {
@@ -186,6 +187,7 @@ function ChatRecentRow({ React, jsx, jsxs, Row, Menu, Button, MoreIcon, PinContr
     { id: "rename", message: message("rename", "重命名"), onSelect: () => { setEditing(true); setTitle(item.title); setError(""); } },
     { id: "pin", message: message(item.pinned ? "unpin" : "pin", item.pinned ? "取消置顶" : "置顶聊天"), onSelect: () => void setPinned(item.pinned !== true) },
     { id: "archive", message: message("archiveChat", "归档"), onSelect: () => action(archive) },
+    { id: "delete", message: message("deleteChat", "删除"), onSelect: () => setDeleting(true) },
     ...(sortMode === "manual" ? [{ id: "up", message: message("up", "上移"), disabled: index === 0, onSelect: () => move(-1) }, { id: "down", message: message("down", "下移"), disabled: index === recentKeys.length - 1, onSelect: () => move(1) }] : []),
   ];
   initializePinControl?.();
@@ -196,5 +198,7 @@ function ChatRecentRow({ React, jsx, jsxs, Row, Menu, Button, MoreIcon, PinContr
     interactiveTrailing: jsxs("div", { className: "flex items-center gap-1", children: [jsx(Menu, { align: "start", trigger: "click", items, children: button(jsx(MoreIcon, {}), undefined, { uniform: true, pill: false, "aria-label": `聊天操作 ${item.title}` }) }),
       PinControl ? jsx("span", { inert: saving || undefined, children: jsx(PinControl, { isPinned: item.pinned === true, ariaLabel: `${item.pinned ? "取消置顶" : "置顶聊天"} ${item.title}`, onPin: () => void setPinned(true), onUnpin: () => void setPinned(false) }) }) : null] }),
   });
-  return error ? jsxs(React.Fragment, { children: [row, jsx("p", { role: "alert", className: "px-2 py-1 text-sm text-danger", children: error })] }) : row;
+  const dialog = deleting ? jsx(DeleteChatDialog, { thread: item, onClose: () => setDeleting(false), onDeleted: async id => {
+    if (currentMode() === "chat" && activeLocalChatId() === id) await prepareLocalNewChat(); } }) : null;
+  return error || dialog ? jsxs(React.Fragment, { children: [row, dialog, error ? jsx("p", { role: "alert", className: "px-2 py-1 text-sm text-danger", children: error }) : null] }) : row;
 }

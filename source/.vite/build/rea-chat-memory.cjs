@@ -55,5 +55,20 @@ function createChatMemory({ home, now = () => new Date() } = {}) {
   return api;
 }
 const savedMemoryPrompt = () => { try { return current?.promptBlock() ?? ""; } catch { return ""; } };
+// Personalization → 自定义指令 (the original settings page edits codex-home
+// AGENTS.md, AGENTS.override.md takes precedence). Work already follows it;
+// Chat now receives the same personal instructions, like the original
+// ChatGPT chat follows the account's custom instructions.
+const MAX_INSTRUCTIONS = 12000;
+function customInstructionsPrompt() {
+  const home = current?.file ? path.dirname(current.file) : null; if (!home) return "";
+  try {
+  let text = "";
+  for (const name of ["AGENTS.override.md", "AGENTS.md"]) { try { text = fs.readFileSync(path.join(home, name), "utf8").trim(); } catch { text = ""; } if (text) break; }
+  if (!text) return "";
+  if (text.length > MAX_INSTRUCTIONS) text = text.slice(0, MAX_INSTRUCTIONS);
+  return "\n\n# User custom instructions\nThe user set these personal instructions in Settings → Personalization. Follow them in this chat unless they conflict with safety rules or the user's current request.\n" + text;
+  } catch { return ""; }
+}
 
-module.exports = { createChatMemory, savedMemoryPrompt, DEFINITION };
+module.exports = { createChatMemory, savedMemoryPrompt, customInstructionsPrompt, DEFINITION };

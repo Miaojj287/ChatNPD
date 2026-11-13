@@ -77,7 +77,18 @@ function createOutputFileStore(home){
       return{...file,dataUrl:`data:${file.mime};base64,${bytes.toString("base64")}`};
     }finally{fs.closeSync(fd);}
   }
-  return{save,read};
+  // Original markdown media (oes) needs a real path with the file's own name
+  // and extension. Hard-link the verified original under media/<id>/<name>.
+  function mediaPath(file,owner){
+    read(file,owner);
+    const name=fileName({name:file.name},0),folder=path.join(directory,"media",file.id),target=path.join(folder,name);
+    fs.mkdirSync(folder,{recursive:true,mode:0o700});
+    const existing=fs.lstatSync(target,{throwIfNoEntry:false});
+    if(existing&&(!existing.isFile()||existing.isSymbolicLink()||existing.size!==file.bytes))fs.rmSync(target,{force:true});
+    if(!fs.existsSync(target)){try{fs.linkSync(path.join(directory,file.id+".original"),target);}catch{fs.copyFileSync(path.join(directory,file.id+".original"),target);fs.chmodSync(target,0o600);}}
+    return target;
+  }
+  return{save,read,mediaPath};
 }
 function validateOutputFileSource(file,message,threadId){
   if(!uuid(file?.id)||file.threadId!==threadId||file.localMessageId!==message?.id||file.requestId!==message.requestId)throw Error("原回复文件归属无法核对");

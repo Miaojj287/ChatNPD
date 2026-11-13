@@ -26,7 +26,7 @@ BRIDGE_SOURCE = HERE / 'codex-mobile-bridge-extracted'
 DEFAULT_APP = HERE.parents[2]
 EXPECTED_BUNDLES = {
     'ChatNPD.app': {
-        'asar': '65f2fa344b597def57602a480b3e322f2a9e9084a38067c1149654869def4401',
+        'asar': '233f6945ee15b820b2b93d7643114d2ec8af708c90d975ada73ba4dcc1d51cae',
         'electronPrefix': '4df46a335c5769a0041f673ca56412c80d776425039982efb6a00cd665a26e47',
         'cli': 'a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e',
         'entry': 'ChatNPD',

@@ -131,6 +131,12 @@ function createChatStore(home) {
     create: (modelSelection = null, initialize = () => {}) => { const previous = clone(data), thread = { id: randomUUID(), title: "新聊天", createdAt: Date.now(), updatedAt: Date.now(), archived: false, draft: "", draftImages: [], draftFiles: [], messages: [], ...(modelSelection ? { modelSelection } : {}) }; try { initialize(thread); data.threads.push(thread); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
     update: (id, update) => { const previous = clone(data); try { const thread = get(id); if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作');update(thread); if (thread.replyVariants) captureActiveBranch(thread); thread.updatedAt = Date.now(); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
     updateAgent: (id, update) => { const previous=clone(data);try{const thread=get(id);if(thread.subAgent?.readOnly!==true)throw Error('子任务记录无效');update(thread);thread.updatedAt=Date.now();persist();return clone(thread);}catch(error){data=previous;throw error;} },
+    // Permanent delete (original "删除聊天"). Read-only sub-agent transcripts
+    // owned by this chat go with it; attachment and output originals stay on
+    // disk because branched chats may still reference them.
+    remove: id => { const previous = clone(data); try { const thread = get(id); if (thread.subAgent) throw Error('子任务历史只读，请返回父聊天操作');
+      const children = new Set(thread.messages.flatMap(message => (message.subagents ?? []).map(row => row?.childThreadId).filter(value => typeof value === "string")));
+      data.threads = data.threads.filter(value => value.id !== id && !(children.has(value.id) && value.subAgent)); persist(); return { id, removedChildren: children.size }; } catch (error) { data = previous; throw error; } },
     updateMetadata: (id, update) => { const previous = clone(data); try { const thread = get(id);if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作'); update(thread); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
   };
 }
@@ -253,6 +259,14 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   });
   const readReplySnapshot = require("./rea-chat-reply-snapshot.cjs").createChatReplySnapshot({ store, hydrate, running, events });
   ipcMain.handle("rea:chat:reply-snapshot", (event, input) => { trusted(event); return readReplySnapshot(event.sender, input); });
+  ipcMain.handle("rea:chat:output-file-media", (event, input) => {
+    trusted(event);const threadId=id(input?.id);
+    if(Object.keys(input).some(key=>!["id","messageId","fileId","sha256"].includes(key))||!events.isReader(event.sender,threadId))throw Error("请先打开该聊天，再查看回复文件");
+    const thread=store.read(threadId),message=thread.messages.find(m=>m.id===input.messageId&&m.role==="assistant");
+    const file=message?.outputFiles?.find(file=>file.id===input.fileId&&file.sha256===input.sha256);
+    if(!file)throw Error("回复文件已变化或不属于当前聊天");
+    return { path: outputFileStore.mediaPath(file,{threadId,messageId:message.id,requestId:message.requestId}) };
+  });
   ipcMain.handle("rea:chat:output-file", (event, input) => {
     trusted(event);const threadId=id(input?.id);
     if(Object.keys(input).some(key=>!["id","messageId","fileId","sha256"].includes(key))||!events.isReader(event.sender,threadId))throw Error("请先打开该聊天，再查看回复文件");
@@ -343,6 +357,18 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     historyChanged(event, saved);
     return hydrate(saved);
   });
+  // Local reply rating (original ConversationTurn good/bad response). Saved on
+  // the reply; nothing is sent to a feedback service.
+  ipcMain.handle("rea:chat:rate", (event, input) => {
+    trusted(event); const threadId = id(input?.id);
+    if (typeof input?.messageId !== "string" || ![null, "thumbsUp", "thumbsDown"].includes(input?.rating ?? null)) throw Error("评价无效");
+    const saved = store.updateMetadata(threadId, thread => {
+      const message = thread.messages.find(value => value.id === input.messageId && value.role === "assistant");
+      if (!message) throw Error("回复已变化，请重试");
+      if (input.rating) message.rating = input.rating; else delete message.rating;
+    });
+    return { messageId: input.messageId, rating: saved.messages.find(value => value.id === input.messageId)?.rating ?? null };
+  });
   ipcMain.handle("rea:chat:search-open", (event, input) => {
     trusted(event); const threadId = id(input?.id), current = store.read(threadId);
     if (running.has(threadId) || mcpApps.hasPendingToolCall(threadId)) throw Error("请等待当前回复或插件操作结束后打开其他版本");
@@ -367,6 +393,17 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   const archiveThread = async (event, input) => { trusted(event); if (typeof input?.archived !== "boolean") throw Error("归档状态无效"); const threadId = id(input.id); if (running.has(threadId)) throw Error("请先停止回复再归档"); const saved = store.update(threadId, thread => { thread.archived = input.archived; }); mcpApps.reconcileThread(threadId); if (input.archived) await pluginClientPool.releaseChat(threadId); return historyChanged(event, saved); };
   ipcMain.handle("rea:chat:rename", renameThread);
   ipcMain.handle("rea:chat:archive", archiveThread);
+  ipcMain.handle("rea:chat:delete", async (event, input) => {
+    trusted(event); const threadId = id(input?.id);
+    if (running.has(threadId) || mcpApps.hasPendingToolCall(threadId)) throw Error("请先停止回复再删除聊天");
+    const current = store.read(threadId);
+    if (input?.expectedTitle != null && current.title !== input.expectedTitle) throw Error("聊天已变化，请重新打开菜单");
+    const removed = store.remove(threadId);
+    try { mcpApps.reconcileThread(threadId); } catch {}
+    try { await pluginClientPool.releaseChat(threadId); } catch {}
+    events.watch(event.sender); emit(event.sender, { type: "history", threadId });
+    return removed;
+  });
   ipcMain.handle("rea:chat:stop", (event, input) => {
     trusted(event); const threadId = id(input?.id);
     if (typeof input?.requestId !== "string" || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw Error("回复回合标识无效");

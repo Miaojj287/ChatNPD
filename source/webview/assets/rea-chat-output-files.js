@@ -2,10 +2,35 @@ import { t as DocumentCard, n as initializeDocumentCard } from "./document-card-
 import { t as DialogShell, n as initializeDialogShell } from "./dialog-shell-54895648cec3.js";
 import { T6 as Button, tkt as initializeButton, D6 as initializeButtonStyles, TN as DialogFooter,
   AN as initializeDialogBody } from "./app-shared-2cae01273bae.js";
-import { reaOriginalBlobDownload, reaOriginalImageDataBlob } from "./app-initial-feb30b196d11.js";
+import { reaOriginalBlobDownload, reaOriginalImageDataBlob, CC as OriginalMarkdownMedia, TC as initializeMarkdownMedia,
+  reaOriginalFileReferenceLink as OriginalFileLink, reaOriginalFileReferenceLinkInit as initializeFileLink } from "./app-initial-feb30b196d11.js";
 import { OFFICE_MIME, ChatOfficePreview } from "./rea-chat-office.js";
 import { ChatOutputDocumentAction } from "./rea-chat-output-document-edit.js";
 
+// Media outputs use the original markdown media component (image viewer,
+// custom video player, audio player) on a local path with the file's own name.
+const MEDIA_PATTERNS={image:/\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i,video:/\.(mp4|webm|ogv)$/i,audio:/\.(aac|flac|m4a|mp3|mp4a|oga|ogg|opus|wav)$/i};
+export function outputMediaKind(name){for(const [kind,pattern] of Object.entries(MEDIA_PATTERNS))if(pattern.test(String(name??"")))return kind;return null;}
+function mediaDownloadLabel(kind,name){const ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]??"").toUpperCase();return kind==="image"?"下载图片":kind==="video"?`下载 ${ext} 视频`:`下载 ${ext} 音频`;}
+// Every output file renders like an original markdown local-file reference:
+// media inline through oes, then the original file link (type icon, opens
+// the original viewer or side panel: WorkbookPanel, DocxPreviewPanel,
+// PdfPreviewPanel, NotebookPreviewPanel, presentation …, context menu with
+// open with / save as / copy path / reveal in Finder).
+function ChatOutputFile({React,file,threadId,message,api,fallback,extra}){
+  const h=React.createElement,kind=outputMediaKind(file.name),[src,setSrc]=React.useState(null),[error,setError]=React.useState("");
+  React.useEffect(()=>{let active=true;setSrc(null);setError("");
+    api.outputFileMedia({id:threadId,messageId:message.id,fileId:file.id,sha256:file.sha256}).then(value=>{if(active)setSrc(value?.path??null);}).catch(e=>{if(active)setError(e.message??"回复文件暂不可读取");});
+    return()=>{active=false;};},[threadId,message.id,file.id,file.sha256]);
+  if(error)return fallback;
+  if(!src)return null;
+  initializeMarkdownMedia();initializeFileLink();
+  return h("div",{className:"my-2 flex min-w-0 flex-col items-start gap-2","data-chatnpd-output-file":kind??"file"},
+    kind?h(OriginalMarkdownMedia,{src,alt:file.name,title:file.name,hostId:"local",allowPlayableMedia:true,allowWide:true,downloadFileName:file.name}):null,
+    h("div",{className:"flex min-w-0 items-center gap-2"},
+      h(OriginalFileLink,{reference:{path:src},cwd:src.replace(/\/[^/]*$/,""),label:kind?mediaDownloadLabel(kind,file.name):file.name,tooltipText:file.name,hostId:"local",openInSidePanel:true}),
+      extra??null));
+}
 const sizeLabel=bytes=>bytes>=1024*1024?`${(bytes/(1024*1024)).toFixed(1)} MiB`:`${(bytes/1024).toFixed(1)} KiB`;
 function readableText(file){
   if(file.kind!=="text")return null;
@@ -20,8 +45,11 @@ function readableText(file){
 }
 
 export function ChatOutputFiles({React,message,threadId,api,isCurrent,branchRevision=0,onDocumentSaved}){
+  // Files the reply already embeds as ![…](…/name) or […](…/name) are shown
+  // in place by the original markdown components; list only the rest.
+  const embedded=name=>typeof message.text==="string"&&message.text.includes(`/${name})`);
   const h=React.createElement,files=(message.outputFiles??[]).filter(file=>file.threadId===threadId
-    &&file.localMessageId===message.id&&file.requestId===message.requestId);
+    &&file.localMessageId===message.id&&file.requestId===message.requestId&&!embedded(file.name));
   const [preview,setPreview]=React.useState(null),[busy,setBusy]=React.useState(null),[error,setError]=React.useState("");
   const mounted=React.useRef(false),generation=React.useRef(0);
   React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;};},[]);
@@ -43,14 +71,16 @@ export function ChatOutputFiles({React,message,threadId,api,isCurrent,branchRevi
   }
   const close=()=>setPreview(null),text=preview?readableText(preview):null;
   return h(React.Fragment,null,
-    h("div",{className:"min-w-0","data-chatnpd-output-files":message.id},...files.map(file=>h(DocumentCard,{key:file.id,title:file.name,
+    h("div",{className:"min-w-0","data-chatnpd-output-files":message.id},...files.map(file=>h(ChatOutputFile,{key:file.id,React,file,threadId,message,api,
+      extra:OFFICE_MIME[file.kind]?h(ChatOutputDocumentAction,{React,threadId,message,file,api,isCurrent,branchRevision,onSaved:onDocumentSaved,disabled:busy!=null}):null,
+      fallback:h(DocumentCard,{key:file.id,title:file.name,
       actions:h("div",{className:"flex shrink-0 items-center gap-2"},
         h(Button,{color:"secondary",disabled:busy!=null,onClick:()=>void open(file),"aria-label":`查看文件 ${file.name}`,children:busy===file.id?"读取中…":"查看"}),
         h(Button,{color:"secondary",disabled:busy!=null,onClick:()=>void open(file,true),"aria-label":`保存原件 ${file.name}`,children:"保存"}),
         h(ChatOutputDocumentAction,{React,threadId,message,file,api,isCurrent,branchRevision,onSaved:onDocumentSaved,disabled:busy!=null})),
       children:h("p",{className:"px-4 pb-4 text-sm text-secondary"},
         `${OFFICE_MIME[file.kind]?file.kind.toUpperCase():file.kind==="pdf"?"PDF":"文件"} · ${sizeLabel(file.bytes)} · 工具已返回原件`),
-    })),error?h("p",{role:"status",className:"text-sm text-danger"},error):null,
+    })})),error?h("p",{role:"status",className:"text-sm text-danger"},error):null,
       ...(message.outputFileWarnings??[]).map((warning,index)=>h("p",{key:index,role:"status",className:"text-sm text-tertiary"},warning))),
     preview&&OFFICE_MIME[preview.kind]?h(ChatOfficePreview,{React,jsx:h,jsxs:h,file:preview,onClose:close}):preview?h(DialogShell,{title:preview.name,
       subtitle:`${sizeLabel(preview.bytes)} · 工具返回的原件`,size:"wide",onClose:close,

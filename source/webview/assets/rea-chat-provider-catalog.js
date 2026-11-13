@@ -6,7 +6,7 @@ import ServerIcon from "./server-DPYShbKF-a5103c50cf29.js";
 import KimiIcon from "./rea-model-provider-kimi.js";
 import PlusIcon from "./plus-BgCJgEEs-b447f4fcfaf4.js";
 import { REASONING_LEVELS } from "./rea-model-reasoning.js";
-import { MODEL_PROVIDER_PRESETS, modelProviderPreset, BEDROCK_REGION_PATTERN, bedrockRegionFromBaseUrl } from "./rea-model-provider-presets.js";
+import { MODEL_PROVIDER_PRESETS, modelProviderPreset } from "./rea-model-provider-presets.js";
 import { modelDiscoveryMatchesDraft, isArkConnection, modelDiscoveryFailureMessage } from "./rea-chat-provider-discovery-state.js";
 
 export function findChatModel(snapshot, selection) {
@@ -17,43 +17,78 @@ export function findChatModel(snapshot, selection) {
   const model = provider?.models?.find(row => row.id === selected.modelId && row.enabled !== false);
   return model ? { ...model, providerId: provider.id, providerName: provider.name, wireApi: model.wireApi ?? provider.wireApi, connectionWireApi: provider.wireApi, selection: selected } : null;
 }
+// Why a selection is unusable: the connection or model still exists but is
+// switched off ("disabled"), or it is gone ("removed").
+export function chatModelSelectionIssue(snapshot, selection) {
+  if (!selection || !snapshot || findChatModel(snapshot, selection)) return null;
+  const selected = snapshot.selectionAliases?.[`${selection.providerId}/${selection.modelId}`] ?? selection;
+  const provider = snapshot.providers?.find(row => row.id === selected.providerId);
+  return provider?.models?.some(row => row.id === selected.modelId) ? "disabled" : "removed";
+}
 const protocols = { responses: "Responses API", "openai-chat-completions": "Chat Completions API", "anthropic-messages": "Anthropic Messages API" };
 const modelWire = (model,draft) => model.wireApi ?? draft.wireApi;
 const blankModel = () => ({ model: "", wireApi: null, protocolCapabilities: null, contextWindow: 32768, maxOutputTokens: null, outputTokenParameter: null, autoCompactTokenLimit: null, supportsImages: false, supportsImageGeneration: false, supportsBackgroundResponses: false, supportsFileEdits: false, multiAgentV2: false, enabled: true });
-const blankConnection = preset => ({ name: preset?.name ?? "", baseUrl: preset?.baseUrl ?? "", wireApi: preset?.wireApi ?? "openai-chat-completions", providerType: preset?.id ?? "custom", apiKey: "", removeKey: false, enabled: true, models: [] });
+const blankConnection = (preset, name) => ({ name: name ?? preset?.name ?? "", baseUrl: preset?.baseUrl ?? "", wireApi: preset?.wireApi ?? "openai-chat-completions", providerType: preset?.id ?? "custom", apiKey: "", removeKey: false, enabled: true, models: [] });
 const publicDraft = value => ({ ...value, providerId: value.id, expectedRevision: value.revision, apiKey: "", removeKey: false, models: value.models.map(row => ({ ...row })) });
+const testKey = (model, index) => model.id ?? `new-model-${index}`;
+const editorSnapshot = editor => JSON.stringify({ draft: { ...editor.draft, apiKey: editor.draft.apiKey ?? "" }, preferredModel: editor.preferredModel ?? null });
+// Settings pages remount on every visit; reuse the last directory so saved
+// connections never flash as unconfigured presets while it is re-read.
+let lastCatalog = null;
 function initializeComponents() { initializeButton(); initializeDialog(); initializeDialogBody(); initializeSwitch(); initializeCheckbox(); initializeMenu(); initializeInputs(); initializeRadioGroup(); initializeSettingsShared(); }
-function ProviderArtwork({ provider }) {
-  const J = jsxRuntime(), preset = modelProviderPreset(provider);
+function ProviderArtwork({ provider, small = false }) {
+  const J = jsxRuntime(), preset = modelProviderPreset(provider), size = small ? " rea-model-provider-artwork-sm" : "";
   const mask = preset ? `url("${new URL(preset.icon, import.meta.url).href}")` : null;
-  if (preset?.id === "kimi") return J.jsx(KimiIcon, { className: "rea-model-provider-artwork text-default", "aria-hidden": true });
-  if (preset?.colorIcon) return J.jsx("img", { src: new URL(preset.icon, import.meta.url).href, alt: "", "aria-hidden": true, className: "rea-model-provider-artwork" });
-  return preset ? J.jsx("span", { role: "img", "aria-hidden": true, className: "rea-model-provider-artwork rea-model-provider-artwork-mask text-default", style: { maskImage: mask, WebkitMaskImage: mask } }) : J.jsx(ServerIcon, { className: "rea-model-provider-artwork text-default", "aria-hidden": true });
+  if (preset?.id === "kimi") return J.jsx(KimiIcon, { className: `rea-model-provider-artwork${size} text-default`, "aria-hidden": true });
+  if (preset?.colorIcon) return J.jsx("img", { src: new URL(preset.icon, import.meta.url).href, alt: "", "aria-hidden": true, className: `rea-model-provider-artwork${size}` });
+  return preset ? J.jsx("span", { role: "img", "aria-hidden": true, className: `rea-model-provider-artwork${size} rea-model-provider-artwork-mask text-default`, style: { maskImage: mask, WebkitMaskImage: mask } }) : J.jsx(ServerIcon, { className: `rea-model-provider-artwork${size} text-default`, "aria-hidden": true });
+}
+function connectionStatus(provider) {
+  const total = provider.models.length, enabled = provider.models.filter(model => model.enabled !== false).length;
+  if (provider.enabled === false) return { text: total ? `已停用 · 共 ${total} 个模型` : "已停用 · 尚未添加模型" };
+  if (!total) return { text: "尚未添加模型，暂不可用", warn: true };
+  if (!enabled) return { text: `${total} 个模型均已关闭，暂不可用`, warn: true };
+  return { text: enabled === total ? `${enabled} 个模型可用` : `${enabled} 个模型可用 · 共 ${total} 个` };
 }
 
 // Fixed original pets-settings ar/cr grid and card class names. The artwork
-// becomes the provider's local SVG; its actions slot holds an independent switch.
-function ProviderCard({ provider, preferred, onOpen, onEnabled, disabled }) {
-  const J = jsxRuntime(), h = J.jsx, hs = J.jsxs, configured = !provider.isPreset;
-  return hs("div", { className: "relative flex min-h-56 flex-col items-center justify-center rounded-2xl border bg-surface text-center border-default rea-model-provider-card", children: [
-    hs("button", { type: "button", className: "flex size-full min-h-56 cursor-interaction flex-col items-center justify-center gap-3 rounded-2xl p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring", onClick: onOpen, disabled, children: [
+// becomes the provider's local SVG; its actions slot holds an independent switch
+// for saved connections, or an add marker for presets that open a new connection.
+function ProviderCard({ provider, status, preferredLine, checked, onOpen, onEnabled }) {
+  const J = jsxRuntime(), h = J.jsx, hs = J.jsxs;
+  return hs("div", { className: "relative flex min-h-40 flex-col items-center justify-center rounded-2xl border bg-surface text-center border-default rea-model-provider-card", children: [
+    hs("button", { type: "button", className: "flex size-full min-h-40 cursor-interaction flex-col items-center justify-center gap-3 rounded-2xl p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring", onClick: onOpen, "aria-label": `配置 ${provider.name}`, children: [
       h(ProviderArtwork, { provider }), hs("div", { className: "flex flex-col gap-1", children: [h("div", { className: "text-sm font-medium text-default", children: provider.name }),
-        h("div", { className: "text-sm text-secondary", children: configured ? provider.enabled === false ? `已停用 · ${provider.models.length} 个模型` : `${provider.models.filter(model => model.enabled !== false).length} 个已启用模型${preferred ? " · 首选" : ""}` : "点击配置" })] }),
+        h("div", { className: `text-sm ${status.warn ? "text-warning" : "text-secondary"}`, children: status.text }),
+        preferredLine ? h("div", { className: "text-sm text-secondary rea-model-card-preferred", children: preferredLine }) : null] }),
     ] }),
-    configured ? h("div", { className: "absolute top-3 right-3", children: h(Switch, { checked: provider.enabled !== false, onChange: onEnabled, ariaLabel: `启用 ${provider.name}`, disabled, size: "sm", tone: "neutral" }) }) : null,
+    h("div", { className: "absolute top-3 right-3", children: h(Switch, { checked, onChange: onEnabled, ariaLabel: `启用 ${provider.name}`, size: "sm", tone: "neutral" }) }),
   ] });
 }
+// New connections: a compact row per provider so saved connections stay the focus.
+function AddProviderCard({ provider, status, onOpen }) {
+  const J = jsxRuntime(), h = J.jsx, hs = J.jsxs;
+  return hs("button", { type: "button", className: "flex w-full cursor-interaction items-center gap-3 rounded-xl border border-default bg-surface px-3 py-2.5 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring rea-model-add-card", onClick: onOpen, "aria-label": `添加 ${provider.name} 连接`, children: [
+    h(ProviderArtwork, { provider, small: true }),
+    hs("span", { className: "flex min-w-0 flex-1 flex-col", children: [h("span", { className: "truncate text-sm font-medium text-default", children: provider.name }), h("span", { className: "truncate text-xs text-secondary", children: status.text })] }),
+    h(PlusIcon, { className: "icon-sm shrink-0 text-secondary", "aria-hidden": true }),
+  ] });
+}
+const modelName = row => row?.displayName || row?.model || "";
+const modelLabel = row => row ? `${modelName(row)}（${row.providerName}）` : "";
 
 export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   initializeComponents();
   const React = reactRuntime(), J = jsxRuntime(), h = J.jsx, hs = J.jsxs, bridge = globalThis.electronBridge?.reaChatProviders;
   const fieldId = React.useId();
-  const [catalog, setCatalog] = React.useState(snapshot ?? null), [query, setQuery] = React.useState("");
+  const [catalog, setCatalog] = React.useState(snapshot ?? lastCatalog), [query, setQuery] = React.useState("");
   const [editor, setEditor] = React.useState(null), [remote, setRemote] = React.useState(null), [remoteQuery, setRemoteQuery] = React.useState("");
   const [modelTests, setModelTests] = React.useState({}), testing = React.useRef(false);
   const editorRef = React.useRef(editor); editorRef.current = editor;
   const pendingModelFocus = React.useRef(null);
-  const [expanded, setExpanded] = React.useState(null), [remove, setRemove] = React.useState(false);
+  const [expanded, setExpanded] = React.useState(null), [remove, setRemove] = React.useState(false), [discard, setDiscard] = React.useState(false), [removedModel, setRemovedModel] = React.useState(null);
+  const [pendingToggle, setPendingToggle] = React.useState(null);
+  // busy: "loading" (directory read), "working" (writes; must finish), "probe" (pull/test; may be abandoned).
   const [busy, setBusy] = React.useState("loading"), [error, setError] = React.useState(""), [notice, setNotice] = React.useState("");
   const alive = React.useRef(false), generation = React.useRef(0), locked = Boolean(busy);
   React.useLayoutEffect(() => {
@@ -67,43 +102,103 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   React.useEffect(() => {
     alive.current = true; const token = ++generation.current;
     Promise.resolve().then(() => bridge?.list?.() ?? Promise.reject(Error("模型目录尚未加载")))
-      .then(next => { if (alive.current && generation.current === token) { setCatalog(next); onChanged?.(next); } })
+      .then(next => { if (alive.current && generation.current === token) { lastCatalog = next; setCatalog(next); onChanged?.(next); } })
       .catch(failure => { if (alive.current && generation.current === token) setError(failure.message || "无法读取模型配置"); })
       .finally(() => { if (alive.current && generation.current === token) setBusy(""); });
     return () => { alive.current = false; generation.current++; };
   }, [bridge]);
-  function applyCatalog(value) { setCatalog(value); onChanged?.(value); globalThis.dispatchEvent(new CustomEvent("chatnpd:model-catalog-changed")); }
-  async function operation(run) {
+  function applyCatalog(value) { lastCatalog = value; setCatalog(value); onChanged?.(value); globalThis.dispatchEvent(new CustomEvent("chatnpd:model-catalog-changed")); }
+  async function operation(run, kind = "working") {
     if (locked) return;
-    const token = ++generation.current; setBusy("working"); setError(""); setNotice("");
+    const token = ++generation.current; setBusy(kind); setError(""); setNotice("");
     try { await run(() => alive.current && generation.current === token); }
     catch (failure) { if (alive.current && generation.current === token) setError(failure.message || "模型配置操作失败"); }
     finally { if (alive.current && generation.current === token) setBusy(""); }
   }
+  // Pulls and tests only read; abandoning one ignores its late result.
+  function stopWaiting() {
+    if (busy !== "probe") return;
+    generation.current++; testing.current = false; setBusy("");
+    setModelTests(previous => Object.fromEntries(Object.entries(previous).filter(([, value]) => !value.pending)));
+    setNotice("已停止等待，服务稍后返回的结果不会使用。");
+  }
   const providers = catalog?.providers ?? [];
-  const isCustomProvider = provider => provider.providerType === "custom" || !modelProviderPreset(provider);
-  const orderedProviders = [...providers.filter(isCustomProvider), ...providers.filter(provider => !isCustomProvider(provider))];
-  const rows = [...orderedProviders, ...MODEL_PROVIDER_PRESETS.filter(preset => !providers.some(provider => modelProviderPreset(provider)?.id === preset.id)).map(preset => ({ ...preset, providerType: preset.id, id: `preset:${preset.id}`, isPreset: true, models: [] })),
-    { id: "preset:custom", name: "自定义", providerType: "custom", isPreset: true, models: [] }];
-  const filtered = rows.filter(row => !query.trim() || [row.name, ...row.models.map(model => model.model)].some(value => value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+  const enabledModels = catalog?.enabledModels ?? [];
+  const defaultRow = enabledModels.find(row => row.providerId === catalog?.defaultSelection?.providerId && row.id === catalog?.defaultSelection?.modelId) ?? null;
+  const savedPreferred = catalog?.savedPreferredSelection ?? (catalog?.defaultSelectionSource ? null : catalog?.defaultSelection) ?? null;
+  const savedPreferredModel = savedPreferred ? providers.find(row => row.id === savedPreferred.providerId)?.models.find(row => row.id === savedPreferred.modelId) ?? null : null;
+  const preferredUsable = catalog?.defaultSelectionSource ? catalog.defaultSelectionSource === "preferred" : !!defaultRow;
+  const matches = row => !query.trim() || [row.name, ...row.models.map(model => model.model)].some(value => value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const configured = providers.filter(matches);
+  const addRows = [...MODEL_PROVIDER_PRESETS.map(preset => ({ ...preset, providerType: preset.id, id: `preset:${preset.id}`, isPreset: true, models: [],
+    existing: providers.some(provider => modelProviderPreset(provider)?.id === preset.id && provider.providerType === preset.id) })),
+    { id: "preset:custom", name: "自定义", providerType: "custom", isPreset: true, models: [], existing: false }].filter(matches);
   const button = (label, onClick, props = {}) => h(Button, { type: "button", color: "ghost", size: "toolbar", disabled: locked, onClick, ...props, children: label });
+  function connectionName(preset) {
+    const base = preset?.name ?? "";
+    if (!base || !providers.some(row => row.name === base)) return base;
+    for (let n = 2; ; n++) if (!providers.some(row => row.name === `${base} ${n}`)) return `${base} ${n}`;
+  }
   async function openProvider(provider) {
     await operation(async current => {
-      setEditor(null); setRemote(null); setRemove(false); setExpanded(null); setModelTests({});
-      const draft = provider.isPreset ? blankConnection(modelProviderPreset(provider)) : publicDraft(await bridge.read({ providerId: provider.id }));
+      setEditor(null); setRemote(null); setRemove(false); setDiscard(false); setRemovedModel(null); setExpanded(null); setModelTests({});
+      const preset = modelProviderPreset(provider);
+      const draft = provider.isPreset ? blankConnection(provider.id === "preset:custom" ? null : preset, provider.id === "preset:custom" ? "" : connectionName(preset)) : publicDraft(await bridge.read({ providerId: provider.id }));
       if (current()) {
-        const selected = draft.models.find(model => model.id === catalog?.defaultSelection?.modelId && draft.providerId === catalog?.defaultSelection?.providerId);
-        setEditor({ draft, showKey: false, preferredModel: selected?.model ?? null }); setRemote(null); setRemove(false); setExpanded(null);
+        const chosen = savedPreferred && draft.providerId === savedPreferred.providerId ? draft.models.find(model => model.id === savedPreferred.modelId) : null;
+        const next = { draft, showKey: false, preferredModel: chosen?.model ?? null, title: provider.isPreset ? `添加${provider.id === "preset:custom" ? "自定义" : ` ${provider.name} `}连接` : draft.name || "模型连接" };
+        setEditor({ ...next, baseline: editorSnapshot(next) }); setRemote(null); setRemove(false); setExpanded(null);
       }
     });
   }
   async function toggleProvider(provider, enabled) {
-    await operation(async current => { const next = await bridge.setEnabled({ providerId: provider.id, enabled, expectedRevision: provider.revision, expectedCatalogRevision: catalog.revision }); if (current()) applyCatalog(next); });
+    if (locked) return;
+    const before = defaultRow, wasPreferred = savedPreferred?.providerId === provider.id;
+    setPendingToggle({ providerId: provider.id, enabled });
+    try {
+      await operation(async current => {
+        const next = await bridge.setEnabled({ providerId: provider.id, enabled, expectedRevision: provider.revision, expectedCatalogRevision: catalog.revision });
+        if (!current()) return;
+        applyCatalog(next);
+        const after = next.enabledModels?.find(row => row.providerId === next.defaultSelection?.providerId && row.id === next.defaultSelection?.modelId) ?? null;
+        if (`${before?.providerId}/${before?.id}` === `${after?.providerId}/${after?.id}`) return;
+        setNotice(!enabled && wasPreferred ? `已停用 ${provider.name}，首选模型暂不可用。新会话改用 ${after ? modelLabel(after) : "（无可用模型）"}；重新启用后恢复首选。`
+          : enabled && wasPreferred && next.defaultSelectionSource === "preferred" ? `已启用 ${provider.name}，恢复首选模型 ${modelLabel(after)}。`
+          : `新会话默认模型已改为 ${after ? modelLabel(after) : "（无可用模型）"}。`);
+      });
+    } finally { setPendingToggle(null); }
   }
-  function updateDraft(key, value) { setError(""); setModelTests({}); if (["baseUrl", "wireApi", "apiKey", "removeKey"].includes(key)) setRemote(null); setEditor(previous => ({ ...previous, draft: { ...previous.draft, [key]: value,
+  async function chooseDefault(row) {
+    await operation(async current => {
+      const next = await bridge.setDefault({ selection: row.selection ?? { providerId: row.providerId, modelId: row.id }, expectedCatalogRevision: catalog.revision });
+      if (current()) { applyCatalog(next); setNotice(`首选模型已设为 ${modelLabel(row)}。`); }
+    });
+  }
+  const dirty = !!editor && editorSnapshot(editor) !== editor.baseline;
+  function closeEditor() { setEditor(null); setRemote(null); setRemoteQuery(""); setRemove(false); setDiscard(false); setRemovedModel(null); setError(""); }
+  function requestClose() {
+    if (busy === "working") return;
+    if (busy === "probe") stopWaiting();
+    if (dirty) { setDiscard(true); return; }
+    closeEditor();
+  }
+  // Capabilities only Responses supports are switched off on a format change; say so.
+  function reportDroppedCapabilities(models, wireApi) {
+    if (wireApi === "responses") return;
+    const lost = models.filter(model => model.supportsImageGeneration || model.supportsBackgroundResponses || model.autoCompactTokenLimit != null && model.autoCompactTokenLimit !== "");
+    if (lost.length) setNotice(`${protocols[wireApi] ?? wireApi} 不支持图片生成、后台运行和自动压缩，已为 ${lost.length === 1 ? modelName(lost[0]) || "该模型" : `${lost.length} 个模型`}关闭这些设置。`);
+  }
+  function updateDraft(key, value) {
+    setError(""); setDiscard(false);
+    if (key === "wireApi" && editorRef.current) reportDroppedCapabilities(editorRef.current.draft.models.filter(model => !model.wireApi), value);
+    if (["baseUrl", "wireApi", "apiKey", "removeKey"].includes(key)) { setRemote(null); setModelTests({}); }
+    setEditor(previous => ({ ...previous, draft: { ...previous.draft, [key]: value,
     ...(key === "wireApi" && value !== "responses" ? { models:previous.draft.models.map(model=>model.wireApi?model:{...model,supportsImageGeneration:false,supportsBackgroundResponses:false,autoCompactTokenLimit:null}) } : {}) } })); }
   function updateModel(index, key, value) {
-    setError(""); setModelTests({}); setEditor(previous => { const old = previous.draft.models[index]; return { ...previous,
+    setError(""); setDiscard(false);
+    if (key === "wireApi" && editorRef.current?.draft.models[index]) reportDroppedCapabilities([editorRef.current.draft.models[index]], value ?? editorRef.current.draft.wireApi);
+    setModelTests(previous => { const row = editorRef.current?.draft.models[index]; if (!row) return previous; const { [testKey(row, index)]: _, ...rest } = previous; return rest; });
+    setEditor(previous => { const old = previous.draft.models[index]; return { ...previous,
       preferredModel: key === "model" && previous.preferredModel === old.model ? value : previous.preferredModel,
       draft: { ...previous.draft, models: previous.draft.models.map((row, i) => {
         if(i!==index)return row;
@@ -122,7 +217,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
       }) } }; });
   }
   async function save(event) {
-    event.preventDefault(); if (!editor || locked || remove) return;
+    event.preventDefault(); if (!editor || locked || remove || discard) return;
     if (remote) { importModels(); return; }
     const value = editor;
     await operation(async current => {
@@ -132,7 +227,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         const chosen = result.provider.models.find(model => model.model === value.preferredModel && model.enabled !== false);
         if (chosen && result.provider.enabled !== false) next = await bridge.setDefault({ selection: { providerId: result.provider.id, modelId: chosen.id }, expectedCatalogRevision: next.revision });
       }
-      if (current()) { applyCatalog(next); setEditor(null); setRemote(null); setNotice("模型配置已保存，已启用模型可在聊天和工作会话中选择。"); }
+      if (current()) { applyCatalog(next); closeEditor(); setNotice("模型配置已保存，已启用模型可在聊天和工作会话中选择。"); }
     });
   }
   async function pullModels() {
@@ -140,7 +235,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     const draft = editor.draft;
     await operation(async current => {
       // A failed refresh cannot leave a previous directory looking current.
-      setRemote(null); setRemoteQuery(""); setModelTests({});
+      setRemote(null); setRemoteQuery("");
       let result;
       try { result = await bridge.fetchModels({ ...(draft.providerId ? { providerId: draft.providerId, expectedRevision: draft.expectedRevision } : {}),
         baseUrl: draft.baseUrl, wireApi: draft.wireApi, apiKey: draft.apiKey, removeKey: draft.removeKey }); }
@@ -155,7 +250,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         }
         setRemote({ ...result, selected: [] });
       }
-    });
+    }, "probe");
   }
   async function testModel(index, testKind="connection") {
     if (locked || testing.current || !editor) return;
@@ -164,7 +259,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     testing.current = true;
     try {
       await operation(async current => {
-        const key = row.id ?? `new-model-${index}`;
+        const key = testKey(row, index);
         setModelTests(previous => ({ ...previous, [key]: { pending: true, testKind } }));
         if (typeof bridge?.testModel !== "function") throw Error("当前应用尚未加载模型测试入口，请更新后重试。");
         let result;
@@ -177,8 +272,8 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
           || !modelDiscoveryMatchesDraft(result, {...editorRef.current?.draft,wireApi:modelWire(editorRef.current?.draft.models[index]??{},editorRef.current?.draft??{})})
           || result.model !== model || editorRef.current?.draft.models[index]?.model?.trim() !== model)
           throw Error("模型配置已变化，本次测试结果不能用于当前模型。");
-        setModelTests(previous => ({ ...previous, [key]: result }));
-      });
+        setModelTests(previous => ({ ...previous, [key]: { ...result, testKind } }));
+      }, "probe");
     } finally { testing.current = false; setModelTests(previous => Object.fromEntries(Object.entries(previous).filter(([, value]) => !value.pending))); }
   }
   function addManualModel() {
@@ -188,8 +283,25 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     if (empty < 0 && models.length >= 32) return;
     pendingModelFocus.current = index;
     const next = { ...current, draft: { ...current.draft, models: empty < 0 ? [...models, blankModel()] : [...models] } };
-    editorRef.current = next; setEditor(next); setExpanded(index); setError("");
+    editorRef.current = next; setEditor(next); setExpanded(index); setError(""); setDiscard(false);
   }
+  function removeModel(index) {
+    const model = editorRef.current?.draft.models[index]; if (!model) return;
+    // Index-keyed results of unsaved rows would shift onto other models.
+    setModelTests(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith("new-model-") && key !== testKey(model, index))));
+    setExpanded(null); setDiscard(false);
+    const wasPreferred = !!model.model && editorRef.current.preferredModel === model.model;
+    setRemovedModel({ model, index, wasPreferred });
+    setEditor(previous => ({ ...previous, preferredModel: wasPreferred ? null : previous.preferredModel, draft: { ...previous.draft, models: previous.draft.models.filter((_, i) => i !== index) } }));
+  }
+  function undoRemoveModel() {
+    if (!removedModel) return;
+    const { model, index, wasPreferred } = removedModel;
+    setEditor(previous => { const models = [...previous.draft.models]; models.splice(Math.min(index, models.length), 0, model);
+      return { ...previous, preferredModel: wasPreferred ? model.model : previous.preferredModel, draft: { ...previous.draft, models } }; });
+    setRemovedModel(null);
+  }
+  const remoteVisible = remote?.models.filter(row => !remoteQuery || row.id.toLowerCase().includes(remoteQuery.toLowerCase())) ?? [];
   const selectedAdditions = remote?.models.filter(row => remote.selected.includes(row.id) && !editor?.draft.models.some(model => model.model === row.id)) ?? [];
   const canImportModels = !!remote && selectedAdditions.length > 0 && (editor?.draft.models.length ?? 0) + selectedAdditions.length <= 32;
   function importModels(event) {
@@ -199,10 +311,10 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     const additions = selectedAdditions.map(row => ({ ...blankModel(), model: row.id,
       contextWindow: Number.isInteger(row.contextWindow) && row.contextWindow >= 8192 && row.contextWindow <= 2000000 ? row.contextWindow : 32768, supportsImages: row.supportsImages === true, protocolCapabilities:row.protocolCapabilities??null, protocolCapabilitiesSource:row.protocolCapabilitiesSource }));
     if (editor.draft.models.length + additions.length > 32) { setError("一个连接最多保留 32 个模型，请减少选择。"); return; }
-    setEditor(previous => ({ ...previous, draft: { ...previous.draft, models: [...previous.draft.models, ...additions] } })); setRemote(null); setModelTests({}); setNotice("已添加到当前配置，保存后生效。");
+    setEditor(previous => ({ ...previous, draft: { ...previous.draft, models: [...previous.draft.models, ...additions] } })); setRemote(null); setRemoteQuery(""); setRemovedModel(null); setNotice(`已添加 ${additions.length} 个模型到当前配置，保存后生效。`);
   }
   async function removeProvider() {
-    await operation(async current => { const next = await bridge.remove({ providerId: editor.draft.providerId, expectedRevision: editor.draft.expectedRevision }); if (current()) { applyCatalog(next); setEditor(null); setRemove(false); setNotice("连接已移除，聊天和工作历史保持。"); } });
+    await operation(async current => { const next = await bridge.remove({ providerId: editor.draft.providerId, expectedRevision: editor.draft.expectedRevision }); if (current()) { applyCatalog(next); closeEditor(); setNotice("连接已移除，聊天和工作历史保持。"); } });
   }
   const field = (label, value, change, props = {}) => {
     const id = props.id ?? `${fieldId}-${label.replace(/\s+/g, "")}`;
@@ -216,69 +328,114 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   };
   const draft = editor?.draft;
   const preferredIndex = draft?.models.findIndex(model => !!model.model && model.model === editor.preferredModel) ?? -1;
-  const dialogContent = draft ? remove ? hs("div", { className: "rea-model-form-fields", children: [h("p", { className: "rea-model-hint", children: `移除 ${draft.name} 和本应用保存的密钥？历史会保留，使用它的会话需要重新选择模型。` }), button("保留连接", () => setRemove(false), { color: "secondary" }), button("确认移除", () => void removeProvider(), { color: "danger" })] }) : hs("div", { className: "rea-model-config-layout", children: [
+  // Presets are hosted services that always need a key to list models; custom
+  // endpoints (local gateways) may not.
+  const needsKey = !!draft && draft.providerType !== "custom" && !!modelProviderPreset(draft);
+  const missingKey = needsKey && !draft.apiKey?.trim() && (!draft.hasApiKey || draft.removeKey === true);
+  const testMenu = (model, index) => h(Dropdown, { disabled: locked || !model.model?.trim(), align: "end", contentWidth: "menuBounded",
+    triggerButton: h(Button, { type: "button", color: "ghost", size: "toolbar", disabled: locked || !model.model?.trim(), "aria-label": `测试模型 ${model.model || index + 1}`, children: modelTests[testKey(model, index)]?.pending ? "测试中…" : "测试" }),
+    children: [h(Menu.Item, { onSelect: () => void testModel(index), children: "测试连接（短回复）" }), h(Menu.Item, { onSelect: () => void testModel(index, "tools"), children: "测试工具（两轮调用）" })] });
+  const dialogContent = draft ? remove ? h("p", { className: "rea-model-hint rea-model-remove-prompt", children: `移除 ${draft.name} 和本应用保存的密钥？历史会保留，使用它的会话需要重新选择模型。` }) : hs("div", { className: "rea-model-config-layout", children: [
     hs("section", { className: "rea-model-form-fields rea-model-api-pane", "aria-label": "服务连接", children: [
-      toggle("启用此连接", draft.enabled !== false, value => updateDraft("enabled", value)),
+      draft.providerId && draft.enabled === false ? h("p", { className: "rea-model-hint", children: "此连接已停用，在卡片右上角启用后才能使用。" }) : null,
       field("连接名称", draft.name, value => updateDraft("name", value), { required: true, maxLength: 80 }),
-      draft.providerType === "bedrock" ? hs(J.Fragment, { children: [field("AWS 区域", draft.bedrockRegion ?? bedrockRegionFromBaseUrl(draft.baseUrl), value => { const region = value.trim().toLowerCase(); updateDraft("bedrockRegion", value); if (BEDROCK_REGION_PATTERN.test(region)) updateDraft("baseUrl", modelProviderPreset(draft).regionBaseUrl(region)); }, { required: true, maxLength: 32, placeholder: "us-east-2" }), h("p", { className: "rea-model-hint", children: "例如：us-east-2。服务地址按区域生成 Bedrock OpenAI 兼容地址。" })] }) : null,
       field("服务地址", draft.baseUrl, value => updateDraft("baseUrl", value), { required: true, maxLength: 500, placeholder: "https://…" }),
       hs("div", { className: "rea-model-field", children: [h("span", { id: `${fieldId}-api-format`, children: "API 格式" }), h(Dropdown, { disabled: locked, matchTriggerWidth: true, contentWidth: "menuBounded", triggerButton: h(SettingsSelectTrigger, { type: "button", size: "formField", disabled: locked, "aria-labelledby": `${fieldId}-api-format ${fieldId}-api-format-value`, children: h("span", { id: `${fieldId}-api-format-value`, children: protocols[draft.wireApi] ?? draft.wireApi }) }), children: h(Menu.RadioGroup, { value: draft.wireApi, children: Object.entries(protocols).map(([value, label]) => h(Menu.RadioItem, { value, disabled: locked, onSelect: () => updateDraft("wireApi", value), children: label }, value)) }) })] }),
-      hs("div", { className: "rea-model-key-row", children: [field("API Key", draft.apiKey, value => updateDraft("apiKey", value), { type: editor.showKey ? "text" : "password", maxLength: 8192, placeholder: draft.hasApiKey ? "已保存；留空保留" : draft.providerType === "bedrock" ? "粘贴你的 Amazon Bedrock API 密钥" : "填写当前服务的 API Key" }), button(editor.showKey ? "隐藏" : "显示", () => setEditor(previous => ({ ...previous, showKey: !previous.showKey })), { color: "secondary" })] }),
+      hs("div", { className: "rea-model-key-row", children: [field("API Key", draft.apiKey, value => updateDraft("apiKey", value), { type: editor.showKey ? "text" : "password", maxLength: 8192, placeholder: draft.hasApiKey ? "已保存；留空保留" : "填写当前服务的 API Key" }), button(editor.showKey ? "隐藏" : "显示", () => setEditor(previous => ({ ...previous, showKey: !previous.showKey })), { color: "secondary" })] }),
       draft.hasApiKey ? toggle("移除已保存密钥", draft.removeKey === true, value => updateDraft("removeKey", value)) : null,
-      h("p", { className: "rea-model-hint", children: "密钥保存在 ChatNPD 独立目录。测试连接检查短回复；测试工具检查两轮调用与结果回传。测试可能产生少量服务用量，不写入聊天历史。目录能读取不代表每个模型都能调用。" }),
-      isArkConnection(draft) ? h("p", { className: "rea-model-hint", children: "方舟可列出不同提供方的模型。调用请用实际模型 ID 或已开通的 ep-… ID，并确认 Key 已授权。" }) : null,
+      h("p", { className: "rea-model-hint", children: "密钥只保存在这台电脑。测试会产生少量服务用量，不写入聊天记录。" }),
+      isArkConnection(draft) ? h("p", { className: "rea-model-hint", children: "方舟请填写实际模型 ID 或已开通的 ep-… 接入点 ID。" }) : null,
     ] }),
     hs("section", { className: "rea-model-model-pane", "aria-label": "模型", children: [
-      hs("div", { className: "rea-model-list-header", children: [h("h3", { children: remote ? "服务模型列表" : "模型" }), hs("div", { className: "rea-model-detail-actions", children: [button("拉取最新模型列表", () => void pullModels(), { disabled: locked || !draft.baseUrl }), !remote ? button(hs(J.Fragment, { children: [h(PlusIcon, { className: "icon-xs" }), "手动添加"] }), addManualModel, { disabled: locked || draft.models.length >= 32 && !draft.models.some(model => !model.model?.trim()) }) : button("返回配置", () => setRemote(null))] })] }),
-      remote ? hs("div", { className: "rea-model-form-fields", children: [h(Input, { variant: "outlined", type: "search", value: remoteQuery, onChange: event => setRemoteQuery(event.target.value), placeholder: "搜索模型 ID", "aria-label": "搜索服务模型", disabled: locked }),
+      hs("div", { className: "rea-model-list-header", children: [h("h3", { children: remote ? "服务模型列表" : "模型" }), !remote ? hs("div", { className: "rea-model-detail-actions", children: [
+        button("拉取最新模型列表", () => void pullModels(), { disabled: locked || !draft.baseUrl || missingKey, title: missingKey ? "请先填写 API Key" : !draft.baseUrl ? "请先填写服务地址" : undefined }),
+        button(hs(J.Fragment, { children: [h(PlusIcon, { className: "icon-xs" }), "手动添加"] }), addManualModel, { disabled: locked || draft.models.length >= 32 && !draft.models.some(model => !model.model?.trim()) })] }) : null] }),
+      !remote && missingKey ? h("p", { className: "rea-model-hint", children: "填写 API Key 后可拉取模型列表。" }) : null,
+      remote ? hs("div", { className: "rea-model-form-fields", children: [h(Input, { variant: "outlined", type: "search", value: remoteQuery, onChange: event => setRemoteQuery(event.target.value), onKeyDown: event => { if (event.key === "Enter") event.preventDefault(); }, placeholder: "搜索模型 ID", "aria-label": "搜索服务模型", disabled: locked }),
         h("p", { className: "rea-model-hint", role: "status", "data-model-directory-source": remote.sourceBinding.providerId ?? "new", children: `目录来自当前连接：${remote.sourceBinding.modelsEndpoint}` }),
-        h("div", { className: "rea-model-remote-models", children: remote.models.filter(row => !remoteQuery || row.id.toLowerCase().includes(remoteQuery.toLowerCase())).map((row, index) => { const imported = draft.models.some(model => model.model === row.id), checked = remote.selected.includes(row.id), id = `${fieldId}-remote-${index}`; return hs("label", { htmlFor: id, "data-selected": checked || imported, className: "rea-model-remote-row", children: [h(Checkbox, { id, checked: checked || imported, disabled: locked || imported, onCheckedChange: value => setRemote(previous => ({ ...previous, selected: value ? [...previous.selected, row.id] : previous.selected.filter(id => id !== row.id) })) }), hs("span", { className: "rea-model-remote-label", children: [h("span", { children: row.id }), row.displayName ? h("small", { children: row.displayName }) : null, row.ownedBy ? h("small", { children: `服务标注提供方：${row.ownedBy}` }) : null, imported ? h("small", { children: "已添加" }) : null] })] }, row.id); }) }),
-        remote.truncated ? h("p", { className: "rea-model-hint", children: "本次列表只含部分模型，可按精确 ID 手动添加。" }) : null,
+        hs("div", { className: "rea-model-remote-tools", children: [h("span", { className: "rea-model-hint", children: `已选 ${selectedAdditions.length} 个 · 共 ${remote.models.length} 个` }),
+          button("全选当前结果", () => setRemote(previous => ({ ...previous, selected: [...new Set([...previous.selected, ...remoteVisible.filter(row => !draft.models.some(model => model.model === row.id)).map(row => row.id)])] })), { disabled: locked || !remoteVisible.some(row => !draft.models.some(model => model.model === row.id) && !remote.selected.includes(row.id)) }),
+          remote.selected.length ? button("清除选择", () => setRemote(previous => ({ ...previous, selected: [] }))) : null] }),
+        h("div", { className: "rea-model-remote-models", children: remoteVisible.map((row, index) => { const imported = draft.models.some(model => model.model === row.id), checked = remote.selected.includes(row.id), id = `${fieldId}-remote-${index}`; return hs("label", { htmlFor: id, "data-selected": checked && !imported, "data-imported": imported, className: "rea-model-remote-row", children: [h(Checkbox, { id, checked: checked || imported, disabled: locked || imported, onCheckedChange: value => setRemote(previous => ({ ...previous, selected: value ? [...previous.selected, row.id] : previous.selected.filter(id => id !== row.id) })) }), hs("span", { className: "rea-model-remote-label", children: [h("span", { children: row.id }), row.displayName ? h("small", { children: row.displayName }) : null, row.ownedBy ? h("small", { children: `服务标注提供方：${row.ownedBy}` }) : null] }), imported ? h("span", { className: "rea-model-remote-badge", children: "已在配置中" }) : null] }, row.id); }) }),
+        remote.truncated ? h("p", { className: "rea-model-hint", children: "列表不完整，缺的模型可手动添加。" }) : null,
         draft.models.length + selectedAdditions.length > 32 ? h("p", { role: "status", className: "rea-model-hint", children: "一个连接最多保留 32 个模型，请减少选择。" }) : null,
-      ] }) : hs(RadioGroup, { className: "rea-model-model-list", direction: "col", name: "preferred-model", value: preferredIndex < 0 ? "none" : String(preferredIndex), disabled: locked || draft.enabled === false, "aria-label": "首选模型", onChange: value => { const model = draft.models[Number(value)]; if (model?.model) setEditor(previous => ({ ...previous, preferredModel: model.model })); }, children: draft.models.length ? draft.models.map((model, index) => hs("article", { className: "rea-model-model-row", children: [
-        hs("div", { className: "rea-model-model-heading", children: [field(isArkConnection(draft) ? "模型 ID / 接入点 ID" : "模型 ID", model.model, value => updateModel(index, "model", value), { id: `${fieldId}-model-${index}`, required: true, maxLength: 120, placeholder: isArkConnection(draft) ? "实际模型 ID，或已开通的 ep-… ID" : "服务提供的精确模型 ID" }), h(Switch, { checked: model.enabled !== false, onChange: value => updateModel(index, "enabled", value), ariaLabel: `启用模型 ${model.model || index + 1}`, disabled: locked, size: "sm", tone: "neutral" })] }),
+      ] }) : hs(J.Fragment, { children: [removedModel ? hs("div", { role: "status", className: "rea-model-undo", children: [h("span", { children: `已移除 ${removedModel.model.model || "未命名模型"}，保存后生效。` }), button("撤销", undoRemoveModel)] }) : null,
+      hs(RadioGroup, { className: "rea-model-model-list", direction: "col", name: "preferred-model", value: preferredIndex < 0 ? "none" : String(preferredIndex), disabled: locked || draft.enabled === false, "aria-label": "首选模型", onChange: value => { const model = draft.models[Number(value)]; if (model?.model) { setDiscard(false); setEditor(previous => ({ ...previous, preferredModel: model.model })); } }, children: draft.models.length ? draft.models.map((model, index) => hs("article", { className: "rea-model-model-row", children: [
+        hs("div", { className: "rea-model-model-heading", children: [field(isArkConnection(draft) ? "模型 ID / 接入点 ID" : "模型 ID", model.model, value => updateModel(index, "model", value), { id: `${fieldId}-model-${index}`, required: true, maxLength: 120, placeholder: isArkConnection(draft) ? "实际模型 ID，或已开通的 ep-… ID" : "服务提供的精确模型 ID" }),
+          hs("div", { className: "rea-model-model-enable", children: [h("span", { "aria-hidden": true, children: "启用" }), h(Switch, { checked: model.enabled !== false, onChange: value => updateModel(index, "enabled", value), ariaLabel: `启用模型 ${model.model || index + 1}`, disabled: locked, size: "sm", tone: "neutral" })] })] }),
         hs("div", { className: "rea-model-model-actions", children: [h(RadioGroup.Item, { value: String(index), disabled: model.enabled === false || !model.model, className: "rea-model-preferred-radio", children: "首选模型" }),
-          button(modelTests[model.id ?? `new-model-${index}`]?.pending ? "测试中…" : "测试连接", () => void testModel(index), { disabled: locked || !model.model?.trim(), "aria-label": `测试模型 ${model.model || index + 1}` }),
-          button("测试工具", () => void testModel(index,"tools"), { disabled: locked || !model.model?.trim(), "aria-label": `测试模型工具 ${model.model || index + 1}` }),
-          button(expanded === index ? "收起能力" : "配置能力", () => setExpanded(expanded === index ? null : index)), button("移除", () => { setModelTests({}); setEditor(previous => ({ ...previous, preferredModel: previous.preferredModel === model.model ? null : previous.preferredModel, draft: { ...previous.draft, models: previous.draft.models.filter((_, i) => i !== index) } })); }, { color: "ghost" })] }),
-        modelTests[model.id ?? `new-model-${index}`] && !modelTests[model.id ?? `new-model-${index}`].pending ? h("p", {
+          testMenu(model, index),
+          button(expanded === index ? "收起能力" : "配置能力", () => setExpanded(expanded === index ? null : index)), button("移除", () => removeModel(index), { color: "ghost", "aria-label": `移除模型 ${model.model || index + 1}` })] }),
+        modelTests[testKey(model, index)] && !modelTests[testKey(model, index)].pending ? h("p", {
           role: "status", "data-model-test-result": model.model,
-          className: `m-0 text-xs ${modelTests[model.id ?? `new-model-${index}`].success ? "text-success" : modelTests[model.id ?? `new-model-${index}`].requestAccepted ? "text-secondary" : "text-danger"}`,
-          children: modelTests[model.id ?? `new-model-${index}`].message,
+          className: `m-0 text-xs ${modelTests[testKey(model, index)].success ? "text-success" : modelTests[testKey(model, index)].requestAccepted ? "text-secondary" : "text-danger"}`,
+          children: `${modelTests[testKey(model, index)].testKind === "tools" ? "工具测试" : "连接测试"}：${modelTests[testKey(model, index)].message}`,
         }) : null,
         expanded === index ? hs("div", { className: "rea-model-capability-fields", children: [
+          field("显示名称（可选，仅用于菜单）", model.displayName ?? "", value => updateModel(index, "displayName", value), { id: `${fieldId}-display-${index}`, maxLength: 60, placeholder: model.model || "例如：DeepSeek 推理" }),
           selectField('此模型 API 格式',model.wireApi??'inherit',{inherit:`继承连接（${protocols[draft.wireApi]}）`,...protocols},value=>updateModel(index,'wireApi',value==='inherit'?null:value),`${fieldId}-model-wire-${index}`),
-          h('p',{className:'rea-model-hint',children:'同一连接可为不同模型指定 API 格式。配置能力须以该服务实际支持为准；测试工具会完成两轮短请求和一次本地 JSON 回传，不读取文件或调用外部平台。'}),
-          model.protocolCapabilitiesSource==='actual-tool-round'?h('p',{className:'rea-model-hint',children:'当前协议已通过标准函数工具两轮代表；图片、写文件、后台任务与其它工具按各自能力和权限配置。'}):null,
-          field("每轮输出上限（Token，留空由服务决定）", model.maxOutputTokens ?? "", value => updateModel(index, "maxOutputTokens", value), { id: `${fieldId}-output-${index}`, type: "number", min: 1, max: Number(model.contextWindow), step: 1, placeholder: "供应商默认" }),
-          selectField("输出上限格式", model.outputTokenParameter ?? "auto", modelWire(model,draft) === "responses" ? { auto: "按实际协议", max_output_tokens: "Responses 输出上限" } : modelWire(model,draft) === "anthropic-messages" ? { auto: "按实际协议", max_tokens: "Messages 输出上限" } : { auto: "官方端点自动；其它服务须明确选择", max_tokens: "兼容输出上限（max_tokens）", max_completion_tokens: "思考与回答总上限（max_completion_tokens）" }, value => updateModel(index, "outputTokenParameter", value === "auto" ? null : value), `${fieldId}-output-format-${index}`),
-          h("p", { className: "rea-model-hint", children: "输出上限会发送给当前模型，并为输入预算预留空间。部分服务将思考与回答合计；以服务实际合同为准。未知兼容服务需明确选择格式，配置不代表服务已接受。" }),
+          h('p',{className:'rea-model-hint',children:'以下能力请按服务实际支持填写，打开不代表服务一定支持。'}),
+          model.protocolCapabilitiesSource==='actual-tool-round'?h('p',{className:'rea-model-hint',children:'工具测试已通过。'}):null,
+          field("单次回复上限（Token，留空由服务决定）", model.maxOutputTokens ?? "", value => updateModel(index, "maxOutputTokens", value), { id: `${fieldId}-output-${index}`, type: "number", min: 1, max: Number(model.contextWindow), step: 1, placeholder: "供应商默认" }),
+          selectField("输出上限格式", model.outputTokenParameter ?? "auto", modelWire(model,draft) === "responses" ? { auto: "按实际协议", max_output_tokens: "Responses 输出上限" } : modelWire(model,draft) === "anthropic-messages" ? { auto: "按实际协议", max_tokens: "Messages 输出上限" } : { auto: "自动（第三方服务请手动选择）", max_tokens: "兼容输出上限（max_tokens）", max_completion_tokens: "思考与回答总上限（max_completion_tokens）" }, value => updateModel(index, "outputTokenParameter", value === "auto" ? null : value), `${fieldId}-output-format-${index}`),
+          h("p", { className: "rea-model-hint", children: "部分服务把思考和回答一起计入上限。" }),
           selectField('函数工具能力',String(model.protocolCapabilities?.functionCalling??'unknown'),{unknown:'按协议尝试，尚未确认',true:'已确认支持',false:'明确不支持'},value=>updateCapability(index,'functionCalling',value==='unknown'?'unknown':value==='true'),`${fieldId}-model-tools-${index}`),
           selectField('推理参数格式',model.protocolCapabilities?.reasoningMode??'auto',Object.fromEntries(Object.entries({auto:'协议默认',none:'不发送推理强度', 'openai-effort':'OpenAI 推理强度', 'dashscope-thinking':'百炼思考开关与强度', 'deepseek-thinking':'DeepSeek 思考开关与强度', 'deepseek-anthropic':'DeepSeek Anthropic 思考', 'anthropic-adaptive':'Anthropic 自动思考', 'anthropic-enabled':'Anthropic 预算思考'}).filter(([key])=>modelWire(model,draft)==='anthropic-messages'?['auto','none','deepseek-anthropic','anthropic-adaptive','anthropic-enabled'].includes(key):modelWire(model,draft)==='responses'?['auto','none','openai-effort'].includes(key):['auto','none','openai-effort','dashscope-thinking','deepseek-thinking'].includes(key))),value=>updateCapability(index,'reasoningMode',value),`${fieldId}-model-reasoning-wire-${index}`),
           model.protocolCapabilities?.reasoningMode==='anthropic-enabled'?field('思考预算（Token）',model.protocolCapabilities.thinkingBudget??'',value=>updateCapability(index,'thinkingBudget',Number(value)),{type:'number',min:1024,max:15999,required:true}):null,
-          field("上下文用量上限（Token）", model.contextWindow, value => updateModel(index, "contextWindow", value), { type: "number", min: 8192, max: 2000000, step: 1, required: true }), (modelWire(model,draft) === "responses" || modelWire(model,draft) === "anthropic-messages" && model.anthropicCompactionSupported === true) ? hs("div", { className: "rea-model-field", children: [field("Chat自动压缩触发用量（Token，留空关闭）", model.autoCompactTokenLimit ?? "", value => updateModel(index, "autoCompactTokenLimit", value), { id: `${fieldId}-compact-${index}`, type: "number", min: 1024, max: Number(model.contextWindow)-1, placeholder: "留空关闭" }), h("p", { className: "rea-model-hint", children: modelWire(model,draft) === "anthropic-messages" ? "依据上一轮完整签名上下文及服务确认的输入、输出、缓存用量触发。保存配置后需重新读取模型列表确认该版本的压缩能力；失败保留原上下文。" : "普通Chat在下一次发送前依据该模型上一轮服务确认的输入与输出用量触发。连接须支持压缩接口；失败保留原上下文。" })] }) : modelWire(model,draft) === "anthropic-messages" ? h("p", {className:"rea-model-hint",children:"当前配置尚无签名压缩能力确认。保存连接后读取模型列表；服务明确支持时才开放自动阈值设置。"}) : null, toggle("图像输入", model.supportsImages === true, value => updateModel(index, "supportsImages", value)), modelWire(model,draft) === "responses" ? toggle("图片生成（服务需支持该工具）", model.supportsImageGeneration === true, value => updateModel(index, "supportsImageGeneration", value)) : null, modelWire(model,draft) === "responses" ? toggle("聊天后台任务（服务需支持状态读取）", model.supportsBackgroundResponses === true, value => updateModel(index, "supportsBackgroundResponses", value)) : null, toggle("文件修改与操作审批", model.supportsFileEdits === true, value => updateModel(index, "supportsFileEdits", value)), toggle("命名子 Agent", model.multiAgentV2 === true, value => updateModel(index, "multiAgentV2", value)),
-          hs("div", { className: "rea-model-field", children: [h("span", { children: "推理强度档位" }), h("p", { className: "rea-model-hint", children: "选择此模型实际支持的档位，聊天与工作共用。取消全部档位时由供应商决定；模型是否接受这些参数取决于服务。" }), hs("div", { className: "flex flex-wrap gap-x-4 gap-y-2", children: REASONING_LEVELS.filter(level => modelWire(model,draft) !== "anthropic-messages" || ["low", "medium", "high", "max"].includes(level.value)).map(level => hs("label", { className: "inline-flex items-center gap-2", children: [h(Checkbox, { checked: model.reasoningEfforts?.includes(level.value) === true, disabled: locked, "aria-label": `推理档位 ${level.label}`, onCheckedChange: checked => {
+          field("上下文长度（Token）", model.contextWindow, value => updateModel(index, "contextWindow", value), { type: "number", min: 8192, max: 2000000, step: 1, required: true }), (modelWire(model,draft) === "responses" || modelWire(model,draft) === "anthropic-messages" && model.anthropicCompactionSupported === true) ? hs("div", { className: "rea-model-field", children: [field("自动压缩阈值（Token，留空关闭）", model.autoCompactTokenLimit ?? "", value => updateModel(index, "autoCompactTokenLimit", value), { id: `${fieldId}-compact-${index}`, type: "number", min: 1024, max: Number(model.contextWindow)-1, placeholder: "留空关闭" }), h("p", { className: "rea-model-hint", children: modelWire(model,draft) === "anthropic-messages" ? "上下文用量达到此值时自动压缩；压缩失败会保留原内容。" : "上下文用量达到此值时自动压缩；压缩失败会保留原内容。" })] }) : modelWire(model,draft) === "anthropic-messages" ? h("p", {className:"rea-model-hint",children:"保存后拉取一次模型列表，服务支持时才能设置自动压缩。"}) : null, toggle("图像输入", model.supportsImages === true, value => updateModel(index, "supportsImages", value)), modelWire(model,draft) === "responses" ? toggle("图片生成", model.supportsImageGeneration === true, value => updateModel(index, "supportsImageGeneration", value)) : null, modelWire(model,draft) === "responses" ? toggle("后台运行长任务", model.supportsBackgroundResponses === true, value => updateModel(index, "supportsBackgroundResponses", value)) : null, toggle("文件修改与操作审批", model.supportsFileEdits === true, value => updateModel(index, "supportsFileEdits", value)), toggle("命名子 Agent", model.multiAgentV2 === true, value => updateModel(index, "multiAgentV2", value)),
+          hs("div", { className: "rea-model-field", children: [h("span", { children: "推理强度档位" }), h("p", { className: "rea-model-hint", children: "勾选此模型支持的档位；都不勾时由服务决定。" }), hs("div", { className: "flex flex-wrap gap-x-4 gap-y-2", children: REASONING_LEVELS.filter(level => modelWire(model,draft) !== "anthropic-messages" || ["low", "medium", "high", "max"].includes(level.value)).map(level => hs("label", { className: "inline-flex items-center gap-2", children: [h(Checkbox, { checked: model.reasoningEfforts?.includes(level.value) === true, disabled: locked, "aria-label": `推理档位 ${level.label}`, onCheckedChange: checked => {
             const selected = REASONING_LEVELS.filter(row => row.value === level.value ? checked : model.reasoningEfforts?.includes(row.value)).map(row=>row.value);
             setEditor(previous => ({ ...previous, draft: { ...previous.draft, models: previous.draft.models.map((row, i) => i === index ? { ...row, reasoningEfforts: selected, defaultReasoningEffort: selected.includes(row.defaultReasoningEffort) ? row.defaultReasoningEffort : selected.includes("medium") ? "medium" : selected[0] ?? null } : row) } }));
           } }), `${level.label}（${level.value}）`] }, level.value)) })] }),
           hs("div", { className: "rea-model-field", children: [h("span", { id: `${fieldId}-reasoning-default-${index}`, children: "默认推理强度" }), h(Dropdown, { disabled: locked || !model.reasoningEfforts?.length, matchTriggerWidth: true, contentWidth: "menuBounded", triggerButton: h(SettingsSelectTrigger, { type: "button", size: "formField", disabled: locked || !model.reasoningEfforts?.length, "aria-label": "默认推理强度", children: REASONING_LEVELS.find(row=>row.value===model.defaultReasoningEffort)?.label ?? "供应商默认" }), children: h(Menu.RadioGroup, { value: model.defaultReasoningEffort ?? "", children: REASONING_LEVELS.filter(row=>model.reasoningEfforts?.includes(row.value)).map(row=>h(Menu.RadioItem, { value: row.value, onSelect: ()=>updateModel(index,"defaultReasoningEffort",row.value), children: `${row.label}（${row.value}）` },row.value)) }) })] })] }) : null,
-      ] }, model.id ?? `new-model-${index}`)) : h("p", { className: "rea-model-empty-guidance", children: "拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" }) }),
+      ] }, model.id ?? `new-model-${index}`)) : h("p", { className: "rea-model-empty-guidance", children: missingKey ? "填写 API Key 后拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" : "拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" }) })] }),
     ] }),
   ] }) : null;
+  const statusLine = error && !editor ? h("p", { role: "alert", className: "rea-model-error rea-model-page-status", children: error })
+    : notice && !editor ? h("p", { role: "status", className: "rea-model-notice rea-model-page-status", children: notice })
+    : busy === "loading" && catalog ? h("p", { role: "status", className: "rea-model-hint rea-model-page-status", children: "正在刷新模型配置…" }) : null;
+  const defaultHint = !enabledModels.length ? "还没有可用模型。添加连接并启用模型后，新会话才能开始。"
+    : preferredUsable ? "新建聊天和工作会话默认使用此模型；会话中仍可切换到其它已启用模型。"
+    : savedPreferredModel ? `首选模型 ${modelName(savedPreferredModel)} 所在连接或模型已停用，暂用第一个可用模型；重新启用后恢复。`
+    : "尚未设置首选模型，暂用第一个可用模型。";
+  const defaultPicker = catalog ? hs("div", { className: "rea-model-default-row", children: [
+    hs("div", { className: "rea-model-default-copy", children: [h("div", { id: `${fieldId}-default-label`, className: "text-sm text-default", children: "新会话默认模型" }), h("p", { className: "rea-model-hint", children: defaultHint })] }),
+    enabledModels.length ? h(Dropdown, { align: "end", contentWidth: "menuBounded", triggerButton: h(SettingsSelectTrigger, { type: "button", "aria-labelledby": `${fieldId}-default-label`, children: defaultRow ? `${modelLabel(defaultRow)}${preferredUsable ? "" : " · 暂用"}` : "请选择" }),
+      children: h(Menu.RadioGroup, { value: preferredUsable && defaultRow ? `${defaultRow.providerId}:${defaultRow.id}` : "", children: enabledModels.map(row => h(Menu.RadioItem, { value: `${row.providerId}:${row.id}`, onSelect: () => void chooseDefault(row), children: modelLabel(row) }, `${row.providerId}:${row.id}`)) }) }) : null,
+  ] }) : null;
+  const preferredLineFor = provider => {
+    if (savedPreferred?.providerId !== provider.id || !savedPreferredModel) return null;
+    return preferredUsable ? `首选：${modelName(savedPreferredModel)}` : `首选：${modelName(savedPreferredModel)}（已停用）`;
+  };
+  const card = (provider, adding) => adding ? h(AddProviderCard, { provider, status: { text: provider.existing ? "再添加一个连接" : "添加连接" }, onOpen: () => void openProvider(provider) }, provider.id)
+    : h(ProviderCard, { provider, status: connectionStatus(provider), preferredLine: preferredLineFor(provider),
+    checked: pendingToggle?.providerId === provider.id ? pendingToggle.enabled : provider.enabled !== false,
+    onOpen: () => void openProvider(provider), onEnabled: value => void toggleProvider(provider, value) }, provider.id);
+  const footerActions = remove ? [button("保留连接", () => setRemove(false), { color: "secondary", size: "dialog" }), h(Button, { type: "button", color: "danger", size: "dialog", disabled: locked, onClick: () => void removeProvider(), children: "确认移除" })]
+    : discard ? [button("继续编辑", () => setDiscard(false), { color: "secondary", size: "dialog" }), h(Button, { type: "button", color: "danger", size: "dialog", onClick: closeEditor, children: "放弃修改" })]
+    : remote ? [button("返回", () => { setRemote(null); setRemoteQuery(""); setError(""); }, { color: "secondary", size: "dialog" }), h(Button, { type: "button", color: "primary", size: "dialog", disabled: locked || !canImportModels, onClick: importModels, children: selectedAdditions.length ? `添加 ${selectedAdditions.length} 个` : "添加" })]
+    : [button("取消", requestClose, { color: "secondary", size: "dialog", disabled: busy === "working" }), h(Button, { type: "submit", color: "primary", size: "dialog", disabled: locked, children: "保存" })];
+  const footerLead = discard ? h("span", { className: "rea-model-footer-note", role: "alert", children: "有未保存的修改，关闭后会丢失。" })
+    : busy === "probe" ? hs("span", { className: "rea-model-footer-note", role: "status", children: ["正在等待服务返回…", button("停止等待", stopWaiting, { disabled: false })] })
+    : busy === "working" ? h("span", { className: "rea-model-footer-note", role: "status", children: "正在保存…" })
+    : hs("span", { className: "rea-model-footer-note", children: [draft?.providerId && draft.providerId !== "default" && !remove && !remote ? h("button", { type: "button", className: "rea-model-remove-connection", disabled: locked, onClick: () => setRemove(true), children: "移除连接" }) : null,
+      dirty && !remove ? h("span", { className: "rea-model-dirty", children: "有未保存的修改" }) : null] });
   return hs("div", { className: "rea-model-connections", "data-chatnpd-chat-model-settings": "", children: [
-    h("div", { className: "rea-model-search rea-model-workbench-search", children: h(Input, { variant: "outlined", type: "search", value: query, onChange: event => setQuery(event.target.value), placeholder: "搜索提供商或模型", "aria-label": "搜索提供商或模型", disabled: locked }) }),
-    h("div", { className: "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 rea-model-provider-grid", children: filtered.map(provider => h(ProviderCard, { provider, preferred: catalog?.defaultSelection?.providerId === provider.id, onOpen: () => void openProvider(provider), onEnabled: value => void toggleProvider(provider, value), disabled: locked }, provider.id)) }),
-    !filtered.length ? h("p", { className: "rea-model-empty-guidance", children: "没有匹配的提供商或模型。" }) : null,
-    !editor && error ? h("p", { role: "alert", className: "rea-model-error", children: error }) : null,
-    !editor && notice ? h("p", { role: "status", className: "rea-model-notice", children: notice }) : null,
-    busy === "loading" ? h("p", { role: "status", className: "rea-model-hint", children: "正在读取模型配置…" }) : null,
-    h(Dialog, { open: !!editor, onOpenChange: value => { if (!value && !locked) { setEditor(null); setRemote(null); setRemove(false); setError(""); } }, shouldIgnoreClickOutside: locked, showDialogClose: !locked, dialogCloseLabel: "关闭模型配置", contentClassName: "rea-model-editor-dialog", size: "default", variant: "form", children: hs(DialogBody, { as: "form", onSubmit: save, className: "rea-model-editor-body", children: [
-      h(DialogSection, { children: h(DialogHeader, { title: h(DialogTitle, { children: draft?.name || "自定义模型" }), titleSize: "base" }) }),
-      h(DialogSection, { children: dialogContent }), error ? h("p", { role: "alert", className: "rea-model-error", children: error }) : null,
-      notice ? h("p", { role: "status", className: "rea-model-notice", children: notice }) : null,
-      locked ? h("p", { role: "status", className: "rea-model-hint", children: "正在处理…" }) : null,
-      h(DialogSection, { children: hs(DialogFooter, { className: "rea-model-editor-actions", children: [draft?.providerId && draft.providerId !== "default" && !remove && !remote ? h("button", { type: "button", className: "rea-model-remove-connection", disabled: locked, onClick: () => setRemove(true), children: "移除连接" }) : null,
-        button("取消", () => { if (remote) { setRemote(null); setRemoteQuery(""); setError(""); return; } setEditor(null); setRemote(null); setError(""); }, { color: "secondary" }), !remove ? h(Button, { type: remote ? "button" : "submit", color: "primary", size: "dialog", disabled: locked || !!remote && !canImportModels, onClick: remote ? importModels : undefined, children: remote ? "添加" : "保存" }) : null] }) }),
+    defaultPicker,
+    catalog ? h("div", { className: "rea-model-search rea-model-workbench-search", children: h(Input, { variant: "outlined", type: "search", value: query, onChange: event => setQuery(event.target.value), placeholder: "搜索提供商或模型", "aria-label": "搜索提供商或模型" }) }) : null,
+    statusLine,
+    !catalog ? (busy === "loading" ? h("p", { role: "status", className: "rea-model-hint rea-model-page-status", children: "正在读取模型配置…" }) : error ? h("p", { role: "alert", className: "rea-model-error rea-model-page-status", children: error }) : null) : hs(J.Fragment, { children: [
+      configured.length ? hs("section", { className: "rea-model-grid-section", "aria-labelledby": `${fieldId}-configured`, children: [h("h3", { id: `${fieldId}-configured`, className: "rea-model-grid-heading", children: "已配置的连接" }),
+        h("div", { className: "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 rea-model-provider-grid", children: configured.map(provider => card(provider, false)) })] }) : null,
+      addRows.length ? hs("section", { className: "rea-model-grid-section", "aria-labelledby": `${fieldId}-add`, children: [h("h3", { id: `${fieldId}-add`, className: "rea-model-grid-heading", children: "添加连接" }),
+        h("div", { className: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 rea-model-provider-grid", children: addRows.map(provider => card(provider, true)) })] }) : null,
+      !configured.length && !addRows.length ? h("p", { className: "rea-model-empty-guidance", children: "没有匹配的提供商或模型。" }) : null,
+    ] }),
+    h(Dialog, { open: !!editor, onOpenChange: value => { if (!value) requestClose(); }, shouldIgnoreClickOutside: locked || dirty, showDialogClose: busy !== "working", dialogCloseLabel: "关闭模型配置", contentClassName: "rea-model-editor-dialog", size: "default", variant: "form", children: hs(DialogBody, { as: "form", onSubmit: save, className: "rea-model-editor-body", children: [
+      h(DialogSection, { children: h(DialogHeader, { title: h(DialogTitle, { children: editor?.title ?? "模型连接" }), titleSize: "base" }) }),
+      error ? h("p", { role: "alert", className: "rea-model-error rea-model-dialog-status", children: error }) : notice ? h("p", { role: "status", className: "rea-model-notice rea-model-dialog-status", children: notice }) : null,
+      h(DialogSection, { children: dialogContent }),
+      h(DialogSection, { children: hs(DialogFooter, { className: "rea-model-editor-actions", children: [footerLead, ...footerActions] }) }),
     ] }) }),
   ] });
 }

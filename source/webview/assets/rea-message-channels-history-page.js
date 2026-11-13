@@ -66,8 +66,8 @@ export function ChannelHistoryControls({ history, button, busy }) {
     history.loading ? h("p", { role: "status", className: "rea-message-channels-hint", children: "正在读取消息记录…" }) : null,
     hs("div", { className: "rea-message-channels-inline-actions", children: [
       history.pagination?.hasMore ? button("加载更早的消息", history.more, { color: "secondary", disabled: busy || history.loading, loading: history.loading }) : null,
-      button("刷新消息记录", history.refresh, { color: "ghost", disabled: busy || history.loading }),
+      button("刷新消息记录", history.refresh, { color: "secondary", disabled: busy || history.loading }),
     ] }),
-    history.pagination ? h("p", { className: "rea-message-channels-hint", children: `已显示 ${history.receipts.length} 条已保存消息。${history.pagination.hasMore ? "可继续加载更早的记录。" : "已加载当前可读取的全部记录。"}本机各频道合计保留最近 ${history.pagination.retainedLimit} 条；已清理的旧记录不会恢复。` }) : null,
+    history.pagination ? h("p", { className: "rea-message-channels-hint", children: `已显示 ${history.receipts.length} 条${history.pagination.hasMore ? "，还有更早的记录" : ""}。本机各频道合计保留最近 ${history.pagination.retainedLimit} 条消息。` }) : null,
   ] });
 }

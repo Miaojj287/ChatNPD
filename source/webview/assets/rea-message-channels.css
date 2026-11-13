@@ -1,8 +1,6 @@
 /* Layout comes from SettingsContentLayout, PluginRow and DialogShell. */
 .rea-message-channels-panel,.rea-message-channels-content,.rea-message-channels { min-width:0; }
 .rea-message-channels { padding-bottom:var(--spacing,4px); }
-.rea-message-channels-platforms { display:flex; flex-direction:column; gap:12px; }
-.rea-message-channels-platform { min-width:0; overflow:hidden; border-radius:var(--radius-2xl,16px); background:var(--color-surface-elevated-secondary); }
 .rea-message-channels-icon { display:inline-block; flex-shrink:0; width:18px; height:18px; background-color:currentColor; mask:var(--rea-channel-icon) center / contain no-repeat; -webkit-mask:var(--rea-channel-icon) center / contain no-repeat; }
 .rea-message-channels-heading-line { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
 .rea-message-channels-badge { display:inline-flex; align-items:center; flex-shrink:0; gap:4px; padding:2px 6px; border-radius:var(--radius-sm,4px); background:var(--color-surface); font-size:var(--text-xs); line-height:1.4; white-space:nowrap; }
@@ -45,7 +43,6 @@
 .rea-message-channels-disclosure-body { display:flex; flex-direction:column; gap:16px; margin-top:16px; }
 .rea-message-channels-instructions { display:flex; flex-direction:column; gap:10px; margin:12px 0 0; padding-inline-start:20px; color:var(--color-text-secondary); font-size:var(--text-sm); line-height:1.6; }
 .rea-message-channels-detail { display:flex; flex-direction:column; gap:20px; min-width:0; }
-.rea-message-channels-tabs { display:flex; flex-wrap:wrap; gap:4px; padding-bottom:12px; border-bottom:1px solid var(--color-border); }
 .rea-message-channels-detail-body { min-width:0; }
 .rea-message-channels-detail-section { display:flex; flex-direction:column; gap:18px; }
 .rea-message-channels-detail-copy { margin:0; font-size:var(--text-sm); line-height:1.6; color:var(--color-text-secondary); overflow-wrap:anywhere; }
@@ -53,9 +50,6 @@
 .rea-message-channels-endpoint { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-lg,8px); }
 .rea-message-channels-endpoint>.rea-message-channels-label { grid-column:1 / -1; }
 .rea-message-channels-endpoint>code { overflow-wrap:anywhere; font-size:var(--text-xs); }
-.rea-message-channels-summary-list { display:flex; flex-direction:column; gap:12px; padding:16px 0; border-top:1px solid var(--color-border); border-bottom:1px solid var(--color-border); font-size:var(--text-sm); }
-.rea-message-channels-summary-list>div { display:flex; justify-content:space-between; gap:16px; }
-.rea-message-channels-summary-list>div>span:first-child { color:var(--color-text-secondary); }
 .rea-message-channels-binding-list { display:flex; flex-direction:column; }
 .rea-message-channels-binding-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--color-border); }
 .rea-message-channels-binding-copy { display:flex; flex-direction:column; gap:6px; min-width:0; }
@@ -81,3 +75,43 @@
 
 .rea-message-channels-output-file { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px; border-radius:var(--radius-lg,8px); background:var(--color-surface-elevated-secondary); min-width:0; }
 .rea-message-channels-output-file p { margin:0; overflow-wrap:anywhere; }
+
+/* Page sections follow the custom-model page: configured cards, then compact add cards. */
+.rea-message-channels { display:flex; flex-direction:column; gap:24px; }
+.rea-message-channels-section { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.rea-message-channels-section-heading { display:flex; align-items:center; gap:8px; margin:0; font-size:.8125rem; font-weight:500; line-height:20px; color:var(--color-text-secondary); }
+.rea-message-channels-count { min-width:18px; padding:0 6px; border-radius:999px; background:var(--color-background-primary-ghost-hover); color:var(--color-text); font-size:var(--text-xs); line-height:18px; text-align:center; }
+.rea-message-channels-card>button:disabled,.rea-message-channels-add-card:disabled { opacity:.5; cursor:default; }
+.rea-message-channels-card-title { display:flex; align-items:baseline; gap:6px; min-width:0; max-width:calc(100% - 44px); font-size:var(--text-sm); font-weight:500; color:var(--color-text); }
+.rea-message-channels-card-status,.rea-message-channels-status-label { display:inline-flex; align-items:center; gap:6px; font-size:var(--text-sm); line-height:1.5; }
+.rea-message-channels-card .rea-message-channels-dot,.rea-message-channels-status-label .rea-message-channels-dot { width:6px; height:6px; }
+.rea-message-channels-empty-card { margin:0; padding:24px; border:1px dashed var(--color-border); border-radius:var(--radius-2xl,16px); color:var(--color-text-secondary); font-size:var(--text-sm); text-align:center; }
+.rea-message-channels-logo { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; overflow:hidden; color:var(--color-text); }
+.rea-message-channels-logo-md { width:40px; height:40px; border-radius:10px; }
+.rea-message-channels-logo-sm { width:28px; height:28px; border-radius:7px; }
+.rea-message-channels-logo>img { width:100%; height:100%; object-fit:contain; }
+.rea-message-channels-logo .rea-message-channels-logo-mask { width:70%; height:70%; }
+/* Pending access requests (users outside the allow list). */
+.rea-message-channels-access-list { display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--color-border); border-radius:var(--radius-xl,12px); background:var(--color-surface); }
+.rea-message-channels-access-row { display:flex; align-items:center; gap:12px; min-width:0; padding:10px 12px; }
+.rea-message-channels-access-row+.rea-message-channels-access-row { border-top:1px solid var(--color-border); }
+.rea-message-channels-access-copy { display:flex; flex:1; flex-direction:column; gap:2px; min-width:0; }
+.rea-message-channels-access-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; min-width:0; font-size:var(--text-sm); }
+.rea-message-channels-access-actor { font-weight:500; overflow-wrap:anywhere; user-select:text; }
+.rea-message-channels-access-title>span:not(:first-child) { font-size:var(--text-xs); }
+.rea-message-channels-access-preview { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+/* Details dialog. */
+.rea-message-channels-tabs { display:flex; }
+.rea-message-channels-status-panel { display:flex; flex-direction:column; gap:10px; min-width:0; padding:14px; border:1px solid var(--color-border); border-radius:var(--radius-xl,12px); }
+.rea-message-channels-status-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.rea-message-channels-status-copy { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.rea-message-channels-status-label { font-weight:500; }
+.rea-message-channels-summary-list { display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--color-border); border-radius:var(--radius-xl,12px); font-size:var(--text-sm); }
+.rea-message-channels-summary-row { display:flex; justify-content:space-between; gap:16px; padding:10px 14px; }
+.rea-message-channels-summary-row+.rea-message-channels-summary-row { border-top:1px solid var(--color-border); }
+.rea-message-channels-summary-row>span:first-child { color:var(--color-text-secondary); }
+.rea-message-channels-summary-row>span:last-child { min-width:0; text-align:end; overflow-wrap:anywhere; }
+.rea-message-channels-message .rea-message-channels-inline-actions { margin-top:8px; }
+.rea-message-channels-message-heading>.rea-message-channels-label { font-weight:600; }
+.rea-message-channels-field>[role=group] { align-self:flex-start; }
+.rea-message-channels-saved-authorization,.rea-message-channels-qr-section { border:1px solid var(--color-border); }

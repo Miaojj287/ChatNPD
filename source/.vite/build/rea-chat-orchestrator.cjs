@@ -53,7 +53,8 @@ function requestFor(settings, messages, { definitions = [], now = new Date(), co
   const input = require("./rea-chat-mcp-context.cjs").injectMcpAppContexts(imageMessages(withFileText(nativeAssistantMessages(history)), settings.wireApi, settings.supportsImages), history, settings.wireApi, settings.supportsImages);
   const instructions = chatInstructions({ now, savedReportOnly, profile: savedReportOnly ? null : instructionProfile, toolNames: [...definitions.map(tool => tool.name),...(settings.wireApi==="responses"&&settings.supportsImageGeneration===true?["image_generation"]:[])] })
     + (savedReportOnly ? "\n\n" + SAVED_REPORT_NOTE : "")
-    + (!savedReportOnly && definitions.some(tool => tool.name === "update_memory") ? require("./rea-chat-memory.cjs").savedMemoryPrompt() : "");
+    + (!savedReportOnly && definitions.some(tool => tool.name === "update_memory") ? require("./rea-chat-memory.cjs").savedMemoryPrompt() : "")
+    + (!savedReportOnly ? require("./rea-chat-memory.cjs").customInstructionsPrompt() : "");
   const tools = protocolTools(definitions, settings.wireApi, settings);
   if (settings.wireApi === "responses" && settings.supportsImageGeneration === true) tools.push({type:"image_generation"});
   let suffix, body;

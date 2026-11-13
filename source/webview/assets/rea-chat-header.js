@@ -4,7 +4,7 @@ import { GN as Menu, UN as Dropdown, XN as initializeMenu,
   T6 as Button, tkt as initializeButton, D6 as initializeButtonStyles } from "./app-shared-2cae01273bae.js";
 import MoreIcon from "./more-horizontal-CbAsBQAd-b8a8c4acc9fa.js";
 
-export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin, onArchive, onRestore, onFind, onError, isCurrent }) {
+export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin, onArchive, onRestore, onFind, onDelete, onError, isCurrent }) {
   const [open, setOpen] = React.useState(false), [saving, setSaving] = React.useState(false);
   const pending = React.useRef(false), titleRef = React.useRef(null), afterClose = React.useRef(null);
   React.useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
@@ -41,6 +41,7 @@ export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin
       item("find", "在聊天中查找", onFind, false),
       jsx(Menu.Separator, {}, "archive-separator"),
       thread.archived ? item("restore", "恢复聊天", onRestore) : item("archive", "归档", onArchive),
+      onDelete ? jsx(Menu.Item, { disabled: locked, className: "text-danger", onSelect: () => { if (locked || !isCurrent()) return; afterClose.current = onDelete; setOpen(false); }, children: "删除" }, "delete") : null,
     ] });
   // Match the original conversation page: the toolbar belongs to the shell's
   // titlebar slot, not an extra row above the transcript.

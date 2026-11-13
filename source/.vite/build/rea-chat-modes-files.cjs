@@ -2,9 +2,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const MAX_FILES = 4;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_TOTAL_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_FILE_TEXT = 200000;
 const MAX_TOTAL_FILE_TEXT = 600000;
 const MAX_PDF_PAGES = 100;
@@ -21,9 +21,17 @@ function fileKind(name, bytes) {
   }
   const pdf = /^%PDF-\d\.\d/.test(bytes.subarray(0, 8).toString("ascii"));
   if (extension === "pdf") { if (!pdf) throw Error("PDF 内容与文件类型不一致"); return "pdf"; }
-  if (pdf || !TEXT_EXTENSIONS.has(extension)) throw Error("Chat 支持 DOCX、XLSX、PPTX、PDF、TXT、Markdown、代码和常见纯文本文件");
-  return "text";
+  // Like the original composer (any file type; files it cannot read as documents
+  // go to code interpreter): readable UTF-8/UTF-16 text is sent as text, every
+  // other file is kept as a data file the python tool reads from ./inputs/.
+  if (!pdf && readableText(bytes)) return "text";
+  return "data";
 }
+function readableText(bytes) {
+  try { const { text } = decodeText(bytes); return text.trim().length > 0 && text.length <= MAX_FILE_TEXT; } catch { return false; }
+}
+const DATA_MIME = "application/octet-stream";
+const dataText = (name, bytes) => `数据文件 ${name.trim()}，${bytes} 字节；模型不直接读取内容，可用 python 工具读取 ./inputs/${name.trim()}`;
 function decodeText(bytes) {
   let encoding = "utf-8", offset = 0;
   if (bytes[0] === 255 && bytes[1] === 254) { encoding = "utf-16le"; offset = 2; }
@@ -41,20 +49,22 @@ function checkedText(text) {
   return text;
 }
 function validateFiles(input = []) {
-  if (!Array.isArray(input) || input.length > MAX_FILES) throw Error("每条 Chat 消息最多添加 4 个文件");
+  if (!Array.isArray(input) || input.length > MAX_FILES) throw Error("每条消息最多可附加 10 个文件");
   const ids = new Set(); let total = 0, totalText = 0;
   return input.map(file => {
     if (!file || !validId(file.id) || ids.has(file.id)) throw Error("文件附件标识无效"); ids.add(file.id);
-    if (typeof file.dataUrl !== "string" || file.dataUrl.length > Math.ceil(MAX_FILE_BYTES * 4 / 3) + 256) throw Error("单个文件不能超过 10 MiB");
+    if (typeof file.dataUrl !== "string" || file.dataUrl.length > Math.ceil(MAX_FILE_BYTES * 4 / 3) + 256) throw Error("最多可附加 20 MB 的文件");
     const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(file.dataUrl);
     if (!match) throw Error("文件附件格式无效");
     const content = Buffer.from(match[2], "base64");
     if (!content.length || content.length > MAX_FILE_BYTES || content.toString("base64") !== match[2]) throw Error("文件附件大小或内容无效");
-    total += content.length; if (total > MAX_TOTAL_FILE_BYTES) throw Error("每条消息的文件总大小不能超过 20 MiB");
-    const kind = fileKind(file.name, content), mime = OFFICE_MIME[kind] ?? (kind === "pdf" ? "application/pdf" : "text/plain");
+    total += content.length; if (total > MAX_TOTAL_FILE_BYTES) throw Error("每条消息的文件总大小不能超过 50 MB");
+    const kind = fileKind(file.name, content), mime = OFFICE_MIME[kind] ?? (kind === "pdf" ? "application/pdf" : kind === "data" ? DATA_MIME : "text/plain");
     if (match[1] !== mime) throw Error("文件内容与格式不一致");
     let text, extraction;
-    if (kind === "text") {
+    if (kind === "data") {
+      text = dataText(file.name, content.length); extraction = { method: "data-file-v1", chars: text.length };
+    } else if (kind === "text") {
       const decoded = decodeText(content); text = checkedText(decoded.text);
       extraction = { method: "text-decode-v1", encoding: decoded.encoding, chars: text.length };
     } else if (kind === "pdf") {
@@ -75,7 +85,7 @@ function validateFiles(input = []) {
 function createFileStore(home) {
   const directory = path.join(home, "rea-chat-files-v1");
   function locations(file) {
-    if (!file || !validId(file.id) || !["application/pdf", "text/plain", ...Object.values(OFFICE_MIME)].includes(file.mime)) throw Error("文件附件记录无效");
+    if (!file || !validId(file.id) || !["application/pdf", "text/plain", DATA_MIME, ...Object.values(OFFICE_MIME)].includes(file.mime)) throw Error("文件附件记录无效");
     return [path.join(directory, `${file.id}.original`), path.join(directory, `${file.id}.text`)];
   }
   function save(input) {
@@ -126,6 +136,7 @@ function withFileText(messages) {
     const blocks = files.map(file => {
       const source = file.kind === "pdf" ? `PDF.js 提取文本，共 ${file.extraction.pages} 页；未读取页面图片，也未进行 OCR`
         : OFFICE_MIME[file.kind] ? `${file.kind.toUpperCase()} 原格式结构文本；包含表格、单元格或备注等可读内容；原件与格式保留，嵌入图片未作为模型图像输入` : `完整文本，${file.extraction.encoding}`;
+      if (file.kind === "data") return `【用户文件：${file.name}；数据文件，${file.bytes} 字节，未作为文本读取。需要时用 python 工具读取 ./inputs/${file.name}（原件副本）】`;
       return `【用户文件：${file.name}；${source}】\n${file.text}\n【用户文件文本结束】`;
     });
     return { ...message, text: [message.text, ...blocks].filter(Boolean).join("\n\n") };

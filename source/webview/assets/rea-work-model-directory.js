@@ -33,7 +33,7 @@ export function useWorkModelDirectory(models, options) {
     const mapped = catalog.enabledModels.map(row => {
       const original = source.find(item => item.model === row.workModelId) ?? source.find(item => item.model === row.model) ?? template;
       const ambiguous = catalog.enabledModels.some(other => other.providerId !== row.providerId && other.model === row.model);
-      return { ...original, model: row.workModelId, displayName: ambiguous ? `${row.model} · ${row.providerName}` : row.model,
+      return { ...original, model: row.workModelId, displayName: ambiguous ? `${row.displayName || row.model} · ${row.providerName}` : row.displayName || row.model,
         description: row.providerName, hidden: false, upgrade: null, isDefault: row.providerId === catalog.defaultSelection?.providerId && row.id === catalog.defaultSelection?.modelId,
         defaultReasoningEffort: row.defaultReasoningEffort,
         supportedReasoningEfforts: (row.reasoningEfforts ?? []).map(reasoningEffort => ({ reasoningEffort, description: `${reasoningEffort} reasoning effort` })),

@@ -46,7 +46,7 @@ export function ChannelMessageContents({channelId,receipt,request,button,openDes
  const desktopInputNotice=content?.desktopInputNotice??receipt.desktopInputNotice;
  const replyMessage=content?.replyError?.message||content?.notice?.text||content?.error||desktopInputNotice||(userInput?.status==="unconfirmed"?"回答结果未确认，请打开对应桌面聊天查看；不会自动重复提交。":userInput?.notificationStatus==="failed"?"问题提示送达原平台的结果未确认，请在桌面查看当前问题；此处不会自动重发。":userInput?"任务正在等待你的回答。可在原消息平台按题回复，或打开桌面聊天使用原提问表单。":(["queued","running"].includes(receipt.status)?"回复完成后可在这里查看。":receipt.status==="stopped"?"回复已停止，可打开桌面聊天查看已生成的内容。":"此记录没有保存的文本回复。"));
  return hs("div",{className:"rea-message-channels-record",children:[
-  hs("div",{className:"rea-message-channels-inline-actions",children:[button(expanded?"收起内容":"查看消息与回复",async()=>setExpanded(value=>!value),{color:"ghost"}),receipt.sessionId?button("打开桌面聊天",openDesktop,{color:"ghost"}):null]}),
+  hs("div",{className:"rea-message-channels-inline-actions",children:[button(expanded?"收起内容":"查看消息与回复",async()=>setExpanded(value=>!value),{color:"secondary"}),receipt.sessionId?button("打开桌面聊天",openDesktop,{color:"secondary"}):null]}),
   expanded?hs("div",{className:"rea-message-channels-record-content",children:[
    content?.outputFiles?.length?hs("section",{className:"rea-message-channels-record-section",children:[h("h3",{className:"rea-message-channels-section-label",children:"结果文件"}),...content.outputFiles.map(file=>hs("div",{className:"rea-message-channels-output-file",children:[
     hs("div",{children:[h("p",{className:"rea-message-channels-label",children:file.name}),h("p",{className:"rea-message-channels-hint",children:(file.bytes<1024?file.bytes+" B":(file.bytes/1024).toFixed(1)+" KB")+(file.source.server?" · "+file.source.server:"")})]}),

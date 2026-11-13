@@ -1,3 +1,4 @@
+import { chatChannelContent } from "./rea-channel-public-content.js";
 import {readChannelMessageAttachments,savedChannelAttachmentsMatch} from "./rea-message-channels-attachments.js";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OPERATIONS = new Set(["create", "list", "verify", "resume", "send", "status", "stop"]);
@@ -224,7 +225,7 @@ export function createChannelChatSessions({ api, getApi = api, isCurrent = () =>
       if (reply.status !== "complete") return { status: "pending", ...identity };
       if (typeof reply.text !== "string" || reply.responsePhase != null && reply.responsePhase !== "final_answer") return { status: "completed", ...identity, text: "", replyError: { code: "reply_final_text_unavailable", message: "完整回复文字尚未确认，请在桌面 Chat 查看" } };
       if (new TextEncoder().encode(reply.text).byteLength > REPLY_MAX_BYTES) return { status: "completed", ...identity, text: "", replyError: { code: "reply_too_large", message: "完整回复超过频道 1 MiB 文字上限，请在桌面 Chat 查看；本次没有截断或重发" } };
-      return { status: "completed", ...identity, text: reply.text };
+      return { status: "completed", ...identity, text: reply.text, channelContent: chatChannelContent(reply, reply.text) };
     } catch (cause) {
       if (entry && !entry.dispatched) { finishAdmission(entry, { status: "error", sessionId: request?.sessionId ?? null, code: cause?.code ?? "chat_api_unavailable", message: cause instanceof Error ? cause.message : "普通 Chat 频道入口失败" }); release(entry); admissions.delete(entry.clientMessageId); }
       let contextChanged = closed;

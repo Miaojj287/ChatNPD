@@ -24,6 +24,7 @@ import { ChatOfficePreview } from "./rea-chat-office.js";
 import { activeLocalChatId } from "./rea-chat-navigation.js";
 import { openLocalChat } from "./rea-chat-navigation.js";
 import { ContextSourcePreview } from "./rea-chat-context-source-preview.js";
+import { ReadAloudButton, ReplyRating } from "./rea-chat-read-aloud.js";
 import {
   GN as Menu,
   UN as Dropdown,
@@ -306,7 +307,7 @@ export function createOriginalChatUI({ React, originalInitial = initial, origina
 
   // Original ED assembles one uC row: copy, persistent regenerate/version
   // control (yD), overflow menu (eT), trailing sources button (oS).
-  function ReplyActions({ message, contentRef, isCurrent, disabled = false, alwaysShowActions = true, onError, onFork, forkDisabled = false,
+  function ReplyActions({ threadId = null, message, contentRef, isCurrent, disabled = false, alwaysShowActions = true, onError, onFork, forkDisabled = false,
     variant, modelOptions, currentSelection, busy = false, onRegenerate, onSelectVariant, sourceContext = [], onOpenSources, sentAtMs = null }) {
     initializeIntl(); initializeMoreActionsTrigger(); initializeTimestamps();
     const copySnapshot = React.useRef(null);
@@ -366,6 +367,7 @@ export function createOriginalChatUI({ React, originalInitial = initial, origina
         // ED passes the assistant item's sentAtMs into uC's hover timestamp;
         // the caller supplies the reply's completedAt/createdAt.
         sentAtMs: Number.isFinite(sentAtMs) ? sentAtMs : null,
+        additionalActions: [slot("rating", h(ReplyRating, { threadId, message, onError })), slot("read-aloud", h(ReadAloudButton, { message, contentRef, onError }))],
         persistentAdditionalActions: [slot("regenerate", h(RetryActions, { message, variant, modelOptions, currentSelection, disabled: busy,
           isCurrent, onRegenerate, onSelectVariant, onError }))],
         overflowActions: fork || viewSources ? slot("more", h(ReplyMoreActions, { timeMs, onViewSources: viewSources, onBranch: fork,

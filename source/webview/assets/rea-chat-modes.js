@@ -14,6 +14,9 @@ import { useChatFind, chatSearchUnitKey } from "./rea-chat-find.js";
 import { useSelectedReplyDraft, SelectedReplyOverlay, SelectedReplyCards } from "./rea-chat-selected-text.js";
 import { useQuoteSourceHighlight } from "./rea-chat-quote-source.js";
 import { ChatHeader } from "./rea-chat-header.js";
+import { DeleteChatDialog } from "./rea-chat-delete.js";
+import { useChatKeyboardStop } from "./rea-chat-keyboard-stop.js";
+import { toggleReadAloud } from "./rea-chat-read-aloud.js";
 import { ReaLocalDictation, initializeLocalDictationComposer } from "./composer-content-75731baf379a.js";
 import { currentReasoning } from "./rea-model-reasoning.js";
 import { n as scrollToSearchMatch, t as initializeScrollToSearchMatch } from "./scroll-to-match-b173eb44e248.js";
@@ -153,7 +156,7 @@ function ChatAnswerActions({ jsx, ui, contentRef, message: storedMessage, thread
     // Original ED: one uC row with copy, regenerate/version (persistent),
     // 更多操作 (fork, view sources, time) and the trailing sources button.
     : jsx("div", { className: "group", "data-markdown-copy": "exclude", "data-thread-find-skip": true, children:
-      jsx(ui.ReplyActions, { message, contentRef, isCurrent: () => isCurrent(), onError, onFork, forkDisabled,
+      jsx(ui.ReplyActions, { threadId, message, contentRef, isCurrent: () => isCurrent(), onError, onFork, forkDisabled,
         variant, modelOptions, currentSelection, busy: replyBusy, onRegenerate, onSelectVariant,
         sourceContext, onOpenSources,
         sentAtMs: Number.isFinite(message.completedAt) ? message.completedAt : message.createdAt }) });
@@ -190,6 +193,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     return createComposerController(session.id ? "" : newDraft(), { plainTextMode: true, enableFileMentions: false, enableSkillMentions: false, enableSlashCommands: true, enterBehavior: "enter" });
   });
   const [thread, setThread] = React.useState(null), [threads, setThreads] = React.useState([]);
+  const [deleting, setDeleting] = React.useState(null);
   const [subagentSelection,setSubagentSelection]=React.useState(null);
   const findContainer = React.useRef(null);
   // One stable ref per reply body; the answer and its action row are separate turn slots.
@@ -1055,12 +1059,26 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   const imageHintAvailable = imageGenerationAvailable(catalog, effectiveModel);
   React.useEffect(() => { if (systemHint === "picture_v2" && !imageHintAvailable) setSystemHint(null); }, [systemHint, imageHintAvailable]);
   // Chat slash commands, passed to the original suggestion overlay (not the shared Work registry).
+  const slashState = { lastReply: messages.findLast?.(message => message.role === "assistant" && message.status !== "streaming")?.id ?? null,
+    canCompact: !busy && messages.length > 0 && (effectiveModel?.wireApi === "responses" || effectiveModel?.wireApi === "anthropic-messages" && effectiveModel.anthropicCompactionSupported === true && messages.at(-1)?.anthropicCanonical === true),
+    threadActions: Boolean(thread?.id && messages.length && thread.archived !== true), pinned: thread?.pinned === true, busy };
   const chatSlashCommands = React.useMemo(() => [
-    chatSlashCommand({ id: "chatnpd-search", title: "网页搜索", description: "这条消息先联网搜索", hint: "search", onSelect: () => setSystemHint("search") }),
-    chatSlashCommand({ id: "chatnpd-image", title: "创建图片", description: imageHintAvailable ? "用已配置的图片模型生成图片" : "需要先在设置中添加图片模型", hint: "picture_v2", enabled: imageHintAvailable, onSelect: () => setSystemHint("picture_v2"), dependencies: [imageHintAvailable] }),
-    chatSlashCommand({ id: "chatnpd-model", title: "模型", description: "切换当前聊天的模型", onSelect: () => setModelMenuOpen(true) }),
+    chatSlashCommand({ id: "chatnpd-search", title: "网页搜索", description: "这条消息先联网搜索", hint: "search", requiresEmptyComposer: false, onSelect: () => setSystemHint("search") }),
+    chatSlashCommand({ id: "chatnpd-image", title: "创建图片", description: imageHintAvailable ? "用已配置的图片模型生成图片" : "需要先在设置中添加图片模型", hint: "picture_v2", requiresEmptyComposer: false, enabled: imageHintAvailable, onSelect: () => setSystemHint("picture_v2"), dependencies: [imageHintAvailable] }),
+    chatSlashCommand({ id: "chatnpd-model", title: "模型", description: effectiveModel?.model ? `从 ${effectiveModel.model} 更改` : "切换当前聊天的模型", requiresEmptyComposer: false, onSelect: () => setModelMenuOpen(true), dependencies: [effectiveModel?.model] }),
     chatSlashCommand({ id: "chatnpd-browser-tabs", title: "添加浏览器标签页", description: "把内置浏览器中打开的网页加入这条消息", onSelect: () => setShowBrowserTabs(true) }),
-  ], [imageHintAvailable]);
+    // Original ChatGPT composer thread commands (zh-CN copy from the original).
+    chatSlashCommand({ id: "chatnpd-read-aloud", title: "朗读", description: "收听上一条回复", requiresEmptyComposer: false, enabled: slashState.lastReply != null,
+      onSelect: () => toggleReadAloud(threadRef.current?.messages?.findLast?.(message => message.role === "assistant" && message.status !== "streaming"), setError), dependencies: [slashState.lastReply] }),
+    chatSlashCommand({ id: "chatnpd-compact", title: "压缩", description: "压缩此聊天的上下文", enabled: slashState.canCompact, onSelect: () => void compactContext(), dependencies: [slashState.canCompact] }),
+    chatSlashCommand({ id: "chatnpd-pin", title: slashState.pinned ? "取消置顶" : "置顶聊天", description: "将此聊天保留在侧边栏", enabled: slashState.threadActions,
+      onSelect: () => action(() => pinCurrentChat(!threadRef.current?.pinned)), dependencies: [slashState.threadActions, slashState.pinned] }),
+    chatSlashCommand({ id: "chatnpd-archive", title: "归档", description: "归档当前聊天", enabled: slashState.threadActions, onSelect: () => action(() => archiveCurrentChat(true)), dependencies: [slashState.threadActions] }),
+    chatSlashCommand({ id: "chatnpd-rename", title: "重命名", description: "重命名当前聊天", enabled: slashState.threadActions,
+      onSelect: () => requestAnimationFrame(() => document.querySelector("[data-chatnpd-conversation-header] button")?.click()), dependencies: [slashState.threadActions] }),
+    chatSlashCommand({ id: "chatnpd-delete", title: "永久删除聊天", description: "确认删除此聊天及其关联的聊天", enabled: slashState.threadActions && !slashState.busy,
+      onSelect: () => { if (threadRef.current) setDeleting(threadRef.current); }, dependencies: [slashState.threadActions, slashState.busy] }),
+  ], [imageHintAvailable, effectiveModel?.model, slashState.lastReply, slashState.canCompact, slashState.threadActions, slashState.pinned, slashState.busy]);
   const blocked = loadingHistory || queueSaving || insertingAppDraft || selectedReplies.saving || attachmentTransfer.loading || imageControl.loading || fileControl.loading || thread?.archived === true || pendingAppForm;
   const hasAttachments = imageControl.images.length > 0 || fileControl.files.length > 0;
   const submitReady = Boolean(configured && !blocked && (draft.trim() || hasAttachments));
@@ -1152,7 +1170,14 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   initializeLocalDictationComposer();
   const selectedEffort = JSON.stringify(thread?.reasoningSelection?.modelSelection) === JSON.stringify(thread?.modelSelection) ? thread?.reasoningSelection?.effort : null;
   const inputRequest=pendingChatUserInput(messages.at(-1),thread?.id);
+  const runningReply = runningChatRequest(thread) ? thread?.messages?.findLast?.(message => message.role === "assistant" && message.status === "streaming") : null;
+  const keyboardStop = useChatKeyboardStop({ composerController, enabled: chatBusy(thread) && !stopping,
+    startedAtMs: Number.isFinite(runningReply?.createdAt) ? runningReply.createdAt : null, onStop: stopReply });
   const composer = jsxs(React.Fragment, { children: [
+    keyboardStop,
+    // The slash popup sits above the composer as a sibling: inside the shell
+    // header it was clipped by the thread layout root (overflow: auto).
+    jsx(ChatComposerSuggestions, { composerController, commands: chatSlashCommands, disabled: loadingHistory }),
     jsx(ChatQueuedMessages, { React, jsx, queue: thread?.queuedMessages, busy, disabled: blocked, onAction: queueAction }),
     pendingChatElicitation(messages.at(-1),thread?.id) ? jsx(ChatElicitation,{React,request:pendingChatElicitation(messages.at(-1),thread?.id),api,disabled:loadingHistory,
       isCurrent:()=>isCurrentSurface()&&pendingChatElicitation(threadRef.current?.messages.at(-1),threadRef.current?.id)?.id===pendingChatElicitation(messages.at(-1),thread?.id)?.id},pendingChatElicitation(messages.at(-1),thread?.id).id) : pendingProposedPlan(thread) ? jsx(ChatPlanDecision,{React,plan:pendingProposedPlan(thread),api,disabled:busy||blocked,
@@ -1163,7 +1188,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       onResolved: token => { resolveToolApproval(token); void approvalRecovery.current?.synchronize(); }, disabled: loadingHistory }) : jsx(ui.Composer, { composerController, conversationId: thread?.id ?? null, message: messages.at(-1), surface: messages.length ? "thread" : "home", busy, queueReady: busy && !!runningChatRequest(thread), disabled: blocked, submitReady, disableAutoFocus: false,
       interaction: attachmentTransfer.interaction,
       callbacks: { onChange: updateDraft, onSubmit: text => busy ? void enqueueDraft() : void submit(text), onStop: chatBusy(thread) ? stopReply : undefined },
-      slots: { header: jsx(ChatComposerSuggestions, { composerController, commands: chatSlashCommands, disabled: loadingHistory }), inputIntegrations, attachments, hasVisibleAttachments: hasAttachments || selectedReplies.attachments.length > 0,
+      slots: { inputIntegrations, attachments, hasVisibleAttachments: hasAttachments || selectedReplies.attachments.length > 0,
         primaryAction: busy ? jsxs("div", { className: "flex items-center gap-2", children: [
           submitReady && runningChatRequest(thread) ? jsx(ui.PrimaryAction, { ariaLabel: "加入消息队列", disabled: blocked, submitReady, onSubmit: () => void enqueueDraft() }) : null,
           jsx(ui.PrimaryAction, { busy: true, stopping, disabled: loadingHistory || queueSaving, onStop: stopReply }),
@@ -1198,7 +1223,10 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     jsx(SelectedReplyOverlay, { jsx, containerRef: findContainer, onAdd: selectedReplies.add, disabled: busy || blocked || selectedReplies.saving }),
     jsx(ChatHeader, { React, jsx, jsxs, thread, disabled: busy || loadingHistory || selectedReplies.saving || attachmentTransfer.loading || insertingAppDraft || imageControl.loading || fileControl.loading,
       onRename: renameCurrentChat, onPin: pinCurrentChat, onArchive: () => archiveCurrentChat(true), onRestore: () => archiveCurrentChat(false), onFind: find.open, onError: setError,
+      onDelete: () => { const active = threadRef.current; if (!active || busy || submitting.current || historyLoading.current) { setError("请先停止回复再删除聊天"); return; } setDeleting(active); },
       isCurrent: () => isCurrentSurface() && threadRef.current?.id === thread?.id }),
+    deleting ? jsx(DeleteChatDialog, { thread: deleting, onClose: () => setDeleting(null), onDeleted: async id => {
+      await refresh(); if (isCurrentSurface() && threadRef.current?.id === id) await prepareLocalNewChat(); } }) : null,
     session.fresh === true && messages.length === 0 ? jsx(ui.ModeHeader, { children: toggle }) : null,
     history,
     loadingHistory ? jsx("p", { role: "status", className: "shrink-0 px-panel py-2 text-size-chat text-tertiary", children: "正在读取会话…" }) : null,

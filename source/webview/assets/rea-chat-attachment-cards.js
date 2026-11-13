@@ -36,7 +36,7 @@ export function ChatImageCards({ jsx, images, onRemove, onMarkup, threadId, disa
 
 function fileDescription(file) {
   const size = file.bytes >= 1024 * 1024 ? `${(file.bytes / (1024 * 1024)).toFixed(1)} MiB` : `${(file.bytes / 1024).toFixed(1)} KiB`;
-  const format = OFFICE_MIME[file.kind] ? file.kind.toUpperCase() : file.kind === "pdf" ? "PDF" : "文本文件";
+  const format = OFFICE_MIME[file.kind] ? file.kind.toUpperCase() : file.kind === "pdf" ? "PDF" : file.kind === "data" ? `${(/\.([A-Za-z0-9]{1,10})$/.exec(file.name)?.[1] ?? "").toUpperCase() || "数据"} 文件` : "文本文件";
   return `${format} · ${size}`;
 }
 
@@ -51,12 +51,13 @@ export function FileDetails({ React, jsx, jsxs, file, onClose, onOpenOffice }) {
     children: jsxs("div", { className: "flex min-h-0 flex-col gap-3", "data-chatnpd-file-details": file.id, children: [
       jsx("p", { className: "text-sm text-secondary", children: file.kind === "pdf"
         ? `PDF 提取文本 · ${file.extraction?.pages ?? "?"} 页 · 不含页面图片或 OCR`
-        : OFFICE_MIME[file.kind] ? "保留原格式；模型读取结构文本，嵌入图片可在原格式预览中查看。" : "完整文本文件" }),
+        : OFFICE_MIME[file.kind] ? "保留原格式；模型读取结构文本，嵌入图片可在原格式预览中查看。"
+        : file.kind === "data" ? "数据文件：模型不直接读取内容，需要时由 Python 工具在本聊天的隔离目录 inputs/ 中读取原件副本。" : "完整文本文件" }),
       file.error ? jsx("p", { role: "status", className: "text-sm text-danger", children: file.error }) : null,
-      file.text ? jsxs(React.Fragment, { children: [
+      file.text && file.kind !== "data" ? jsxs(React.Fragment, { children: [
         jsx("p", { className: "text-xs text-tertiary", children: `模型读取内容 · ${file.extraction?.chars?.toLocaleString() ?? file.text.length.toLocaleString()} 字符` }),
         jsx("pre", { className: "max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-default p-3 text-sm text-default select-text", children: file.text }),
-      ] }) : jsx("p", { className: "text-sm text-secondary", children: "当前文件没有可显示的读取文本。" }),
+      ] }) : file.kind === "data" ? null : jsx("p", { className: "text-sm text-secondary", children: "当前文件没有可显示的读取文本。" }),
     ] }),
   });
 }

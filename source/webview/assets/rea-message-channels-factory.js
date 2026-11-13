@@ -3,6 +3,7 @@ import {readWorkChannelOutputs} from "./rea-message-channels-work-outputs.js";
 import {workChannelApprovals,decideWorkChannelApproval} from "./rea-message-channels-work-approvals.js";
 import {workChannelInputs,saveWorkChannelInputDraft,answerWorkChannelInput} from "./rea-message-channels-work-user-input.js";
 import { createChannelChatSessions } from "./rea-message-channels-chat-session.js";
+import { workChannelContent } from "./rea-channel-public-content.js";
 import { prepareWorkChannelMessage,verifyWorkChannelMessage } from "./rea-message-channels-work-attachments.js";
 import { LW as initializeOriginalCreation, RW as startOriginalConversation, irr as getOriginalManager, Xzn as readOriginalResumeInputs, Zzn as initializeOriginalResumeInputs } from "./app-initial-feb30b196d11.js";
 
@@ -142,7 +143,7 @@ export async function runOriginalDesktopChannelAction({scope,request,isCurrent=(
     if(turnStatus!=="completed")return {status:"pending",sessionId:request.sessionId,turnId:request.turnId};
     const text=(turn.items??[]).filter(item=>item.type==="agentMessage"&&typeof item.text==="string"&&(item.phase==null||item.phase==="final_answer")).map(item=>item.text).join("\n\n");
     if(new TextEncoder().encode(text).byteLength>1024*1024)return {status:"completed",sessionId:request.sessionId,turnId:request.turnId,text:"",replyError:{code:"reply_too_large",message:"完整回复超过频道 1 MiB 文字上限，请在桌面聊天查看；不会截断或重复执行回合"}};
-    return {status:"completed",sessionId:request.sessionId,turnId:request.turnId,text};
+    return {status:"completed",sessionId:request.sessionId,turnId:request.turnId,text,channelContent:workChannelContent(turn.items,text)};
   }catch(cause){
     const uncertain=cause?.delivery?.stage==="outcome-unknown"||sendDispatched&&cause?.delivery?.stage!=="not-sent"&&!(cause instanceof Error&&"jsonRpcCode"in cause);
     return {status:uncertain?"outcome-unknown":"error",...accepted,sessionId:accepted?.sessionId??request?.sessionId??null,code:uncertain?"send_unconfirmed":cause?.code??"desktop_operation_failed",message:(cause instanceof Error?cause.message:String(cause)).slice(0,2000),contextChanged:!isCurrent()};

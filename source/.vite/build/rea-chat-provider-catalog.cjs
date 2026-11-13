@@ -13,7 +13,7 @@ const {configurationIdentity:anthropicConfigurationIdentity}=require("./rea-chat
 const { modelReasoningFields, normalizeModelReasoning } = require("./rea-model-reasoning.cjs");
 const {normalizeModelWireApi,effectiveModelWireApi,normalizeModelProtocolCapabilities,officialEndpointFamily,resolveModelProtocolCapabilities}=require("./rea-chat-model-protocol-capabilities.cjs");
 const {normalizeModelOutputBudget}=require("./rea-chat-request-output-budget.cjs");
-const PUBLIC_MODEL_FIELDS=Object.freeze(["id","model","wireApi","contextWindow","maxOutputTokens","outputTokenParameter","autoCompactTokenLimit","supportsImages","supportsImageGeneration","supportsBackgroundResponses","enabled","supportsFileEdits","multiAgentV2","reasoningEfforts","defaultReasoningEffort","anthropicCompactionSupported","anthropicCompactionObservedAt"]);
+const PUBLIC_MODEL_FIELDS=Object.freeze(["id","model","wireApi","contextWindow","maxOutputTokens","outputTokenParameter","autoCompactTokenLimit","supportsImages","supportsImageGeneration","supportsBackgroundResponses","enabled","supportsFileEdits","multiAgentV2","reasoningEfforts","defaultReasoningEffort","anthropicCompactionSupported","anthropicCompactionObservedAt","displayName"]);
 function publicModelDTO(model,connectionWireApi){
   const result={};
   for(const field of PUBLIC_MODEL_FIELDS)if(Object.hasOwn(model,field))result[field]=model[field]===undefined?null:JSON.parse(JSON.stringify(model[field]));
@@ -68,11 +68,10 @@ function effectiveContextWindow(model, configured, configuredSource) {
 const MAX_PROVIDERS = 32, MAX_MODELS = 32, MAX_JSON_BYTES = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const protocolNames = ["responses", "openai-chat-completions", "anthropic-messages"];
-const providerTypes = ["openai", "anthropic", "glm", "deepseek", "doubao", "minimax", "kimi", "qwen", "bedrock", "custom"];
+const providerTypes = ["openai", "anthropic", "glm", "deepseek", "doubao", "minimax", "kimi", "qwen", "custom"];
 const workModelId = (providerId, modelId) => providerId === DEFAULT_ID ? "chatnpd_default" : `chatnpd_${providerId}_${modelId}`;
 function inferProviderType(baseUrl) {
   let host; try { host = new URL(baseUrl).hostname; } catch { return "custom"; }
-  if (/^bedrock-runtime\.[a-z0-9-]+\.amazonaws\.com$/.test(host)) return "bedrock";
   if (/^(?:dashscope(?:-intl)?|cn-hongkong\.dashscope)\.aliyuncs\.com$/.test(host) || /^[a-z0-9-]+\.(?:cn-beijing|ap-southeast-1|cn-hongkong|us-east-1|ap-northeast-1)\.maas\.aliyuncs\.com$/.test(host)) return "qwen";
   return ({ "api.openai.com": "openai", "api.anthropic.com": "anthropic", "open.bigmodel.cn": "glm", "api.deepseek.com": "deepseek", "ark.cn-beijing.volces.com": "doubao",
     "api.minimax.cn": "minimax", "api.minimax.io": "minimax", "api.minimaxi.com": "minimax", "api.moonshot.cn": "kimi", "api.moonshot.ai": "kimi" })[host] ?? "custom";
@@ -107,6 +106,10 @@ function normalizeConnection(input, previous) {
     const normalizedOutputBudget=normalizeModelOutputBudget(row,old,effectiveWireApi,{contextWindow});
     const outputBudget=normalizedOutputBudget.maxOutputTokens!=null||normalizedOutputBudget.outputTokenParameter!=null||Object.hasOwn(old??{},"maxOutputTokens")||Object.hasOwn(old??{},"outputTokenParameter")?normalizedOutputBudget:{};
     if (used.has(id) || slugs.has(model)) throw Error("同一连接中的模型不能重复");
+    // Optional menu label; the exact model ID is still what requests use.
+    const rawDisplayName = row.displayName === undefined ? old?.displayName ?? null : row.displayName;
+    if (rawDisplayName != null && (typeof rawDisplayName !== "string" || rawDisplayName.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(rawDisplayName))) throw Error("模型显示名称须为 60 个字符以内的文字");
+    const displayName = rawDisplayName?.trim() || null;
     if (!Number.isInteger(contextWindow) || contextWindow < 8192 || contextWindow > 2000000) throw Error("上下文窗口须为 8192–2000000 的整数");
     if (row.supportsImages !== undefined && typeof row.supportsImages !== "boolean") throw Error("图像能力设置无效");
     if (row.supportsImageGeneration !== undefined && typeof row.supportsImageGeneration !== "boolean") throw Error("图片生成设置无效");
@@ -120,7 +123,7 @@ function normalizeConnection(input, previous) {
     const autoCompactTokenLimit = row.autoCompactTokenLimit === undefined ? (old?.autoCompactTokenLimit ?? null) : row.autoCompactTokenLimit;
     if (autoCompactTokenLimit !== null && (!Number.isSafeInteger(autoCompactTokenLimit) || autoCompactTokenLimit < 1024
       || autoCompactTokenLimit >= contextWindow || !["responses","anthropic-messages"].includes(effectiveWireApi))) throw Error("Chat自动压缩阈值须为1024至上下文窗口以内的整数，并使用Responses或目录确认的Anthropic协议；留空关闭");
-    return { ...old, id, model, wireApi:wireApiOverride, protocolCapabilities:normalizeModelProtocolCapabilities(row,old,effectiveWireApi), protocolCapabilitiesSource:row.protocolCapabilitiesSource===undefined?old?.protocolCapabilitiesSource??null:(["models-api-advertised","configured","actual-tool-round"].includes(row.protocolCapabilitiesSource)?row.protocolCapabilitiesSource:null), contextWindow, ...outputBudget, autoCompactTokenLimit, supportsImages: row.supportsImages === true, supportsImageGeneration: row.supportsImageGeneration === true, supportsBackgroundResponses: row.supportsBackgroundResponses === true,
+    return { ...old, id, model, displayName, wireApi:wireApiOverride, protocolCapabilities:normalizeModelProtocolCapabilities(row,old,effectiveWireApi), protocolCapabilitiesSource:row.protocolCapabilitiesSource===undefined?old?.protocolCapabilitiesSource??null:(["models-api-advertised","configured","actual-tool-round"].includes(row.protocolCapabilitiesSource)?row.protocolCapabilitiesSource:null), contextWindow, ...outputBudget, autoCompactTokenLimit, supportsImages: row.supportsImages === true, supportsImageGeneration: row.supportsImageGeneration === true, supportsBackgroundResponses: row.supportsBackgroundResponses === true,
       enabled: row.enabled ?? old?.enabled ?? true, supportsFileEdits: row.supportsFileEdits ?? old?.supportsFileEdits ?? false,
       multiAgentV2: row.multiAgentV2 ?? old?.multiAgentV2 ?? false, ...normalizeModelReasoning({ ...row, model }, old, effectiveWireApi) };
   });
@@ -217,10 +220,15 @@ function createChatProviderCatalog({ home, loadDefaultSettings = () => ({}), rea
       providerId: provider.id, providerName: provider.name, wireApi: effectiveModelWireApi(model,provider.wireApi), connectionWireApi:provider.wireApi, providerType: provider.providerType,
       workModelId: workModelId(provider.id, model.id), selection: { providerId: provider.id, modelId: model.id } })));
     const preferred = manifest.preferredSelection;
-    const defaultSelection = enabledModels.find(row => row.providerId === preferred?.providerId && row.id === preferred?.modelId)?.selection ?? enabledModels[0]?.selection ?? null;
+    const preferredSelection = enabledModels.find(row => row.providerId === preferred?.providerId && row.id === preferred?.modelId)?.selection ?? null;
+    const defaultSelection = preferredSelection ?? enabledModels[0]?.selection ?? null;
+    // "preferred": the user's saved choice is usable; "fallback": none chosen or it is
+    // disabled, so new sessions use the first enabled model. The saved choice is kept.
+    const defaultSelectionSource = preferredSelection ? "preferred" : defaultSelection ? "fallback" : null;
     const alias = manifest.defaultMigration;
     const migrated = alias ? enabledModels.find(row => row.providerId === alias.providerId && row.id === alias.modelId)?.selection : null;
-    return { version: 1, revision: manifest.revision, providers, enabledModels, defaultSelection,
+    return { version: 1, revision: manifest.revision, providers, enabledModels, defaultSelection, defaultSelectionSource,
+      savedPreferredSelection: preferred?.providerId && preferred?.modelId ? { providerId: preferred.providerId, modelId: preferred.modelId } : null,
       selectionAliases: migrated ? { "default/default": migrated } : {} };
   }
   function checkedSelection(selection) {

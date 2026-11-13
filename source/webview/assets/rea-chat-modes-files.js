@@ -1,9 +1,12 @@
 import { OFFICE_MIME, parseChatOffice } from "./rea-chat-office.js";
 import { ChatFileCards } from "./rea-chat-attachment-cards.js";
-const MAX_FILES = 4, MAX_FILE_BYTES = 10 * 1024 * 1024, MAX_TOTAL_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_FILES = 10, MAX_FILE_BYTES = 20 * 1024 * 1024, MAX_TOTAL_FILE_BYTES = 50 * 1024 * 1024;
+export const DATA_MIME = "application/octet-stream";
 const MAX_FILE_TEXT = 200000, MAX_TOTAL_FILE_TEXT = 600000, MAX_PDF_PAGES = 100;
 const TEXT_EXTENSIONS = new Set("txt md markdown csv tsv json jsonl yaml yml xml html htm css scss js mjs cjs ts tsx jsx py c cpp cc h hpp java go rs sh bash zsh sql toml ini log r rb vue svelte swift kt kts dart tex".split(" "));
-export const CHAT_FILE_ACCEPT = ".docx,.xlsx,.pptx,.pdf," + [...TEXT_EXTENSIONS].map(extension => `.${extension}`).join(",");
+// The original composer accepts any file type (accept is unset); files that are
+// not readable as documents become data files for the python tool.
+export const CHAT_FILE_ACCEPT = undefined;
 function checkedText(text) {
   if (text.length > MAX_FILE_TEXT) throw Error("单个文件可供 Chat 读取的文本不能超过 200,000 字符，请拆分后添加");
   if (!text.trim()) throw Error("文件没有可供 Chat 读取的文本；扫描 PDF 请先进行 OCR 或添加页面图片");
@@ -53,20 +56,26 @@ export async function extractChatPdf(bytes) {
   } finally { clearTimeout(timer); if (task) await task.destroy().catch(() => {}); }
 }
 export async function readChatFiles(files, existing = []) {
-  if (existing.length + files.length > MAX_FILES) throw Error("每条 Chat 消息最多添加 4 个文件");
+  if (existing.length + files.length > MAX_FILES) throw Error("每条消息最多可附加 10 个文件");
   let total = existing.reduce((sum, file) => sum + file.bytes, 0), chars = existing.reduce((sum, file) => sum + (file.extraction?.chars ?? 0), 0);
   const output = [];
   for (const file of files) {
-    if (!file.size || file.size > MAX_FILE_BYTES) throw Error("单个文件不能为空或超过 10 MiB");
+    if (!file.size) throw Error("此文件为空。请将其移除并选择另一个文件。");
+    if (file.size > MAX_FILE_BYTES) throw Error("最多可附加 20 MB 的文件");
     if (!file.name?.trim() || file.name.length > 255 || /[\r\n\0/\\]/.test(file.name)) throw Error("文件附件名称无效");
-    total += file.size; if (total > MAX_TOTAL_FILE_BYTES) throw Error("每条消息的文件总大小不能超过 20 MiB");
+    total += file.size; if (total > MAX_TOTAL_FILE_BYTES) throw Error("每条消息的文件总大小不能超过 50 MB");
     const bytes = new Uint8Array(await file.arrayBuffer()), extension = file.name.toLowerCase().split(".").at(-1);
     const isPdf = /^%PDF-\d\.\d/.test(String.fromCharCode(...bytes.subarray(0, 8)));
     if (extension === "pdf" && !isPdf) throw Error("PDF 内容与文件类型不一致");
-    if (extension !== "pdf" && !OFFICE_MIME[extension] && (isPdf || !TEXT_EXTENSIONS.has(extension))) throw Error("Chat 支持 DOCX、XLSX、PPTX、PDF、TXT、Markdown、代码和常见纯文本文件");
     if (OFFICE_MIME[extension] && (bytes.length < 4 || bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4)) throw Error("Office 内容与文件类型不一致，请使用标准无密码的 DOCX、XLSX 或 PPTX 文件");
-    const kind = OFFICE_MIME[extension] ? extension : extension === "pdf" ? "pdf" : "text", mime = OFFICE_MIME[kind] ?? (kind === "pdf" ? "application/pdf" : "text/plain");
-    const parsed = OFFICE_MIME[kind] ? await parseChatOffice(bytes, kind) : kind === "pdf" ? await extractChatPdf(bytes) : decodeText(bytes);
+    let decoded = null;
+    if (!OFFICE_MIME[extension] && extension !== "pdf" && !isPdf) { try { decoded = decodeText(bytes); } catch { decoded = null; } }
+    const kind = OFFICE_MIME[extension] ? extension : extension === "pdf" ? "pdf" : decoded ? "text" : "data";
+    const mime = OFFICE_MIME[kind] ?? (kind === "pdf" ? "application/pdf" : kind === "data" ? DATA_MIME : "text/plain");
+    const name = file.name.trim();
+    const parsed = OFFICE_MIME[kind] ? await parseChatOffice(bytes, kind) : kind === "pdf" ? await extractChatPdf(bytes) : kind === "text" ? decoded
+      : { text: `数据文件 ${name}，${bytes.length} 字节；模型不直接读取内容，可用 python 工具读取 ./inputs/${name}`, extraction: { method: "data-file-v1" } };
+    parsed.extraction = { ...parsed.extraction, chars: parsed.text.length };
     const extracted = { text: parsed.text, extraction: parsed.extraction };
     chars += extracted.text.length; if (chars > MAX_TOTAL_FILE_TEXT) throw Error("每条消息的文件文本总量不能超过 600,000 字符，请减少附件");
     const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(Error("无法读取文件")); reader.readAsDataURL(new Blob([bytes], { type: mime })); });
@@ -103,7 +112,7 @@ export function useChatFileDraft({ React, api, getThread, getText, onThreadCreat
 export function ChatFilePicker({ jsx, jsxs, control, disabled }) {
   return jsxs("div", { className: "rea-chat-files-picker", children: [
     jsx("input", { ref: control.picker, type: "file", accept: CHAT_FILE_ACCEPT, multiple: true, disabled: disabled || control.loading, className: "rea-chat-files-file-input", tabIndex: -1, onChange: event => { void control.add(Array.from(event.target.files ?? [])); } }),
-    jsx("button", { type: "button", className: "rea-chat-modes-button", disabled: disabled || control.loading, title: "DOCX、XLSX、PPTX、PDF、TXT、Markdown和代码；最多 4 个，单个 10 MiB，总计 20 MiB；Office 保留原格式预览，模型读取结构文本", "aria-label": "添加文件", onClick: () => control.picker.current?.click(), children: control.loading ? "读取文件内容…" : "添加文件" }),
+    jsx("button", { type: "button", className: "rea-chat-modes-button", disabled: disabled || control.loading, title: "可附加任意文件；最多 10 个，单个 20 MB，总计 50 MB。文档与文本由模型直接读取，其它文件交给 Python 工具分析", "aria-label": "添加文件", onClick: () => control.picker.current?.click(), children: control.loading ? "读取文件内容…" : "添加文件" }),
   ] });
 }
 export function ChatFilePreviews({ React, jsx, jsxs, files, onRemove, disabled }) {

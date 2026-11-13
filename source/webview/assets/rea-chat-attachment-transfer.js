@@ -13,9 +13,11 @@ export async function prepareChatAttachmentTransfer(files, { transfer, images = 
   const source = transfer ?? { files, items: [] };
   const selected = originalTransferFiles(source, { includeDirectories: false });
   if (!selected.files.length) throw Error("没有读取到可添加的图片或文件");
-  if (selected.imageFiles.length && supportsImages !== true) throw Error("请先选择支持图像输入的模型，再添加图片");
-  const nextImages = await readChatImages(selected.imageFiles, images);
-  const nextFiles = await readChatFiles(selected.otherFiles, documents);
+  // Like the original, images the model cannot take as image input (no vision
+  // model, or formats such as HEIC/BMP/TIFF) are still attached, as data files.
+  const visual = supportsImages === true ? selected.imageFiles.filter(file => /^image\/(png|jpeg|webp|gif)$/.test(file.type)) : [];
+  const nextImages = await readChatImages(visual, images);
+  const nextFiles = await readChatFiles([...selected.imageFiles.filter(file => !visual.includes(file)), ...selected.otherFiles], documents);
   return { images: nextImages, files: nextFiles };
 }
 

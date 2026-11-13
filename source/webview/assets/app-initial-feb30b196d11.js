@@ -2731,3 +2731,6 @@ export { cP as reaOriginalConversationError, uP as reaOriginalConversationLoaded
 
 // Chat composer system hints (original chatgptConversations composer: search / picture_v2 chips and icons).
 export { rPr as reaOriginalSystemHintIcons, zL as reaOriginalSystemHintIconsInit, Uys as reaOriginalRegisterSlashCommand, Vj as reaOriginalComposerControllerContext, Hj as reaOriginalComposerControllerContextInit };
+
+// Chat output files: original markdown file reference link (type icon, opens the original viewer / side panel, file context menu).
+export { u$o as reaOriginalFileReferenceLink, Q6 as reaOriginalFileReferenceLinkInit };
