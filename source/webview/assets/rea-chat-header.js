@@ -3,6 +3,7 @@ import { t as ConversationToolbar, r as initializeToolbar } from "./header-145c8
 import { GN as Menu, UN as Dropdown, XN as initializeMenu,
   T6 as Button, tkt as initializeButton, D6 as initializeButtonStyles } from "./app-shared-2cae01273bae.js";
 import MoreIcon from "./more-horizontal-CbAsBQAd-b8a8c4acc9fa.js";
+import { chatMarkdown } from "./rea-chat-commands.js";
 
 export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin, onArchive, onRestore, onFind, onDelete, onError, isCurrent }) {
   const [open, setOpen] = React.useState(false), [saving, setSaving] = React.useState(false);
@@ -37,10 +38,11 @@ export function ChatHeader({ React, jsx, jsxs, thread, disabled, onRename, onPin
     triggerButton: jsx(Button, { color: "ghost", size: "icon", disabled: locked, "aria-label": "当前聊天操作", children: jsx(MoreIcon, {}) }),
     children: [
       !thread.archived ? item("rename", "重命名", beginRename, false) : null,
-      !thread.archived ? item("pin", thread.pinned ? "取消置顶" : "置顶聊天", () => onPin(!thread.pinned)) : null,
+      !thread.archived && thread.temporary !== true ? item("pin", thread.pinned ? "取消置顶" : "置顶聊天", () => onPin(!thread.pinned)) : null,
       item("find", "在聊天中查找", onFind, false),
+      item("markdown", "复制为 Markdown", () => navigator.clipboard.writeText(chatMarkdown(thread))),
       jsx(Menu.Separator, {}, "archive-separator"),
-      thread.archived ? item("restore", "恢复聊天", onRestore) : item("archive", "归档", onArchive),
+      thread.archived ? item("restore", "恢复聊天", onRestore) : thread.temporary === true ? null : item("archive", "归档", onArchive),
       onDelete ? jsx(Menu.Item, { disabled: locked, className: "text-danger", onSelect: () => { if (locked || !isCurrent()) return; afterClose.current = onDelete; setOpen(false); }, children: "删除" }, "delete") : null,
     ] });
   // Match the original conversation page: the toolbar belongs to the shell's

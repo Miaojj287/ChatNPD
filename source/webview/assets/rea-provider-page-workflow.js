@@ -182,7 +182,7 @@ export function renderProviderSettingsPage({ React: yn, jsx: $, OnboardingShell:
       onSubmit: (event) => { event.preventDefault(); void run("save"); },
       style: { width: "min(100%, 480px)", maxHeight: "100%", overflowY: "auto", padding: "4px 4px 12px" },
       children: [
-        (0, $.jsx)("div", { style: { width: 26, height: 26, margin: "0 auto 8px", background: "var(--color-text-primary, #f4f4f4)", WebkitMask: "var(--startup-logo-mask) center / contain no-repeat", mask: "var(--startup-logo-mask) center / contain no-repeat" }, "aria-hidden": true }),
+        (0, $.jsx)("img", { src: new URL("./rea-chatnpd-mark.png", import.meta.url).href, alt: "", draggable: false, style: { width: 26, height: 26, margin: "0 auto 8px", objectFit: "contain" }, "aria-hidden": true }),
         (0, $.jsx)("h1", { style: { margin: 0, textAlign: "center", fontSize: 22, fontWeight: 500, lineHeight: "29px" }, children: settingsMode || configured ? "Model connection" : "Connect your model" }),
         (0, $.jsx)("p", { style: { margin: "5px 0 15px", textAlign: "center", color: "var(--color-codex-description, #aaa)", fontSize: 12, lineHeight: "17px" }, children: draft.wireApi !== "responses"
           ? "This API uses a local bridge. Built-in web search is unavailable."

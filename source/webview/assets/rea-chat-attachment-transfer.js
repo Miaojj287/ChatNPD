@@ -13,11 +13,18 @@ export async function prepareChatAttachmentTransfer(files, { transfer, images = 
   const source = transfer ?? { files, items: [] };
   const selected = originalTransferFiles(source, { includeDirectories: false });
   if (!selected.files.length) throw Error("没有读取到可添加的图片或文件");
-  // Like the original, images the model cannot take as image input (no vision
-  // model, or formats such as HEIC/BMP/TIFF) are still attached, as data files.
-  const visual = supportsImages === true ? selected.imageFiles.filter(file => /^image\/(png|jpeg|webp|gif)$/.test(file.type)) : [];
-  const nextImages = await readChatImages(visual, images);
-  const nextFiles = await readChatFiles([...selected.imageFiles.filter(file => !visual.includes(file)), ...selected.otherFiles], documents);
+  // Like the original composer, PNG/JPEG/WebP/GIF images always attach as
+  // images (thumbnail tiles, sent to the model as images). The model choice is
+  // checked when sending, so switching to a vision model after attaching works.
+  // Other image formats (HEIC/BMP/TIFF…) attach as data files for Python.
+  const visual = selected.imageFiles.filter(file => /^image\/(png|jpeg|webp|gif)$/.test(file.type) || !file.type && /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+  // Same-name files (e.g. three pasted "image.png") get distinct names so the
+  // model and Python can tell them apart: image.png, image (2).png, image (3).png.
+  const taken = new Set([...images, ...documents].map(item => item.name));
+  const unique = file => { let name = file.name, n = 2; const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    while (taken.has(name)) name = `${stem} (${n++})${ext}`; taken.add(name); return name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified }); };
+  const nextImages = await readChatImages(visual.map(unique), images);
+  const nextFiles = await readChatFiles([...selected.imageFiles.filter(file => !visual.includes(file)), ...selected.otherFiles].map(unique), documents);
   return { images: nextImages, files: nextFiles };
 }
 

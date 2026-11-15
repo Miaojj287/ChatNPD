@@ -108,6 +108,13 @@ function createChatStore(home) {
       }
     }
   } catch (error) { if (error.code !== "ENOENT") throw Error("Chat 历史无法读取，原文件已保留"); }
+  // Temporary chats (original "临时聊天") never outlive the app session: any
+  // left from an earlier run are dropped when history loads.
+  const leftover = data.threads.filter(thread => thread.temporary === true);
+  if (leftover.length) {
+    const children = new Set(leftover.flatMap(thread => thread.messages.flatMap(message => (message.subagents ?? []).map(row => row?.childThreadId))));
+    data.threads = data.threads.filter(thread => thread.temporary !== true && !(thread.subAgent && children.has(thread.id)));
+  }
   function persist() {
     fs.mkdirSync(home, { recursive: true, mode: 0o700 });
     const temporary = `${filename}.${randomUUID()}.tmp`;
@@ -125,8 +132,11 @@ function createChatStore(home) {
     return thread;
   }
   return {
-    search: request => searchChatHistory(data.threads.filter(thread=>!thread.subAgent), request),
-    list: () => clone(data.threads.filter(thread=>!thread.subAgent).map(({ messages, draftImages, draftFiles, draftSelectedTextAttachments, replyVariants, persistentAgents, persistentAgentInbox, ...thread }) => ({ ...thread, messageCount: messages.length, draftImageCount: draftImages?.length ?? 0, draftFileCount: draftFiles?.length ?? 0, draftSelectedTextCount: draftSelectedTextAttachments?.length ?? 0 })).sort((a,b) => b.updatedAt-a.updatedAt)),
+    search: request => searchChatHistory(data.threads.filter(thread=>!thread.subAgent&&thread.temporary!==true), request),
+    list: () => clone(data.threads.filter(thread=>!thread.subAgent&&thread.temporary!==true).map(({ messages, draftImages, draftFiles, draftSelectedTextAttachments, replyVariants, persistentAgents, persistentAgentInbox, ...thread }) => ({ ...thread, messageCount: messages.length, draftImageCount: draftImages?.length ?? 0, draftFileCount: draftFiles?.length ?? 0, draftSelectedTextCount: draftSelectedTextAttachments?.length ?? 0,
+      // Sidebar status like the original rows: running spinner and unread dot.
+      lastReplyStatus: messages.findLast(message => message.role === "assistant")?.status ?? null,
+      lastReplyAt: (message => message ? message.completedAt ?? message.createdAt ?? null : null)(messages.findLast(message => message.role === "assistant" && message.status !== "streaming")) })).sort((a,b) => b.updatedAt-a.updatedAt)),
     read: id => clone(get(id)),
     create: (modelSelection = null, initialize = () => {}) => { const previous = clone(data), thread = { id: randomUUID(), title: "新聊天", createdAt: Date.now(), updatedAt: Date.now(), archived: false, draft: "", draftImages: [], draftFiles: [], messages: [], ...(modelSelection ? { modelSelection } : {}) }; try { initialize(thread); data.threads.push(thread); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
     update: (id, update) => { const previous = clone(data); try { const thread = get(id); if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作');update(thread); if (thread.replyVariants) captureActiveBranch(thread); thread.updatedAt = Date.now(); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
@@ -247,7 +257,16 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   function id(value) { if (typeof value !== "string" || !/^[0-9a-f-]{36}$/.test(value)) throw Error("Chat 会话标识无效"); return value; }
   function checkedText(value, limit = 1024 * 1024) { if (typeof value !== "string" || value.length > limit || value.includes("\0")) throw Error("Chat 输入无效"); return value; }
   ipcMain.handle("rea:chat:list", event => { trusted(event); events.watch(event.sender); return store.list(); });
-  ipcMain.handle("rea:chat:create", event => { trusted(event); return historyChanged(event, store.create(providerCatalog?.publicSnapshot().defaultSelection)); });
+  ipcMain.handle("rea:chat:create", (event, input) => { trusted(event); const temporary = input?.temporary === true;
+    return historyChanged(event, store.create(providerCatalog?.publicSnapshot().defaultSelection, thread => { if (temporary) { thread.temporary = true; thread.title = "临时聊天"; } })); });
+  // 保存聊天 (original temporaryChat.save): the chat joins history and from then
+  // on uses memory and custom instructions like a regular chat.
+  ipcMain.handle("rea:chat:save-temporary", (event, input) => { trusted(event); const threadId = id(input?.id);
+    if (running.has(threadId)) throw Error("请等待当前回复结束后保存");
+    // Return the hydrated view like rea:chat:read; the renderer adopts it.
+    return hydrate(historyChanged(event, store.updateMetadata(threadId, thread => { if (thread.temporary !== true) return; delete thread.temporary;
+      const first = thread.messages.find(message => message.role === "user"), name = first?.text?.trim() || first?.files?.[0]?.name || first?.images?.[0]?.name;
+      if (thread.title === "临时聊天" && name) thread.title = name.slice(0, 60); }))); });
   ipcMain.handle("rea:chat:read", (event, input) => {
     trusted(event); const threadId = id(input);
     // Flush before the synchronous snapshot so its sequence covers exactly
@@ -348,6 +367,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     if (typeof input?.pinned !== "boolean" || !Number.isSafeInteger(input?.expectedPinRevision) || input.expectedPinRevision < 0) throw Error("置顶设置无效，请重新打开聊天菜单");
     const current = store.read(threadId);
     if (current.archived) throw Error("请先恢复归档聊天再置顶");
+    if (current.temporary === true) throw Error("临时聊天不能置顶，请先保存聊天");
     if ((current.pinRevision ?? 0) !== input.expectedPinRevision) throw Error("置顶状态已变化，请重新打开聊天菜单");
     if (Boolean(current.pinned) === input.pinned) return hydrate(current);
     const saved = store.updateMetadata(threadId, thread => {
@@ -390,7 +410,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     return { thread: hydrate(saved), messageId: preview.messageId, preview: false, ...(quote ? { quote } : {}) };
   });
   const renameThread = (event, input) => { trusted(event); const title = checkedText(input?.title, 200).trim(); if (!title) throw Error("聊天名称不能为空"); if (input?.expectedTitle != null) checkedText(input.expectedTitle, 200); return historyChanged(event, store.update(id(input?.id), thread => { if (input?.expectedTitle != null && thread.title !== input.expectedTitle) throw Error("聊天名称已变化，请刷新后重试"); thread.title = title; })); };
-  const archiveThread = async (event, input) => { trusted(event); if (typeof input?.archived !== "boolean") throw Error("归档状态无效"); const threadId = id(input.id); if (running.has(threadId)) throw Error("请先停止回复再归档"); const saved = store.update(threadId, thread => { thread.archived = input.archived; }); mcpApps.reconcileThread(threadId); if (input.archived) await pluginClientPool.releaseChat(threadId); return historyChanged(event, saved); };
+  const archiveThread = async (event, input) => { trusted(event); if (typeof input?.archived !== "boolean") throw Error("归档状态无效"); const threadId = id(input.id); if (running.has(threadId)) throw Error("请先停止回复再归档"); if (store.read(threadId).temporary === true) throw Error("临时聊天不能归档，请先保存聊天"); const saved = store.update(threadId, thread => { thread.archived = input.archived; }); mcpApps.reconcileThread(threadId); if (input.archived) await pluginClientPool.releaseChat(threadId); return historyChanged(event, saved); };
   ipcMain.handle("rea:chat:rename", renameThread);
   ipcMain.handle("rea:chat:archive", archiveThread);
   ipcMain.handle("rea:chat:delete", async (event, input) => {
@@ -470,7 +490,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
       ...(retryFeedback ? { contextualRetryFeedback: retryFeedback } : {}),
       ...(resolved.selection ? { modelSelection: resolved.selection, providerName: settings.name } : {}),
       ...(typeof webSearch === "boolean" ? { regenerateWebSearch: webSearch } : {}),
-      reasoningEffort: settings.reasoningEffort, createdAt: Date.now(), status: "streaming", activity: { startedAt: Date.now(), phase: "connecting", tools: [], sources: [] } };
+      reasoningEffort: settings.reasoningEffort, createdAt: Date.now(), status: "streaming", activity: { startedAt: Date.now(), phase: "connecting", tools: [], sources: [], ...(["ollama", "lmstudio"].includes(settings.providerType) ? { localModel: true } : {}) } };
     const editOptions = promptEdit ? { messageId: target.id, text: editedText, assistant, expectedRevision: input?.expectedRevision } : null;
     const branch = promptEdit ? startPromptEdit(prepared, editOptions) : regeneration ? startRegeneration(prepared, { messageId: target.id, expectedRevision: input?.expectedRevision, assistant }) : null;
     const prompt = branchReply ? hydrateContent({ ...prepared, messages: branch.contextMessages }, { strict: true }).messages.at(-1) : null;
@@ -510,7 +530,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
         queue.messages.shift(); queue.revision++;
         queue.receipts = [...queue.receipts, { id: queued.id, operationId: queued.operationId, status: "sent", requestId }].slice(-64);
       } else if (!planDecision) { thread.draft = ""; thread.draftImages = []; thread.draftFiles = []; delete thread.draftSelectedTextAttachments; delete thread.draftMcpAppSources; }
-      if (!thread.messages.length) thread.title = (text || files[0]?.name || images[0]?.name || "附件聊天").slice(0, 60);
+      if (!thread.messages.length && thread.temporary !== true) thread.title = (text || files[0]?.name || images[0]?.name || "附件聊天").slice(0, 60);
       const systemHint = regeneration || promptEdit ? null : require("./rea-chat-composer-hints.cjs").checkedSystemHint(input?.systemHint ?? null);
       const user = { id: randomUUID(), role: "user", text, images, files, ...(systemHint ? { systemHint } : {}), ...(channelClientMessageId ? { channelClientMessageId } : {}), ...(phoneClientMessageId ? { phoneClientMessageId, phoneAttachmentIds: input.phoneAttachmentIds ?? [] } : {}), ...(pendingSelections.length ? { selectedTextAttachments: pendingSelections } : {}), ...(mcpAppSource ? { mcpAppSource } : {}), ...(mcpAppDraftSources.length ? { mcpAppDraftSources } : {}), createdAt: Date.now(), status: "complete" };
       if (planDecision) proposedPlans.commit(thread,planDecision,user,assistant); else proposedPlans.supersede(thread);
@@ -561,7 +581,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
         emit(sender, { type: "progress", threadId, requestId, assistantId, activity: visibleActivity });
       }
     };
-    const activity = resumeCheckpoint ? { ...JSON.parse(JSON.stringify(target.activity ?? {})), phase: "connecting", endedAt: undefined, lastTextAt: Date.now() } : { startedAt: Date.now(), phase: "connecting", tools: [], sources: [], reasoningSummary: "", comments: [], entries: [] };
+    const activity = resumeCheckpoint ? { ...JSON.parse(JSON.stringify(target.activity ?? {})), phase: "connecting", endedAt: undefined, lastTextAt: Date.now() } : { startedAt: Date.now(), phase: "connecting", tools: [], sources: [], reasoningSummary: "", comments: [], entries: [], ...(["ollama", "lmstudio"].includes(settings.providerType) ? { localModel: true } : {}) };
     const sourceKeys = new Set((activity.sources ?? []).map(source => source.url));
     const addSources = sources => {
       for (const source of sources ?? []) {
@@ -638,7 +658,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
         presentationContext = { prompt: providedResearchContext.prompt, assessment: providedResearchContext.assessment };
         research = structuredClone(providedResearchContext.observations);
       }
-      await modelStreamChat({ settings, key, messages: regenerateWebSearchHistory(require("./rea-chat-composer-hints.cjs").systemHintHistory(history), webSearch), beforeInputCount:currentInputCompaction?.beforeRound, compactedContext:resumeCheckpoint?null:contextCompaction.context(transcript,settings,key), ...(anthropicTurn?{canonicalHooks:anthropicTurn}:{}), tools: chatTools, beforeModelRound: chatTools.beforeModelRound, signal: controller.signal, assistantId, nativeReportOwner: { threadId, requestId }, providedResearchContext, requestStartedAt: transcript.messages.find(message => message.id === assistantId)?.createdAt,
+      await modelStreamChat({ settings, key, temporary: transcript.temporary === true, messages: regenerateWebSearchHistory(require("./rea-chat-composer-hints.cjs").systemHintHistory(history), webSearch), beforeInputCount:currentInputCompaction?.beforeRound, compactedContext:resumeCheckpoint?null:contextCompaction.context(transcript,settings,key), ...(anthropicTurn?{canonicalHooks:anthropicTurn}:{}), tools: chatTools, beforeModelRound: chatTools.beforeModelRound, signal: controller.signal, assistantId, nativeReportOwner: { threadId, requestId }, providedResearchContext, requestStartedAt: transcript.messages.find(message => message.id === assistantId)?.createdAt,
         onPresentationSupplement: text => { if (running.get(threadId)?.requestId === requestId) presentationSupplement = text; },
         onResearchAssessment: value => { presentationContext = value; },
         ...(resumeCheckpoint ? { resumeCheckpoint } : {}),

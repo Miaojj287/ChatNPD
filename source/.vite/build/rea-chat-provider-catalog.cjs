@@ -68,10 +68,12 @@ function effectiveContextWindow(model, configured, configuredSource) {
 const MAX_PROVIDERS = 32, MAX_MODELS = 32, MAX_JSON_BYTES = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const protocolNames = ["responses", "openai-chat-completions", "anthropic-messages"];
-const providerTypes = ["openai", "anthropic", "glm", "deepseek", "doubao", "minimax", "kimi", "qwen", "custom"];
+const providerTypes = ["openai", "anthropic", "glm", "deepseek", "doubao", "minimax", "kimi", "qwen", "ollama", "lmstudio", "custom"];
 const workModelId = (providerId, modelId) => providerId === DEFAULT_ID ? "chatnpd_default" : `chatnpd_${providerId}_${modelId}`;
 function inferProviderType(baseUrl) {
-  let host; try { host = new URL(baseUrl).hostname; } catch { return "custom"; }
+  let host, port; try { const url = new URL(baseUrl); host = url.hostname; port = url.port; } catch { return "custom"; }
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host) && port === "11434") return "ollama";
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host) && port === "1234") return "lmstudio";
   if (/^(?:dashscope(?:-intl)?|cn-hongkong\.dashscope)\.aliyuncs\.com$/.test(host) || /^[a-z0-9-]+\.(?:cn-beijing|ap-southeast-1|cn-hongkong|us-east-1|ap-northeast-1)\.maas\.aliyuncs\.com$/.test(host)) return "qwen";
   return ({ "api.openai.com": "openai", "api.anthropic.com": "anthropic", "open.bigmodel.cn": "glm", "api.deepseek.com": "deepseek", "ark.cn-beijing.volces.com": "doubao",
     "api.minimax.cn": "minimax", "api.minimax.io": "minimax", "api.minimaxi.com": "minimax", "api.moonshot.cn": "kimi", "api.moonshot.ai": "kimi" })[host] ?? "custom";
@@ -84,6 +86,20 @@ function checkedId(value) {
 function checkedText(value, label, max) {
   if (typeof value !== "string" || !value.trim() || value.length > max || /[\r\n\0]/.test(value)) throw Error(`${label}无效`);
   return value.trim();
+}
+// Ollama honours OLLAMA_HOST (as QwenPaw does); only a loopback address is
+// usable because plain HTTP is limited to this machine.
+function ollamaDefaultBaseUrl(env = process.env) {
+  const raw = typeof env.OLLAMA_HOST === "string" ? env.OLLAMA_HOST.trim() : "";
+  if (raw) {
+    try {
+      const url = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`);
+      if (["0.0.0.0", "[::]"].includes(url.hostname)) url.hostname = "127.0.0.1";
+      if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && !url.username && !url.password && !url.search && !url.hash)
+        return `${url.protocol}//${url.hostname}:${url.port || "11434"}/v1`;
+    } catch {}
+  }
+  return "http://127.0.0.1:11434/v1";
 }
 function normalizeConnection(input, previous) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("模型连接格式无效");
@@ -228,6 +244,7 @@ function createChatProviderCatalog({ home, loadDefaultSettings = () => ({}), rea
     const alias = manifest.defaultMigration;
     const migrated = alias ? enabledModels.find(row => row.providerId === alias.providerId && row.id === alias.modelId)?.selection : null;
     return { version: 1, revision: manifest.revision, providers, enabledModels, defaultSelection, defaultSelectionSource,
+      localServiceDefaults: { ollama: ollamaDefaultBaseUrl() },
       savedPreferredSelection: preferred?.providerId && preferred?.modelId ? { providerId: preferred.providerId, modelId: preferred.modelId } : null,
       selectionAliases: migrated ? { "default/default": migrated } : {} };
   }

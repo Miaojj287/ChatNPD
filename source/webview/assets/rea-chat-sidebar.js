@@ -1,5 +1,19 @@
 import { activeLocalChatId, currentMode, openLocalChat, prepareLocalNewChat, subscribeChatNavigation, subscribeLocalChatSelection } from "./rea-chat-navigation.js";
 import { DeleteChatDialog } from "./rea-chat-delete.js";
+import { chatMarkdown } from "./rea-chat-commands.js";
+import { k6 as Spinner } from "./app-shared-2cae01273bae.js";
+
+// Read state for the original sidebar unread dot: the reply time last seen per
+// chat (or a manual "标记为未读"). Kept locally in this window profile.
+const seenKey = "chatnpd-chat-seen-v1";
+function seenMap() { try { return JSON.parse(localStorage.getItem(seenKey) ?? "{}") ?? {}; } catch { return {}; } }
+export function markChatSeen(id, at = Date.now()) { if (!id) return; const map = seenMap(); if (map[id] === at) return; map[id] = at; write(seenKey, JSON.stringify(map)); }
+export function markChatUnread(id) { const map = seenMap(); map[id] = -1; write(seenKey, JSON.stringify(map)); }
+export function chatUnread(thread) {
+  if (!thread?.id || thread.lastReplyStatus === "streaming" || !Number.isFinite(thread.lastReplyAt)) return seenMap()[thread?.id] === -1;
+  const seen = seenMap()[thread.id];
+  return seen === -1 || seen == null ? seen === -1 : seen < thread.lastReplyAt;
+}
 
 const visibleKey = "chatnpd-chat-sidebar-visible-v1", orderKey = "chatnpd-recents-order-v1", pinnedOrderKey = "chatnpd-pinned-order-v1";
 const listeners = new Set(), wrappers = new WeakMap(), pendingDrops = new Set();
@@ -8,7 +22,7 @@ function write(key, value) { localStorage.setItem(key, value); for (const listen
 const message = (id, defaultMessage) => ({ id: `chatnpd.chatHistory.${id}`, defaultMessage, description: defaultMessage });
 export const localChatRecentKey = id => `chatnpd:chat:${id}`;
 export const isLocalChatRecentKey = key => typeof key === "string" && key.startsWith("chatnpd:chat:");
-export function chatSidebarSnapshot() { return [read(visibleKey, "true"), read(orderKey, "[]"), read(pinnedOrderKey, "[]"), activeLocalChatId(), currentMode()].join("|"); }
+export function chatSidebarSnapshot() { return [read(visibleKey, "true"), read(orderKey, "[]"), read(pinnedOrderKey, "[]"), activeLocalChatId(), currentMode(), read("chatnpd-chat-seen-v1", "{}")].join("|"); }
 export function subscribeChatSidebar(listener) {
   listeners.add(listener);
   const selection = subscribeLocalChatSelection(listener), navigation = subscribeChatNavigation(listener);
@@ -62,7 +76,8 @@ export function useChatRecentHistory(React, enabled = true) {
 export function mergeChatRecents({ keys, pinnedKeys = [], entries, conversationByKey, history, sortMode, pinnedSortMode = "updated_at", pathname, unreadsOnly = false }) {
   const metadata = new Map(entries.map(entry => [entry.key, entry])), conversations = new Map(conversationByKey);
   const nativeKeys = keys.filter(key => history.showChats || metadata.get(key)?.kind !== "conversation" || metadata.get(key)?.projectKey != null);
-  const local = !unreadsOnly && history.showChats ? history.threads.filter(thread => !thread.archived && (thread.messageCount > 0 || thread.draft?.length || thread.draftImageCount || thread.draftFileCount)) : [];
+  const local = history.showChats ? history.threads.filter(thread => !thread.archived && (thread.messageCount > 0 || thread.draft?.length || thread.draftImageCount || thread.draftFileCount)
+    && (!unreadsOnly || chatUnread(thread))) : [];
   const recentLocal = local.filter(thread => thread.pinned !== true), pinnedLocal = local.filter(thread => thread.pinned === true);
   const activeKey = pathname === "/" && currentMode() === "chat" && activeLocalChatId() ? localChatRecentKey(activeLocalChatId()) : null;
   for (const thread of local) {
@@ -182,17 +197,23 @@ function ChatRecentRow({ React, jsx, jsxs, Row, Menu, Button, MoreIcon, PinContr
   const button = (label, onClick, extra = {}) => jsx(Button, { color: "secondary", variant: "transparent", size: "actionSm", onClick, disabled: saving, ...extra, children: label });
   const key = localChatRecentKey(item.id), index = recentKeys.indexOf(key);
   function move(delta) { const target = index + delta; if (target < 0 || target >= recentKeys.length) return; const keys = [...recentKeys]; [keys[index], keys[target]] = [keys[target], keys[index]]; if (containerId === "pinned") action(() => onOrderChange?.(keys)); else rememberChatRecentOrder(keys); }
+  const running = item.lastReplyStatus === "streaming";
+  React.useEffect(() => { if (isActive && Number.isFinite(item.lastReplyAt)) markChatSeen(item.id, item.lastReplyAt); }, [isActive, item.id, item.lastReplyAt]);
+  const unread = !isActive && !running && chatUnread(item);
   const items = [
     { id: "open", message: message("open", "打开聊天"), onSelect: () => action(open) },
     { id: "rename", message: message("rename", "重命名"), onSelect: () => { setEditing(true); setTitle(item.title); setError(""); } },
     { id: "pin", message: message(item.pinned ? "unpin" : "pin", item.pinned ? "取消置顶" : "置顶聊天"), onSelect: () => void setPinned(item.pinned !== true) },
     { id: "archive", message: message("archiveChat", "归档"), onSelect: () => action(archive) },
+    { id: "unread", message: message("markUnread", "标记为未读"), disabled: unread || running || !Number.isFinite(item.lastReplyAt), onSelect: () => markChatUnread(item.id) },
+    { id: "markdown", message: message("copyMarkdown", "复制为 Markdown"), onSelect: () => action(async () => navigator.clipboard.writeText(chatMarkdown(await api.read(item.id)))) },
     { id: "delete", message: message("deleteChat", "删除"), onSelect: () => setDeleting(true) },
     ...(sortMode === "manual" ? [{ id: "up", message: message("up", "上移"), disabled: index === 0, onSelect: () => move(-1) }, { id: "down", message: message("down", "下移"), disabled: index === recentKeys.length - 1, onSelect: () => move(1) }] : []),
   ];
   initializePinControl?.();
   const row = editing ? jsxs("form", { onSubmit: rename, className: "flex min-w-0 flex-wrap gap-1 px-1 py-1", children: [jsx("input", { "aria-label": "聊天名称", value: title, maxLength: 200, autoFocus: true, disabled: saving, className: "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-sm", onChange: event => setTitle(event.target.value), onKeyDown: event => { if (event.key === "Escape" && !saving) setEditing(false); } }), button("保存", undefined, { type: "submit", disabled: saving || !title.trim() }), button("取消", () => setEditing(false))] }) : jsx(Row, {
-    label: item.title, title: item.title, "data-chatnpd-history-id": item.id, isActive,
+    label: item.title, title: item.title, "data-chatnpd-history-id": item.id, isActive, unread,
+    ...(running ? { icon: jsx("span", { className: "inline-flex", role: "status", "aria-label": "正在回复", children: jsx(Spinner, { className: "icon-xs text-secondary" }) }) } : {}),
     onClick: () => action(open),
     trailing: item.draft?.length || item.draftImageCount || item.draftFileCount ? jsx("span", { className: "text-xs text-tertiary", children: "草稿" }) : null,
     interactiveTrailing: jsxs("div", { className: "flex items-center gap-1", children: [jsx(Menu, { align: "start", trigger: "click", items, children: button(jsx(MoreIcon, {}), undefined, { uniform: true, pill: false, "aria-label": `聊天操作 ${item.title}` }) }),

@@ -31,7 +31,10 @@ function chatInstructionProfile({ prompt = "", messages = [], research = false, 
 
 // profile omitted = legacy complete prompt (all sections), for callers that do
 // not classify the request (context measurement, older recovery paths).
-function chatInstructions({ now = new Date(), toolNames = [], savedReportOnly = false, profile = null } = {}) {
+// timePrecision "day": local models (Ollama/LM Studio) reuse their prompt cache
+// only up to the first changed token, so a per-second clock near the top would
+// force the whole prompt to be re-read on every turn.
+function chatInstructions({ now = new Date(), toolNames = [], savedReportOnly = false, profile = null, timePrecision = "second" } = {}) {
   const localTime = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "full", timeStyle: "long" }).format(now);
   if (savedReportOnly) {
     if (toolNames.length !== 1 || toolNames[0] !== "native_report_view") throw Error("原来源报告必须只包含实际发布工具");
@@ -60,7 +63,9 @@ function chatInstructions({ now = new Date(), toolNames = [], savedReportOnly = 
     : "No live web tool is available for this reply. Answer from your own knowledge and the conversation, and say plainly when a current/latest fact may be outdated instead of presenting it as verified.";
   return [
     "You are ChatNPD, a desktop assistant. Answer in the user's language. Complete the requested task using the tools available in this conversation.",
-    `Current time: ${now.toISOString()} (UTC); ${localTime} (Asia/Shanghai). A source's quote/publication timestamp may be older than this request; retain that distinction.`,
+    timePrecision === "day"
+      ? `Current date: ${new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "full" }).format(now)} (Asia/Shanghai). A source's quote/publication timestamp may be older than this request; retain that distinction.`
+      : `Current time: ${now.toISOString()} (UTC); ${localTime} (Asia/Shanghai). A source's quote/publication timestamp may be older than this request; retain that distinction.`,
     `Available tools: ${toolNames.join(", ") || "none"}. Plugin tools are included only from connections the user selected in this chat. The app requests confirmation for tools not advertised read-only. A declined operation was not executed; do not repeat it without a new explicit user request. Never invent tool results or claim that you searched, opened a page or retrieved live prices without an actual successful tool result.`,
     research ? "For current/latest/live facts, prices, market conditions or news, use the relevant live tool before answering. Do not refuse to retrieve current facts merely because your model training data is old. If a tool fails, explain that specific failure and try another available relevant tool; do not disguise partial results as a complete answer." : WEB_OPTIONAL,
     research ? "For stock/ETF holdings, prefer value_portfolio when available. Preserve each exact ticker and fractional quantity, use the signed cash balance, and give stock market value, cash and net asset value. Include every holding in a complete table, source/currency/market session/quote timestamp, and clearly identify any missing or mismatched ticker. A missing quote is not zero and must not enter a purported complete total. Never use a lookalike symbol returned by fuzzy search." : "",

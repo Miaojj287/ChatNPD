@@ -222,7 +222,7 @@ export function projectOriginalChatActivity(message, { threadId = null, now = Da
     : reasoningMilliseconds(reasoning.rows.filter(row => row.startedAt != null && row.endedAt != null), now);
   const live = active && !answerStarted ? [...reasoning.rows].reverse().find(row => row.streaming) ?? null : null;
   const phase = activity?.phase ?? "connecting";
-  const phaseMessage = phase === "connecting" ? "正在连接模型…" : phase === "rendering" ? "正在生成交互内容…" : null;
+  const phaseMessage = phase === "connecting" ? activity?.localModel ? "本机模型正在读取上下文…" : "正在连接模型…" : phase === "rendering" ? "正在生成交互内容…" : null;
   const stopped = ["stopped", "interrupted"].includes(message?.status);
   const activeTitle = (live ? leadingHeading(live.text) : null) ?? phaseMessage;
   return {

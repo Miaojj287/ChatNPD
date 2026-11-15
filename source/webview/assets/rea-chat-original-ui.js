@@ -755,7 +755,7 @@ export function createOriginalChatUI({ React, originalInitial = initial, origina
     })));
   }
 
-  function Home({ headline = "今天有什么想法？", composer, conversationContent, conversationId = null, hero, busy = false, ...slots }) {
+  function Home({ headline = "今天有什么想法？", composer, conversationContent, conversationId = null, hero, busy = false, isTemporaryChat = false, ...slots }) {
     if (conversationContent != null) return h("div", {
       // The shipped Hgi caller reserves the header and constrains the content
       // with min-h-0 flex-1. Transcript's h-full needs that remaining-space box.
@@ -780,7 +780,7 @@ export function createOriginalChatUI({ React, originalInitial = initial, origina
         usesSharedHomeComposer: true,
         hero: hero ?? h("div", {
           className: "mx-auto min-w-0 px-panel w-[min(100%,var(--thread-content-max-width))]",
-          children: h(Hero, { conversationId, headline, isTemporaryChat: false, leadingAccessory: null }),
+          children: h(Hero, { conversationId, headline, isTemporaryChat, leadingAccessory: null }),
         }),
         composer: composer == null ? null : h("div", { className: originalInitial.cWt, children: composer }),
         conversationContent,

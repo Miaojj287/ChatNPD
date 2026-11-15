@@ -17,6 +17,18 @@ import { ChatHeader } from "./rea-chat-header.js";
 import { DeleteChatDialog } from "./rea-chat-delete.js";
 import { useChatKeyboardStop } from "./rea-chat-keyboard-stop.js";
 import { toggleReadAloud } from "./rea-chat-read-aloud.js";
+import { useChatCommands, chatMarkdown } from "./rea-chat-commands.js";
+import { markChatSeen } from "./rea-chat-sidebar.js";
+import { TemporaryChatHeader, TemporaryChatToggle, useTemporaryChatCommand } from "./rea-chat-temporary.js";
+
+// Original Chat home headlines (26.1103 home.hero): one of four, picked at
+// random and kept while the page stays on the same chat location.
+const HOME_HEADLINES = ["随时可以开始。", "今天想聊点什么？", "今天有什么安排？", "我们从哪里开始？"];
+let homeHeadline = null;
+function chatHomeHeadline(key) {
+  if (homeHeadline?.key !== key) homeHeadline = { key, text: HOME_HEADLINES[Math.floor(Math.random() * HOME_HEADLINES.length)] };
+  return homeHeadline.text;
+}
 import { ReaLocalDictation, initializeLocalDictationComposer } from "./composer-content-75731baf379a.js";
 import { currentReasoning } from "./rea-model-reasoning.js";
 import { n as scrollToSearchMatch, t as initializeScrollToSearchMatch } from "./scroll-to-match-b173eb44e248.js";
@@ -648,7 +660,11 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       if (requestedId && list.some(item => item.id === requestedId && (!item.archived || session.previewRevision != null))) {
         const value = session.previewRevision != null && session.focusMessageId ? (await api.openSearchResult({ id: requestedId, messageId: session.focusMessageId, expectedRevision: session.previewRevision })).thread : await api.read(requestedId);
         if (!disposed && isCurrentSurface() && lastThread() === requestedId) adopt(replayChatReplyEvents(value, pendingReplyEvents.splice(0)));
-      } else if (requestedId && lastThread() === requestedId) { adopt(null); }
+      } else if (requestedId && lastThread() === requestedId) {
+        // Temporary chats are not listed in history; open them directly.
+        const value = await api.read(requestedId).catch(() => null);
+        if (!disposed && isCurrentSurface() && lastThread() === requestedId) adopt(value?.temporary === true ? replayChatReplyEvents(value, pendingReplyEvents.splice(0)) : null);
+      }
     })().catch(() => { if (!disposed) setError("无法读取会话，请重试；已保存历史和草稿保留。"); })
       .finally(() => { if (!disposed && isCurrentSurface()) { historyLoading.current = false; setLoadingHistory(false); recovery?.synchronize(); void backgroundRestart?.synchronize(); void approvals?.synchronize(); } });
     const unsubscribe = api.onEvent(event => {
@@ -831,6 +847,9 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     const compactionCommand = parseContextCompactionCommand(submittedDraft);
     if (compactionCommand) { if (compactionCommand.error) setError(compactionCommand.error); else await compactContext(submittedDraft, false, compactionCommand.keepRecentTurns); return; }
     if (historyLoading.current || busy || selectedReplies.pending.current || attachmentTransfer.pending.current || appDrafting.current || submitting.current || inlineSending.current || imageControl.loading || fileControl.loading || !api || !submittedDraft.trim() && !imageControl.images.length && !fileControl.files.length) return;
+    if (imageControl.images.length && (catalog ? findChatModel(catalog, threadRef.current?.modelSelection) : settings)?.supportsImages !== true) {
+      setError("当前模型不能读取图片。请在模型菜单中选择支持图像输入的模型后再发送，图片已保留。"); setModelMenuOpen(true); return;
+    }
     submitting.current = true;
     const text = submittedDraft.trim(), images = imageControl.images, files = fileControl.files, selections = selectedReplies.ref.current; setError(""); setBusy(true);
     let clearedDraft = false, expectedId;
@@ -1171,6 +1190,18 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   const selectedEffort = JSON.stringify(thread?.reasoningSelection?.modelSelection) === JSON.stringify(thread?.modelSelection) ? thread?.reasoningSelection?.effort : null;
   const inputRequest=pendingChatUserInput(messages.at(-1),thread?.id);
   const runningReply = runningChatRequest(thread) ? thread?.messages?.findLast?.(message => message.role === "assistant" && message.status === "streaming") : null;
+  useTemporaryChatCommand({ enabled: !loadingHistory, onError: setError });
+  // A reply finished while this chat is on screen is read, even when the
+  // sidebar row (which also marks it) is collapsed or scrolled away.
+  const seenReply = messages.findLast?.(message => message.role === "assistant" && message.status !== "streaming");
+  const seenReplyAt = seenReply ? seenReply.completedAt ?? seenReply.createdAt ?? null : null;
+  React.useEffect(() => { if (thread?.id && Number.isFinite(seenReplyAt) && isCurrentSurface()) markChatSeen(thread.id, seenReplyAt); }, [thread?.id, seenReplyAt]);
+  useChatCommands({ enabled: Boolean(thread?.id && messages.length && thread.archived !== true), surfaceActive: isCurrentSurface, getThread: () => threadRef.current,
+    onArchive: () => threadRef.current?.temporary === true ? setError("临时聊天不能归档，请先保存聊天") : archiveCurrentChat(true),
+    onTogglePin: () => threadRef.current?.temporary === true ? setError("临时聊天不能置顶，请先保存聊天") : pinCurrentChat(!threadRef.current?.pinned),
+    onRename: () => document.querySelector("[data-chatnpd-conversation-header] button")?.click(),
+    onDelete: () => { if (threadRef.current?.messages?.length && !chatBusy(threadRef.current)) setDeleting(threadRef.current); else setError("请先停止回复再删除聊天"); },
+    onNotice: setError });
   const keyboardStop = useChatKeyboardStop({ composerController, enabled: chatBusy(thread) && !stopping,
     startedAtMs: Number.isFinite(runningReply?.createdAt) ? runningReply.createdAt : null, onStop: stopReply });
   const composer = jsxs(React.Fragment, { children: [
@@ -1185,7 +1216,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       isCurrent:()=>isCurrentSurface()&&pendingChatUserInput(threadRef.current?.messages.at(-1),threadRef.current?.id)?.id===inputRequest.id,
       onStop:stopReply},inputRequest.id) : toolApproval && acceptsCurrentApproval(toolApproval) ? jsx(ChatToolApproval, { approval: toolApproval, api,
       isCurrent: () => toolApprovalRef.current?.token === toolApproval.token && acceptsCurrentApproval(toolApproval),
-      onResolved: token => { resolveToolApproval(token); void approvalRecovery.current?.synchronize(); }, disabled: loadingHistory }) : jsx(ui.Composer, { composerController, conversationId: thread?.id ?? null, message: messages.at(-1), surface: messages.length ? "thread" : "home", busy, queueReady: busy && !!runningChatRequest(thread), disabled: blocked, submitReady, disableAutoFocus: false,
+      onResolved: token => { resolveToolApproval(token); void approvalRecovery.current?.synchronize(); }, disabled: loadingHistory }) : jsx(ui.Composer, { composerController, conversationId: thread?.id ?? null, message: messages.at(-1), surface: messages.length ? "thread" : "home", composerLayoutMode: "auto-single-line", placeholder: "询问 ChatNPD", busy, queueReady: busy && !!runningChatRequest(thread), disabled: blocked, submitReady, disableAutoFocus: false,
       interaction: attachmentTransfer.interaction,
       callbacks: { onChange: updateDraft, onSubmit: text => busy ? void enqueueDraft() : void submit(text), onStop: chatBusy(thread) ? stopReply : undefined },
       slots: { inputIntegrations, attachments, hasVisibleAttachments: hasAttachments || selectedReplies.attachments.length > 0,
@@ -1227,7 +1258,12 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       isCurrent: () => isCurrentSurface() && threadRef.current?.id === thread?.id }),
     deleting ? jsx(DeleteChatDialog, { thread: deleting, onClose: () => setDeleting(null), onDeleted: async id => {
       await refresh(); if (isCurrentSurface() && threadRef.current?.id === id) await prepareLocalNewChat(); } }) : null,
-    session.fresh === true && messages.length === 0 ? jsx(ui.ModeHeader, { children: toggle }) : null,
+    // Original Chat/Work home passes the temporary-chat control as trailing
+    // (actionId chatgpt-temporary-chat, end aligned) and only the mode toggle
+    // as children, so the toggle stays centered in the same place in both modes.
+    session.fresh === true && messages.length === 0 ? jsx(ui.ModeHeader, { trailing: jsx(TemporaryChatToggle, { temporary: thread?.temporary === true, disabled: busy || blocked, onError: setError }), children: toggle }) : null,
+    thread?.temporary === true && messages.length > 0 ? jsx("div", { className: "flex shrink-0 justify-end px-panel py-1", children: jsx(TemporaryChatHeader, { thread, disabled: busy || blocked,
+      onSaved: async saved => { if (isCurrentSurface() && threadRef.current?.id === saved.id) { adopt(saved, { preserveDraft: true }); await refresh(); } } }) }) : null,
     history,
     loadingHistory ? jsx("p", { role: "status", className: "shrink-0 px-panel py-2 text-size-chat text-tertiary", children: "正在读取会话…" }) : null,
     jsx(FollowUpConfirmationDialog, { confirmation: nativeConfirmation.confirmation == null ? null : {
@@ -1242,7 +1278,8 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       isCurrent:()=>isCurrentSurface()&&threadRef.current?.id===planSelection.threadId&&threadRef.current.messages.some(message=>readProposedPlan(message,threadRef.current.id)?.id===planSelection.planId),
       onSaved:plan=>{if(isCurrentSurface()){threadRef.current=mergePlanResult(threadRef.current,plan);setThread(threadRef.current);}},
       registerEditor:(id,save)=>{planEditors.current.set(id,save);return()=>{if(planEditors.current.get(id)===save)planEditors.current.delete(id);};},onClose:()=>setPlanSelection(null)},planSelection.planId)}):null,
-    jsx(ui.Home, { composer, conversationContent: transcript, conversationId: thread?.id ?? null, headline: "今天有什么我能帮你？", busy }),
+    jsx(ui.Home, { composer, conversationContent: transcript, conversationId: thread?.id ?? null, isTemporaryChat: thread?.temporary === true,
+      headline: thread?.temporary === true ? "临时聊天" : chatHomeHeadline(thread?.id ?? "new"), busy }),
   ] });
 }
 

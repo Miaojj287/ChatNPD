@@ -6,7 +6,7 @@ import ServerIcon from "./server-DPYShbKF-a5103c50cf29.js";
 import KimiIcon from "./rea-model-provider-kimi.js";
 import PlusIcon from "./plus-BgCJgEEs-b447f4fcfaf4.js";
 import { REASONING_LEVELS } from "./rea-model-reasoning.js";
-import { MODEL_PROVIDER_PRESETS, modelProviderPreset } from "./rea-model-provider-presets.js";
+import { MODEL_PROVIDER_PRESETS, modelProviderPreset, localServiceHint, normalizeLocalBaseUrl } from "./rea-model-provider-presets.js";
 import { modelDiscoveryMatchesDraft, isArkConnection, modelDiscoveryFailureMessage } from "./rea-chat-provider-discovery-state.js";
 
 export function findChatModel(snapshot, selection) {
@@ -28,7 +28,7 @@ export function chatModelSelectionIssue(snapshot, selection) {
 const protocols = { responses: "Responses API", "openai-chat-completions": "Chat Completions API", "anthropic-messages": "Anthropic Messages API" };
 const modelWire = (model,draft) => model.wireApi ?? draft.wireApi;
 const blankModel = () => ({ model: "", wireApi: null, protocolCapabilities: null, contextWindow: 32768, maxOutputTokens: null, outputTokenParameter: null, autoCompactTokenLimit: null, supportsImages: false, supportsImageGeneration: false, supportsBackgroundResponses: false, supportsFileEdits: false, multiAgentV2: false, enabled: true });
-const blankConnection = (preset, name) => ({ name: name ?? preset?.name ?? "", baseUrl: preset?.baseUrl ?? "", wireApi: preset?.wireApi ?? "openai-chat-completions", providerType: preset?.id ?? "custom", apiKey: "", removeKey: false, enabled: true, models: [] });
+const blankConnection = (preset, name, baseUrl) => ({ name: name ?? preset?.name ?? "", baseUrl: baseUrl ?? preset?.baseUrl ?? "", wireApi: preset?.wireApi ?? "openai-chat-completions", providerType: preset?.id ?? "custom", apiKey: "", removeKey: false, enabled: true, models: [] });
 const publicDraft = value => ({ ...value, providerId: value.id, expectedRevision: value.revision, apiKey: "", removeKey: false, models: value.models.map(row => ({ ...row })) });
 const testKey = (model, index) => model.id ?? `new-model-${index}`;
 const editorSnapshot = editor => JSON.stringify({ draft: { ...editor.draft, apiKey: editor.draft.apiKey ?? "" }, preferredModel: editor.preferredModel ?? null });
@@ -43,9 +43,15 @@ function ProviderArtwork({ provider, small = false }) {
   if (preset?.colorIcon) return J.jsx("img", { src: new URL(preset.icon, import.meta.url).href, alt: "", "aria-hidden": true, className: `rea-model-provider-artwork${size}` });
   return preset ? J.jsx("span", { role: "img", "aria-hidden": true, className: `rea-model-provider-artwork${size} rea-model-provider-artwork-mask text-default`, style: { maskImage: mask, WebkitMaskImage: mask } }) : J.jsx(ServerIcon, { className: `rea-model-provider-artwork${size} text-default`, "aria-hidden": true });
 }
-function connectionStatus(provider) {
+const isLocalService = row => !!modelProviderPreset(row)?.local;
+const withLocalHint = (message, draft) => { const hint = localServiceHint(modelProviderPreset(draft)); return hint ? `${/[。！？.!?]$/.test(message) ? message : `${message}。`}${hint}` : message; };
+function connectionStatus(provider, local) {
   const total = provider.models.length, enabled = provider.models.filter(model => model.enabled !== false).length;
   if (provider.enabled === false) return { text: total ? `已停用 · 共 ${total} 个模型` : "已停用 · 尚未添加模型" };
+  // Local services are probed on page load (QwenPaw: "未启动模型服务").
+  if (local?.state === "offline") return { text: "本机服务未启动或无法连接", warn: true };
+  if (local?.state === "running") return !total ? { text: `本机运行中 · 服务有 ${local.count} 个模型，尚未添加`, warn: true }
+    : { text: `本机运行中 · ${enabled} 个模型可用` };
   if (!total) return { text: "尚未添加模型，暂不可用", warn: true };
   if (!enabled) return { text: `${total} 个模型均已关闭，暂不可用`, warn: true };
   return { text: enabled === total ? `${enabled} 个模型可用` : `${enabled} 个模型可用 · 共 ${total} 个` };
@@ -87,7 +93,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   const editorRef = React.useRef(editor); editorRef.current = editor;
   const pendingModelFocus = React.useRef(null);
   const [expanded, setExpanded] = React.useState(null), [remove, setRemove] = React.useState(false), [discard, setDiscard] = React.useState(false), [removedModel, setRemovedModel] = React.useState(null);
-  const [pendingToggle, setPendingToggle] = React.useState(null);
+  const [pendingToggle, setPendingToggle] = React.useState(null), [localStatus, setLocalStatus] = React.useState({}), autoPull = React.useRef(false);
   // busy: "loading" (directory read), "working" (writes; must finish), "probe" (pull/test; may be abandoned).
   const [busy, setBusy] = React.useState("loading"), [error, setError] = React.useState(""), [notice, setNotice] = React.useState("");
   const alive = React.useRef(false), generation = React.useRef(0), locked = Boolean(busy);
@@ -123,6 +129,24 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     setNotice("已停止等待，服务稍后返回的结果不会使用。");
   }
   const providers = catalog?.providers ?? [];
+  // Probe each enabled local service once per saved revision; read-only.
+  const localProbeKey = providers.filter(row => row.enabled !== false && row.revision && isLocalService(row)).map(row => `${row.id}:${row.revision}`).join(",");
+  React.useEffect(() => {
+    if (!localProbeKey || typeof bridge?.read !== "function" || typeof bridge?.fetchModels !== "function") return;
+    let live = true;
+    for (const item of localProbeKey.split(",")) {
+      const providerId = item.split(":")[0];
+      setLocalStatus(previous => ({ ...previous, [providerId]: { state: "checking" } }));
+      Promise.resolve().then(async () => { const saved = await bridge.read({ providerId });
+        const result = await bridge.fetchModels({ providerId, expectedRevision: saved.revision, baseUrl: saved.baseUrl, wireApi: saved.wireApi, apiKey: "", removeKey: false });
+        return result.models.length; })
+        .then(count => { if (live) setLocalStatus(previous => ({ ...previous, [providerId]: { state: "running", count } })); })
+        .catch(() => { if (live) setLocalStatus(previous => ({ ...previous, [providerId]: { state: "offline" } })); });
+    }
+    return () => { live = false; };
+  }, [localProbeKey]);
+  // Opening a local connection lists the service's models right away.
+  React.useEffect(() => { if (autoPull.current && editor && !locked && !remote) { autoPull.current = false; void pullModels(); } }, [editor, locked]);
   const enabledModels = catalog?.enabledModels ?? [];
   const defaultRow = enabledModels.find(row => row.providerId === catalog?.defaultSelection?.providerId && row.id === catalog?.defaultSelection?.modelId) ?? null;
   const savedPreferred = catalog?.savedPreferredSelection ?? (catalog?.defaultSelectionSource ? null : catalog?.defaultSelection) ?? null;
@@ -143,11 +167,12 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     await operation(async current => {
       setEditor(null); setRemote(null); setRemove(false); setDiscard(false); setRemovedModel(null); setExpanded(null); setModelTests({});
       const preset = modelProviderPreset(provider);
-      const draft = provider.isPreset ? blankConnection(provider.id === "preset:custom" ? null : preset, provider.id === "preset:custom" ? "" : connectionName(preset)) : publicDraft(await bridge.read({ providerId: provider.id }));
+      const draft = provider.isPreset ? blankConnection(provider.id === "preset:custom" ? null : preset, provider.id === "preset:custom" ? "" : connectionName(preset), preset?.id === "ollama" ? catalog?.localServiceDefaults?.ollama : undefined) : publicDraft(await bridge.read({ providerId: provider.id }));
       if (current()) {
         const chosen = savedPreferred && draft.providerId === savedPreferred.providerId ? draft.models.find(model => model.id === savedPreferred.modelId) : null;
         const next = { draft, showKey: false, preferredModel: chosen?.model ?? null, title: provider.isPreset ? `添加${provider.id === "preset:custom" ? "自定义" : ` ${provider.name} `}连接` : draft.name || "模型连接" };
         setEditor({ ...next, baseline: editorSnapshot(next) }); setRemote(null); setRemove(false); setExpanded(null);
+        autoPull.current = provider.id !== "preset:custom" && !!preset?.local && draft.enabled !== false;
       }
     });
   }
@@ -221,7 +246,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     if (remote) { importModels(); return; }
     const value = editor;
     await operation(async current => {
-      const result = await bridge.save({ ...value.draft, models: value.draft.models.map(row => ({ ...row, contextWindow: Number(row.contextWindow), maxOutputTokens: row.maxOutputTokens == null || row.maxOutputTokens === "" ? null : Number(row.maxOutputTokens), autoCompactTokenLimit: row.autoCompactTokenLimit == null || row.autoCompactTokenLimit === "" ? null : Number(row.autoCompactTokenLimit) })) });
+      const result = await bridge.save({ ...value.draft, baseUrl: normalizeLocalBaseUrl(modelProviderPreset(value.draft), value.draft.baseUrl), models: value.draft.models.map(row => ({ ...row, contextWindow: Number(row.contextWindow), maxOutputTokens: row.maxOutputTokens == null || row.maxOutputTokens === "" ? null : Number(row.maxOutputTokens), autoCompactTokenLimit: row.autoCompactTokenLimit == null || row.autoCompactTokenLimit === "" ? null : Number(row.autoCompactTokenLimit) })) });
       let next = result.snapshot;
       if (value.preferredModel) {
         const chosen = result.provider.models.find(model => model.model === value.preferredModel && model.enabled !== false);
@@ -231,15 +256,17 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     });
   }
   async function pullModels() {
-    if (!editor) return;
-    const draft = editor.draft;
+    if (!editor || locked) return;
+    let draft = editor.draft;
+    const preset = modelProviderPreset(draft), baseUrl = normalizeLocalBaseUrl(preset, draft.baseUrl);
+    if (baseUrl !== draft.baseUrl) { draft = { ...draft, baseUrl }; const next = { ...editor, draft }; editorRef.current = next; setEditor(next); }
     await operation(async current => {
       // A failed refresh cannot leave a previous directory looking current.
       setRemote(null); setRemoteQuery("");
       let result;
       try { result = await bridge.fetchModels({ ...(draft.providerId ? { providerId: draft.providerId, expectedRevision: draft.expectedRevision } : {}),
         baseUrl: draft.baseUrl, wireApi: draft.wireApi, apiKey: draft.apiKey, removeKey: draft.removeKey }); }
-      catch (error) { throw Error(modelDiscoveryFailureMessage(error, draft)); }
+      catch (error) { throw Error(withLocalHint(modelDiscoveryFailureMessage(error, draft), draft)); }
       if (current()) {
         if (!modelDiscoveryMatchesDraft(result, draft) || !modelDiscoveryMatchesDraft(result, editorRef.current?.draft)) throw Error("模型列表不属于当前连接，请重新打开连接后拉取。");
         if(draft.wireApi==="anthropic-messages"&&draft.providerId){
@@ -248,7 +275,12 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
           setEditor(previous=>({...previous,draft:{...previous.draft,models:previous.draft.models.map(model=>{const saved=refreshed.models.find(row=>row.id===model.id&&row.model===model.model);return{...model,anthropicCompactionSupported:saved?.anthropicCompactionSupported===true,anthropicCompactionObservedAt:saved?.anthropicCompactionObservedAt??null};})}}));
           applyCatalog(await bridge.list());
         }
-        setRemote({ ...result, selected: [] });
+        // Local services: every new chat model is preselected (QwenPaw lists
+        // the daemon's models automatically); embedding models are left out.
+        const room = Math.max(0, 32 - draft.models.length);
+        const selected = preset?.local ? result.models.filter(row => !draft.models.some(model => model.model === row.id) && !/embed/i.test(row.id)).map(row => row.id).slice(0, room) : [];
+        if (preset?.local) setEditor(previous => ({ ...previous, serviceModels: result.models.map(row => row.id) }));
+        setRemote({ ...result, selected });
       }
     }, "probe");
   }
@@ -266,7 +298,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         try {
           result = await bridge.testModel({ ...(draft.providerId ? { providerId: draft.providerId, expectedRevision: draft.expectedRevision } : {}),
             baseUrl: draft.baseUrl, wireApi: modelWire(row,draft), connectionWireApi: draft.wireApi, protocolCapabilities:row.protocolCapabilities??null, reasoningEffort:row.defaultReasoningEffort??null, testKind, apiKey: draft.apiKey, removeKey: draft.removeKey, model });
-        } catch (failure) { throw Error(modelDiscoveryFailureMessage(failure, draft)); }
+        } catch (failure) { throw Error(withLocalHint(modelDiscoveryFailureMessage(failure, draft), draft)); }
         if (!current()) return;
         if (!modelDiscoveryMatchesDraft(result, {...draft,wireApi:modelWire(row,draft)})
           || !modelDiscoveryMatchesDraft(result, {...editorRef.current?.draft,wireApi:modelWire(editorRef.current?.draft.models[index]??{},editorRef.current?.draft??{})})
@@ -330,7 +362,8 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   const preferredIndex = draft?.models.findIndex(model => !!model.model && model.model === editor.preferredModel) ?? -1;
   // Presets are hosted services that always need a key to list models; custom
   // endpoints (local gateways) may not.
-  const needsKey = !!draft && draft.providerType !== "custom" && !!modelProviderPreset(draft);
+  const draftPreset = draft ? modelProviderPreset(draft) : null, draftLocal = !!draftPreset?.local;
+  const needsKey = !!draft && draft.providerType !== "custom" && !!draftPreset && !draftLocal;
   const missingKey = needsKey && !draft.apiKey?.trim() && (!draft.hasApiKey || draft.removeKey === true);
   const testMenu = (model, index) => h(Dropdown, { disabled: locked || !model.model?.trim(), align: "end", contentWidth: "menuBounded",
     triggerButton: h(Button, { type: "button", color: "ghost", size: "toolbar", disabled: locked || !model.model?.trim(), "aria-label": `测试模型 ${model.model || index + 1}`, children: modelTests[testKey(model, index)]?.pending ? "测试中…" : "测试" }),
@@ -339,17 +372,20 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     hs("section", { className: "rea-model-form-fields rea-model-api-pane", "aria-label": "服务连接", children: [
       draft.providerId && draft.enabled === false ? h("p", { className: "rea-model-hint", children: "此连接已停用，在卡片右上角启用后才能使用。" }) : null,
       field("连接名称", draft.name, value => updateDraft("name", value), { required: true, maxLength: 80 }),
-      field("服务地址", draft.baseUrl, value => updateDraft("baseUrl", value), { required: true, maxLength: 500, placeholder: "https://…" }),
+      field("服务地址", draft.baseUrl, value => updateDraft("baseUrl", value), { required: true, maxLength: 500, placeholder: draftLocal ? draftPreset.baseUrl : "https://…",
+        onBlur: () => { const value = normalizeLocalBaseUrl(draftPreset, editorRef.current?.draft.baseUrl); if (value !== editorRef.current?.draft.baseUrl) updateDraft("baseUrl", value); } }),
       hs("div", { className: "rea-model-field", children: [h("span", { id: `${fieldId}-api-format`, children: "API 格式" }), h(Dropdown, { disabled: locked, matchTriggerWidth: true, contentWidth: "menuBounded", triggerButton: h(SettingsSelectTrigger, { type: "button", size: "formField", disabled: locked, "aria-labelledby": `${fieldId}-api-format ${fieldId}-api-format-value`, children: h("span", { id: `${fieldId}-api-format-value`, children: protocols[draft.wireApi] ?? draft.wireApi }) }), children: h(Menu.RadioGroup, { value: draft.wireApi, children: Object.entries(protocols).map(([value, label]) => h(Menu.RadioItem, { value, disabled: locked, onSelect: () => updateDraft("wireApi", value), children: label }, value)) }) })] }),
-      hs("div", { className: "rea-model-key-row", children: [field("API Key", draft.apiKey, value => updateDraft("apiKey", value), { type: editor.showKey ? "text" : "password", maxLength: 8192, placeholder: draft.hasApiKey ? "已保存；留空保留" : "填写当前服务的 API Key" }), button(editor.showKey ? "隐藏" : "显示", () => setEditor(previous => ({ ...previous, showKey: !previous.showKey })), { color: "secondary" })] }),
+      hs("div", { className: "rea-model-key-row", children: [field("API Key", draft.apiKey, value => updateDraft("apiKey", value), { type: editor.showKey ? "text" : "password", maxLength: 8192, placeholder: draft.hasApiKey ? "已保存；留空保留" : draftLocal ? "本机服务通常不需要，可留空" : "填写当前服务的 API Key" }), button(editor.showKey ? "隐藏" : "显示", () => setEditor(previous => ({ ...previous, showKey: !previous.showKey })), { color: "secondary" })] }),
       draft.hasApiKey ? toggle("移除已保存密钥", draft.removeKey === true, value => updateDraft("removeKey", value)) : null,
-      h("p", { className: "rea-model-hint", children: "密钥只保存在这台电脑。测试会产生少量服务用量，不写入聊天记录。" }),
+      draftLocal ? h("p", { className: "rea-model-hint", children: `模型在这台电脑上运行，对话不经过云端；使用时需保持 ${draftPreset.name} 运行。` })
+        : h("p", { className: "rea-model-hint", children: "密钥只保存在这台电脑。测试会产生少量服务用量，不写入聊天记录。" }),
       isArkConnection(draft) ? h("p", { className: "rea-model-hint", children: "方舟请填写实际模型 ID 或已开通的 ep-… 接入点 ID。" }) : null,
     ] }),
     hs("section", { className: "rea-model-model-pane", "aria-label": "模型", children: [
       hs("div", { className: "rea-model-list-header", children: [h("h3", { children: remote ? "服务模型列表" : "模型" }), !remote ? hs("div", { className: "rea-model-detail-actions", children: [
         button("拉取最新模型列表", () => void pullModels(), { disabled: locked || !draft.baseUrl || missingKey, title: missingKey ? "请先填写 API Key" : !draft.baseUrl ? "请先填写服务地址" : undefined }),
-        button(hs(J.Fragment, { children: [h(PlusIcon, { className: "icon-xs" }), "手动添加"] }), addManualModel, { disabled: locked || draft.models.length >= 32 && !draft.models.some(model => !model.model?.trim()) })] }) : null] }),
+        draftPreset?.manualModels === false ? null : button(hs(J.Fragment, { children: [h(PlusIcon, { className: "icon-xs" }), "手动添加"] }), addManualModel, { disabled: locked || draft.models.length >= 32 && !draft.models.some(model => !model.model?.trim()) })] }) : null] }),
+      !remote && draftPreset?.manualModels === false ? h("p", { className: "rea-model-hint", children: `${draftPreset.name} 的模型来自本机服务。用 ollama pull 下载新模型后，再拉取列表。` }) : null,
       !remote && missingKey ? h("p", { className: "rea-model-hint", children: "填写 API Key 后可拉取模型列表。" }) : null,
       remote ? hs("div", { className: "rea-model-form-fields", children: [h(Input, { variant: "outlined", type: "search", value: remoteQuery, onChange: event => setRemoteQuery(event.target.value), onKeyDown: event => { if (event.key === "Enter") event.preventDefault(); }, placeholder: "搜索模型 ID", "aria-label": "搜索服务模型", disabled: locked }),
         h("p", { className: "rea-model-hint", role: "status", "data-model-directory-source": remote.sourceBinding.providerId ?? "new", children: `目录来自当前连接：${remote.sourceBinding.modelsEndpoint}` }),
@@ -357,6 +393,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
           button("全选当前结果", () => setRemote(previous => ({ ...previous, selected: [...new Set([...previous.selected, ...remoteVisible.filter(row => !draft.models.some(model => model.model === row.id)).map(row => row.id)])] })), { disabled: locked || !remoteVisible.some(row => !draft.models.some(model => model.model === row.id) && !remote.selected.includes(row.id)) }),
           remote.selected.length ? button("清除选择", () => setRemote(previous => ({ ...previous, selected: [] }))) : null] }),
         h("div", { className: "rea-model-remote-models", children: remoteVisible.map((row, index) => { const imported = draft.models.some(model => model.model === row.id), checked = remote.selected.includes(row.id), id = `${fieldId}-remote-${index}`; return hs("label", { htmlFor: id, "data-selected": checked && !imported, "data-imported": imported, className: "rea-model-remote-row", children: [h(Checkbox, { id, checked: checked || imported, disabled: locked || imported, onCheckedChange: value => setRemote(previous => ({ ...previous, selected: value ? [...previous.selected, row.id] : previous.selected.filter(id => id !== row.id) })) }), hs("span", { className: "rea-model-remote-label", children: [h("span", { children: row.id }), row.displayName ? h("small", { children: row.displayName }) : null, row.ownedBy ? h("small", { children: `服务标注提供方：${row.ownedBy}` }) : null] }), imported ? h("span", { className: "rea-model-remote-badge", children: "已在配置中" }) : null] }, row.id); }) }),
+        !remote.models.length ? h("p", { className: "rea-model-empty-guidance", children: draftLocal ? `${draftPreset.name} 中还没有模型。${draftPreset.id === "ollama" ? "用 ollama pull 下载模型后再拉取。" : "在 LM Studio 中下载并加载模型后再拉取。"}` : "服务没有返回模型。" }) : null,
         remote.truncated ? h("p", { className: "rea-model-hint", children: "列表不完整，缺的模型可手动添加。" }) : null,
         draft.models.length + selectedAdditions.length > 32 ? h("p", { role: "status", className: "rea-model-hint", children: "一个连接最多保留 32 个模型，请减少选择。" }) : null,
       ] }) : hs(J.Fragment, { children: [removedModel ? hs("div", { role: "status", className: "rea-model-undo", children: [h("span", { children: `已移除 ${removedModel.model.model || "未命名模型"}，保存后生效。` }), button("撤销", undoRemoveModel)] }) : null,
@@ -366,6 +403,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         hs("div", { className: "rea-model-model-actions", children: [h(RadioGroup.Item, { value: String(index), disabled: model.enabled === false || !model.model, className: "rea-model-preferred-radio", children: "首选模型" }),
           testMenu(model, index),
           button(expanded === index ? "收起能力" : "配置能力", () => setExpanded(expanded === index ? null : index)), button("移除", () => removeModel(index), { color: "ghost", "aria-label": `移除模型 ${model.model || index + 1}` })] }),
+        editor.serviceModels && model.model && !editor.serviceModels.includes(model.model) ? h("p", { className: "m-0 text-xs text-warning", children: `${draftPreset?.name ?? "本机服务"} 中暂无此模型，可能已被删除或未加载。` }) : null,
         modelTests[testKey(model, index)] && !modelTests[testKey(model, index)].pending ? h("p", {
           role: "status", "data-model-test-result": model.model,
           className: `m-0 text-xs ${modelTests[testKey(model, index)].success ? "text-success" : modelTests[testKey(model, index)].requestAccepted ? "text-secondary" : "text-danger"}`,
@@ -388,7 +426,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
             setEditor(previous => ({ ...previous, draft: { ...previous.draft, models: previous.draft.models.map((row, i) => i === index ? { ...row, reasoningEfforts: selected, defaultReasoningEffort: selected.includes(row.defaultReasoningEffort) ? row.defaultReasoningEffort : selected.includes("medium") ? "medium" : selected[0] ?? null } : row) } }));
           } }), `${level.label}（${level.value}）`] }, level.value)) })] }),
           hs("div", { className: "rea-model-field", children: [h("span", { id: `${fieldId}-reasoning-default-${index}`, children: "默认推理强度" }), h(Dropdown, { disabled: locked || !model.reasoningEfforts?.length, matchTriggerWidth: true, contentWidth: "menuBounded", triggerButton: h(SettingsSelectTrigger, { type: "button", size: "formField", disabled: locked || !model.reasoningEfforts?.length, "aria-label": "默认推理强度", children: REASONING_LEVELS.find(row=>row.value===model.defaultReasoningEffort)?.label ?? "供应商默认" }), children: h(Menu.RadioGroup, { value: model.defaultReasoningEffort ?? "", children: REASONING_LEVELS.filter(row=>model.reasoningEfforts?.includes(row.value)).map(row=>h(Menu.RadioItem, { value: row.value, onSelect: ()=>updateModel(index,"defaultReasoningEffort",row.value), children: `${row.label}（${row.value}）` },row.value)) }) })] })] }) : null,
-      ] }, model.id ?? `new-model-${index}`)) : h("p", { className: "rea-model-empty-guidance", children: missingKey ? "填写 API Key 后拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" : "拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" }) })] }),
+      ] }, model.id ?? `new-model-${index}`)) : h("p", { className: "rea-model-empty-guidance", children: draftPreset?.manualModels === false ? `点击“拉取最新模型列表”读取 ${draftPreset.name} 中已下载的模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。` : missingKey ? "填写 API Key 后拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" : "拉取服务模型列表，或手动添加模型。连接与每个模型的开关分别生效，首选模型不会关闭其他模型。" }) })] }),
     ] }),
   ] }) : null;
   const statusLine = error && !editor ? h("p", { role: "alert", className: "rea-model-error rea-model-page-status", children: error })
@@ -407,8 +445,8 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     if (savedPreferred?.providerId !== provider.id || !savedPreferredModel) return null;
     return preferredUsable ? `首选：${modelName(savedPreferredModel)}` : `首选：${modelName(savedPreferredModel)}（已停用）`;
   };
-  const card = (provider, adding) => adding ? h(AddProviderCard, { provider, status: { text: provider.existing ? "再添加一个连接" : "添加连接" }, onOpen: () => void openProvider(provider) }, provider.id)
-    : h(ProviderCard, { provider, status: connectionStatus(provider), preferredLine: preferredLineFor(provider),
+  const card = (provider, adding) => adding ? h(AddProviderCard, { provider, status: { text: provider.existing ? "再添加一个连接" : provider.local ? "本机运行，无需 API Key" : "添加连接" }, onOpen: () => void openProvider(provider) }, provider.id)
+    : h(ProviderCard, { provider, status: connectionStatus(provider, isLocalService(provider) ? localStatus[provider.id] : null), preferredLine: preferredLineFor(provider),
     checked: pendingToggle?.providerId === provider.id ? pendingToggle.enabled : provider.enabled !== false,
     onOpen: () => void openProvider(provider), onEnabled: value => void toggleProvider(provider, value) }, provider.id);
   const footerActions = remove ? [button("保留连接", () => setRemove(false), { color: "secondary", size: "dialog" }), h(Button, { type: "button", color: "danger", size: "dialog", disabled: locked, onClick: () => void removeProvider(), children: "确认移除" })]
@@ -427,8 +465,8 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     !catalog ? (busy === "loading" ? h("p", { role: "status", className: "rea-model-hint rea-model-page-status", children: "正在读取模型配置…" }) : error ? h("p", { role: "alert", className: "rea-model-error rea-model-page-status", children: error }) : null) : hs(J.Fragment, { children: [
       configured.length ? hs("section", { className: "rea-model-grid-section", "aria-labelledby": `${fieldId}-configured`, children: [h("h3", { id: `${fieldId}-configured`, className: "rea-model-grid-heading", children: "已配置的连接" }),
         h("div", { className: "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 rea-model-provider-grid", children: configured.map(provider => card(provider, false)) })] }) : null,
-      addRows.length ? hs("section", { className: "rea-model-grid-section", "aria-labelledby": `${fieldId}-add`, children: [h("h3", { id: `${fieldId}-add`, className: "rea-model-grid-heading", children: "添加连接" }),
-        h("div", { className: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 rea-model-provider-grid", children: addRows.map(provider => card(provider, true)) })] }) : null,
+      ...[["local", "添加本机模型", addRows.filter(row => row.local)], ["cloud", "添加云端服务", addRows.filter(row => !row.local)]].map(([key, title, rows]) => rows.length ? hs("section", { className: "rea-model-grid-section", "aria-labelledby": `${fieldId}-add-${key}`, children: [h("h3", { id: `${fieldId}-add-${key}`, className: "rea-model-grid-heading", children: title }),
+        h("div", { className: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 rea-model-provider-grid", children: rows.map(provider => card(provider, true)) })] }, key) : null),
       !configured.length && !addRows.length ? h("p", { className: "rea-model-empty-guidance", children: "没有匹配的提供商或模型。" }) : null,
     ] }),
     h(Dialog, { open: !!editor, onOpenChange: value => { if (!value) requestClose(); }, shouldIgnoreClickOutside: locked || dirty, showDialogClose: busy !== "working", dialogCloseLabel: "关闭模型配置", contentClassName: "rea-model-editor-dialog", size: "default", variant: "form", children: hs(DialogBody, { as: "form", onSubmit: save, className: "rea-model-editor-body", children: [

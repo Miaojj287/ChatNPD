@@ -142,7 +142,7 @@ function ChatActivityContent({ React, message, threadId }) {
   const elapsed = thinkingSpans.length ? thinkingElapsed(reasoningMilliseconds(thinkingSpans, active ? Date.now() : roundEnded), ms => formatDuration(ms)) : null;
   const liveRow = active ? [...rawSummaryRows].reverse().find(row => row.streaming) ?? null : null;
   const liveHeading = liveRow ? leadingHeading(liveRow.text) : null;
-  const phaseLabel = phase === "rendering" ? "正在生成交互内容…" : phase === "connecting" ? "正在连接模型…" : phase === "answering" || phase === "reasoning" && hasReply ? "正在回复…" : phase === "composing" ? "正在整理回复…" : "正在使用工具…";
+  const phaseLabel = phase === "rendering" ? "正在生成交互内容…" : phase === "connecting" ? activity?.localModel ? "本机模型正在读取上下文…" : "正在连接模型…" : phase === "answering" || phase === "reasoning" && hasReply ? "正在回复…" : phase === "composing" ? "正在整理回复…" : "正在使用工具…";
   const stopped = ["stopped", "interrupted"].includes(message.status);
   const thinkingTitle = !stopped && (active ? phase === "reasoning" && !hasReply : reasoningObserved);
   const title = stopped

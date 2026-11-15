@@ -1,5 +1,5 @@
 import { ChatImageCards } from "./rea-chat-attachment-cards.js";
-const MAX_IMAGES = 4, MAX_IMAGE_BYTES = 5 * 1024 * 1024, MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGES = 10, MAX_IMAGE_BYTES = 10 * 1024 * 1024, MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 function mimeFor(bytes) {
   if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((value,index) => bytes[index] === value)) return "image/png";
   if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
@@ -9,11 +9,11 @@ function mimeFor(bytes) {
   return null;
 }
 export async function readChatImages(files, existing = []) {
-  if (existing.length + files.length > MAX_IMAGES) throw Error("每条 Chat 消息最多添加 4 张图片");
+  if (existing.length + files.length > MAX_IMAGES) throw Error("每条消息最多可附加 10 张图片");
   let total = existing.reduce((sum,image) => sum + image.bytes, 0), output = [];
   for (const file of files) {
-    if (!file.size || file.size > MAX_IMAGE_BYTES) throw Error("单张图片不能超过 5 MiB");
-    total += file.size; if (total > MAX_TOTAL_BYTES) throw Error("每条消息的图片总大小不能超过 10 MiB");
+    if (!file.size || file.size > MAX_IMAGE_BYTES) throw Error("单张图片不能超过 10 MB");
+    total += file.size; if (total > MAX_TOTAL_BYTES) throw Error("每条消息的图片总大小不能超过 50 MB");
     const bytes = new Uint8Array(await file.arrayBuffer()), mime = mimeFor(bytes);
     if (!mime) throw Error("Chat 支持 PNG、JPEG、WebP 和 GIF 图片");
     const dataUrl = await new Promise((resolve,reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(Error("无法读取图片")); reader.readAsDataURL(new Blob([bytes], { type: mime })); });

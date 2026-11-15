@@ -21,11 +21,15 @@ const { captureChatToolContract, assessCompletedChatToolContract } = require("./
 const {applyModelOutputBudget}=require("./rea-chat-request-output-budget.cjs");
 const SAVED_REPORT_NOTE = "This is a saved-source presentation repair. Use native_report_view in the next response to deliver every requested module from the exact source snapshots already supplied. No network, source reread, calculation replay, agent or other tool is available. Keep all original retrieval/publication dates and unknown values; these sources were not freshly retrieved for this correction. Do not recreate program code or spend this reply on preparation.";
 
+// Local inference servers read the whole prompt on-device (hundreds of tokens
+// per second) and reuse it only up to the first changed token, so their system
+// prompt carries a day-precision clock. Instructions and tools match cloud models.
+const isLocalModelService = settings => ["ollama", "lmstudio"].includes(settings?.providerType);
 function protocolTools(definitions, wireApi, settings={}) {
   return protocolFunctionTools(definitions,{...settings,wireApi});
 }
 
-function requestFor(settings, messages, { definitions = [], now = new Date(), compactedContext = null, canonicalProjection = false, savedReportOnly = false, instructionProfile = null } = {}) {
+function requestFor(settings, messages, { definitions = [], now = new Date(), compactedContext = null, canonicalProjection = false, savedReportOnly = false, instructionProfile = null, temporary = false } = {}) {
   const stableAnthropic=canonicalProjection&&settings.wireApi==="anthropic-messages";
   const sourceMessages=stableAnthropic?require("./rea-chat-anthropic-source.cjs").projectAnthropicHistory(messages):messages;
   const history = withSelectedText(sourceMessages).map(message => {
@@ -51,10 +55,10 @@ function requestFor(settings, messages, { definitions = [], now = new Date(), co
     return text === message.text ? message : { ...message, text };
   });
   const input = require("./rea-chat-mcp-context.cjs").injectMcpAppContexts(imageMessages(withFileText(nativeAssistantMessages(history)), settings.wireApi, settings.supportsImages), history, settings.wireApi, settings.supportsImages);
-  const instructions = chatInstructions({ now, savedReportOnly, profile: savedReportOnly ? null : instructionProfile, toolNames: [...definitions.map(tool => tool.name),...(settings.wireApi==="responses"&&settings.supportsImageGeneration===true?["image_generation"]:[])] })
+  const instructions = chatInstructions({ now, savedReportOnly, timePrecision: isLocalModelService(settings) ? "day" : "second", profile: savedReportOnly ? null : instructionProfile, toolNames: [...definitions.map(tool => tool.name),...(settings.wireApi==="responses"&&settings.supportsImageGeneration===true?["image_generation"]:[])] })
     + (savedReportOnly ? "\n\n" + SAVED_REPORT_NOTE : "")
     + (!savedReportOnly && definitions.some(tool => tool.name === "update_memory") ? require("./rea-chat-memory.cjs").savedMemoryPrompt() : "")
-    + (!savedReportOnly ? require("./rea-chat-memory.cjs").customInstructionsPrompt() : "");
+    + (!savedReportOnly && !temporary ? require("./rea-chat-memory.cjs").customInstructionsPrompt() : "");
   const tools = protocolTools(definitions, settings.wireApi, settings);
   if (settings.wireApi === "responses" && settings.supportsImageGeneration === true) tools.push({type:"image_generation"});
   let suffix, body;
@@ -80,13 +84,30 @@ function requestFor(settings, messages, { definitions = [], now = new Date(), co
 }
 
 async function streamChat({ settings, key, messages, compactedContext = null, signal, onText, onDynamicContent, onProgress, onResearch, onCitations, onToolResult, onImageResults, onNativeCheckpoint, onReplyContent, onBackgroundTask, onRecoveryCheckpoint, resumeCheckpoint, assistantId, nativeReportOwner = null, providedResearchContext = null, requestStartedAt, onPresentationSupplement, onResearchAssessment, beforeModelRound, beforeInputCount, canonicalHooks,
-  tools = null, fetchImpl = fetch, providedResponse = false }) {
+  tools = null, fetchImpl = fetch, providedResponse = false, temporary = false }) {
+  // Temporary chat neither reads nor writes memory or saved chats: keep the
+  // local-context tool to skills only, in its schema and at execution.
+  if (temporary && tools) {
+    const baseTools = tools, skillActions = ["list_skills", "read_skill"];
+    const actionOf = args => { try { return (typeof args === "string" ? JSON.parse(args) : args)?.action; } catch { return null; } };
+    tools = Object.assign(Object.create(baseTools), {
+      definitions: async () => (await baseTools.definitions() ?? []).map(tool => tool.name !== "read_local_context" ? tool : { ...tool,
+        description: "按用户任务只读本应用已启用的技能。先list_skills发现准确ID与revision，再read_skill。临时聊天不读取记忆和保存聊天。",
+        parameters: { ...tool.parameters, properties: { ...tool.parameters.properties, action: { ...tool.parameters.properties.action, enum: skillActions } } } }),
+      execute: (name, args, options) => {
+        if (name === "read_local_context" && !skillActions.includes(actionOf(args))) throw Object.assign(Error("临时聊天不读取记忆和保存聊天"), { code: "LOCAL_CONTEXT" });
+        return baseTools.execute(name, args, options);
+      },
+    });
+  }
   const resumed = resumeCheckpoint?.orchestration;
   const replyDeadline = resumed?.replyDeadline ?? Date.now() + REPLY_TIMEOUT_MS;
   const prompt = providedResearchContext?.scope?.prompt ?? require("./rea-chat-follow-up-intent.cjs").chatRequestIntent(messages).prompt;
   const noTools = /(?:不要|不用|无需|禁止|不许|不必|别|不)(?:再|重新)?(?:调用|使用)(?:任何)?工具|(?:不要|不用|无需)(?:任何)?工具|\b(?:do not|don't) use (?:any )?tools\b/i.test(prompt);
   const noWeb = providedResearchContext != null || noTools || networkDisabledByPrompt(prompt);
-  const definitions = noTools || providedResearchContext ? [] : (await tools?.definitions() ?? []).filter(tool => !noWeb || !["web_search", "read_webpage", "stock_quotes", "value_portfolio"].includes(tool.name));
+  // Temporary chat (original: no memory, no custom instructions): drop the
+  // memory tool, so saved memories are neither read nor updated.
+  const definitions = noTools || providedResearchContext ? [] : (await tools?.definitions() ?? []).filter(tool => (!noWeb || !["web_search", "read_webpage", "stock_quotes", "value_portfolio"].includes(tool.name)) && !(temporary && tool.name === "update_memory"));
   const toolConfigurationIdentity = noTools ? null : tools?.configurationIdentity?.() ?? null;
   if(noTools && settings.supportsImageGeneration)settings={...settings,supportsImageGeneration:false};
   const available = new Set(definitions.map(tool => tool.name));
@@ -177,7 +198,7 @@ async function streamChat({ settings, key, messages, compactedContext = null, si
     return notice;
   }
   const factContext = () => ({ scope: grounding?.scope, observations: grounding?.observations ?? [], assessment: researchAssessment(grounding) });
-  const requestOptions = { definitions, now:new Date(), compactedContext, canonicalProjection:!!canonicalHooks, savedReportOnly:providedResearchContext != null, instructionProfile };
+  const requestOptions = { definitions, now:new Date(), compactedContext, canonicalProjection:!!canonicalHooks, savedReportOnly:providedResearchContext != null, instructionProfile, temporary };
   const buildReportRequest = sourceMessages => requestFor(settings, sourceMessages, requestOptions);
   const declaredBudget = settings.maxOutputTokens == null ? null : buildReportRequest([]).outputBudget;
   const priorReportOwner = providedResearchContext?.observations?.findLast(observation => observation.tool === "native_report_view"
