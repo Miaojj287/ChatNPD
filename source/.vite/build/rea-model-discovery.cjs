@@ -3,6 +3,8 @@
 const {createHash}=require("node:crypto");
 const {discoveredProtocolCapabilities}=require("./rea-chat-model-protocol-capabilities.cjs");
 const {modelApiEndpoint,modelApiAuthHeaders}=require("./rea-model-api-request.cjs");
+const {REASONING_EFFORTS}=require("./rea-model-reasoning.cjs");
+const ANTHROPIC_EFFORT_LEVELS=Object.freeze(["low","medium","high","max"]);
 const ANTHROPIC_COMPACTION_BETA="compact-2026-09-04";
 const LIMITS = Object.freeze({ timeoutMs: 12000, bodyBytes: 2 * 1024 * 1024, pages: 10, items: 1000 });
 const PROTOCOLS = new Set(["responses", "openai-chat-completions", "anthropic-messages"]);
@@ -43,6 +45,40 @@ function contextWindowMetadata(row) {
   if (values.some(value => value !== values[0])) return { contextWindowStatus: "conflict", contextWindowFields: fields };
   return { contextWindow: values[0], contextWindowStatus: "advertised", contextWindowSource: "models-api-advertised", contextWindowFields: fields };
 }
+// Service-declared capabilities beyond the context window. Each vendor spells
+// them differently (DeepSeek/OpenAI-style input_modalities, Ark modalities and
+// token_limits, Kimi supports_image_in, Anthropic capabilities/max_tokens,
+// OpenRouter-style architecture/top_provider). Only fields the service actually
+// returned are reported; conflicting spellings report nothing.
+function agreed(values) {
+  const known = values.filter(value => value !== undefined);
+  if (!known.length) return undefined;
+  return known.every(value => value === known[0]) ? known[0] : undefined;
+}
+function imageModality(value) {
+  return Array.isArray(value) && value.length && value.every(item => typeof item === "string") ? value.includes("image") : undefined;
+}
+function boolOrUndefined(value) { return typeof value === "boolean" ? value : undefined; }
+function outputLimit(value) { return Number.isSafeInteger(value) && value >= 1 && value <= 4000000 ? value : undefined; }
+function advertisedCapabilities(row, anthropic, wireApi) {
+  const result = {};
+  const images = agreed([anthropic ? boolOrUndefined(row.capabilities?.image_input?.supported) : undefined, boolOrUndefined(row.supports_images), boolOrUndefined(row.supportsImages),
+    boolOrUndefined(row.supports_image_in), imageModality(row.input_modalities), imageModality(row.modalities?.input_modalities), imageModality(row.architecture?.input_modalities)]);
+  if (images !== undefined) result.supportsImages = images;
+  const maxOutput = agreed([outputLimit(row.max_output_tokens), outputLimit(row.maxOutputTokens), outputLimit(row.token_limits?.max_output_token_length),
+    anthropic ? outputLimit(row.max_tokens) : undefined, outputLimit(row.top_provider?.max_completion_tokens)]);
+  if (maxOutput !== undefined) result.modelMaxOutputTokens = maxOutput;
+  const levels = row.effort?.supported_levels, allowed = wireApi === "anthropic-messages" ? ANTHROPIC_EFFORT_LEVELS : REASONING_EFFORTS;
+  if (Array.isArray(levels) && levels.length <= 16 && levels.every(level => typeof level === "string")) {
+    const efforts = allowed.filter(level => levels.includes(level));
+    if (efforts.length) {
+      result.reasoningEfforts = efforts;
+      if (typeof row.effort.default_level === "string" && efforts.includes(row.effort.default_level)) result.defaultReasoningEffort = row.effort.default_level;
+    }
+  }
+  if (Object.keys(result).length) result.capabilitySource = "models-api";
+  return result;
+}
 function metadata(row, anthropic, secret, wireApi) {
   const result = { id: modelId(row?.id) };
   if (!result.id || secret && result.id.includes(secret)) return null;
@@ -60,8 +96,7 @@ function metadata(row, anthropic, secret, wireApi) {
     result.createdAt = new Date(created * 1000).toISOString();
   }
   Object.assign(result, contextWindowMetadata(row));
-  const images = anthropic ? row.capabilities?.image_input?.supported ?? row.supports_images ?? row.supportsImages : row.supports_images ?? row.supportsImages;
-  if (typeof images === "boolean") result.supportsImages = images;
+  Object.assign(result, advertisedCapabilities(row, anthropic, wireApi));
   const capabilities=discoveredProtocolCapabilities(row,wireApi);if(capabilities){result.protocolCapabilities=capabilities;result.protocolCapabilitiesSource="models-api-advertised";}
   return result;
 }

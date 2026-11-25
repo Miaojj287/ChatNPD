@@ -10,7 +10,7 @@ const { resolveSystemProxy } = require("./rea-system-proxy.cjs");
 const PUBLIC_ORIGINS = new Set([
   "https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com",
   "https://stockanalysis.com", "https://api.nasdaq.com",
-  "https://quote.cnbc.com", "https://www.google.com", "https://www.bing.com", "https://search.brave.com", "https://dns.google",
+  "https://quote.cnbc.com", "https://www.google.com", "https://www.bing.com", "https://search.brave.com", "https://lite.duckduckgo.com", "https://dns.google",
 ]);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 function publicAddress(address) {
@@ -48,7 +48,7 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
     try { return require("./rea-chat-openai-compatible-protocol.cjs").modelResponseBody(await fetchConfigured(input,{...init,redirect:"error"}),init.signal); }
     catch (error) { throw require("./rea-chat-openai-compatible-protocol.cjs").modelNetworkFailure(error,init.signal); }
   }
-  function publicRequest(url, { signal, headers, maximum = 2 * 1024 * 1024 } = {}) {
+  function publicRequest(url, { signal, headers, maximum = 8 * 1024 * 1024, truncate = false } = {}) {
     // session.fetch currently rejects manual redirects with "Redirect was
     // cancelled". ClientRequest exposes the redirect before following it, so
     // each public destination can be verified by our existing host checks.
@@ -73,7 +73,14 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
         response.on("data", chunk => {
           if (settled) return;
           size += chunk.length;
-          if (size > maximum) { finish(fail("TOOL_RESULT_LIMIT", "联网结果超过大小限制")); request.abort(); return; }
+          if (size > maximum) {
+            if (!truncate) { finish(fail("TOOL_RESULT_LIMIT", "联网结果超过大小限制")); request.abort(); return; }
+            // Oversized marketing/retail HTML (4–5 MB of scripts and markup) is
+            // kept up to the cap; the text extractor only needs the leading part.
+            chunks.push(Buffer.from(chunk).subarray(0, Math.max(0, maximum - (size - chunk.length))));
+            const received = new Response(Buffer.concat(chunks), { status: response.statusCode, headers: replyHeaders });
+            received.webTransportEvidence = transportEvidence; received.webTruncated = true; finish(null, received); request.abort(); return;
+          }
           chunks.push(Buffer.from(chunk));
         });
         response.on("error", () => finish(fail("WEB_BODY", "网页正文读取失败")));
@@ -107,6 +114,13 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
       if (response.status === 429 && url.origin === "https://search.brave.com" && process.platform === "darwin") {
         await response.body?.cancel?.().catch(() => {});
         response = await fetchPublicSearch(url, { signal: init.signal, resolveProxy });
+        // Brave's per-address limit is short-lived (parallel searches in one
+        // reply trip it); one delayed retry recovers most of them.
+        if (response.status === 429) {
+          await response.body?.cancel?.().catch(() => {});
+          await new Promise((resolve, reject) => { const timer = setTimeout(resolve, 2500); init.signal?.addEventListener?.("abort", () => { clearTimeout(timer); reject(init.signal.reason ?? fail("ABORTED", "工具操作已停止")); }, { once: true }); });
+          response = await fetchPublicSearch(url, { signal: init.signal, resolveProxy });
+        }
       }
       if(![301,302,303,307,308].includes(response.status))return response;
       const location=response.headers.get("location");await response.body?.cancel?.().catch(()=>{});
@@ -137,13 +151,13 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
     const resolved = replies.flat();
     if (!resolved.length || resolved.some(address => !isPublic(address))) throw fail("WEB_PRIVATE_ADDRESS", "网页的公开DNS结果指向本机或私网，未读取");
   }
-  async function readPublicPage(input, signal, maximum = 2 * 1024 * 1024) {
+  async function readPublicPage(input, signal, maximum = 8 * 1024 * 1024) {
     const { webUrl } = require("./rea-chat-tools.cjs");
     let url = webUrl(String(input));
     for (let redirects = 0; redirects <= 3; redirects++) {
       if (signal?.aborted) throw signal.reason;
       await validatePageHost(url, signal);
-      const response = await publicRequest(url, { signal, maximum,
+      const response = await publicRequest(url, { signal, maximum, truncate: true,
         headers: { accept: "text/html,application/xhtml+xml,text/plain,application/json,application/rss+xml,application/xml;q=0.8", "user-agent": "Mozilla/5.0", "cache-control":"no-cache" } });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const next = response.headers.get("location"); await response.body?.cancel?.().catch(() => {});
@@ -152,12 +166,10 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
       }
       if (!response.ok) { await response.body?.cancel?.().catch(() => {}); throw require("./rea-chat-page-reader-failure.cjs").webHttpFailure(response.status); }
       // Keep original bytes/declared charset. Chromium has already decompressed.
-      const declared = Number(response.headers.get("content-length"));
-      if (declared > maximum) { await response.body?.cancel?.().catch(() => {}); throw fail("TOOL_RESULT_LIMIT", "网页超过读取大小限制"); }
-      let size = 0; const parts = [];
-      try { for await (const chunk of response.body ?? []) { size += chunk.byteLength; if (size > maximum) throw fail("TOOL_RESULT_LIMIT", "网页超过读取大小限制"); parts.push(Buffer.from(chunk)); } }
+      let size = 0, truncated = response.webTruncated === true; const parts = [];
+      try { for await (const chunk of response.body ?? []) { size += chunk.byteLength; if (size > maximum) { parts.push(Buffer.from(chunk).subarray(0, Math.max(0, maximum - (size - chunk.byteLength)))); truncated = true; break; } parts.push(Buffer.from(chunk)); } }
       catch (error) { if (signal?.aborted) throw signal.reason; if (error.code === "TOOL_RESULT_LIMIT") throw error; throw fail("WEB_BODY", "网页正文读取失败"); }
-      return { url: url.href, contentType: response.headers.get("content-type") ?? "", bytes: Buffer.concat(parts), transportEvidence:response.webTransportEvidence,
+      return { url: url.href, contentType: response.headers.get("content-type") ?? "", bytes: Buffer.concat(parts), transportEvidence:response.webTransportEvidence, truncated,
         cacheRequest:{directive:"no-cache",originRevalidation:"not-established"} };
     }
     throw fail("WEB_REDIRECT", "网页重定向未完成");

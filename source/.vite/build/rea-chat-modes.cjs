@@ -53,10 +53,13 @@ function regenerateWebSearchHistory(messages, webSearch) {
 function createChatStore(home) {
   const filename = path.join(home, "rea-chat-history-v1.json");
   let data = { version: 1, threads: [] };
+  const quarantined = [];
   try {
     data = JSON.parse(fs.readFileSync(filename, "utf8"));
     if (data.version !== 1 || !Array.isArray(data.threads)) throw Error("unsupported-history");
-    for (const thread of data.threads) {
+    // A malformed thread is set aside (and written back unchanged) instead of
+    // making the whole history unreadable and every Chat call unavailable.
+    for (const thread of data.threads.slice()) { try {
       if (typeof thread.id !== "string" || !Array.isArray(thread.messages)) throw Error("invalid-history");
       require('./rea-chat-task-lifecycle.cjs').recoverStoredTaskState(thread);
       if(thread.subAgent?.status==='running')thread.subAgent.status='interrupted';
@@ -106,7 +109,7 @@ function createChatStore(home) {
           }
         }
       }
-    }
+    } catch { quarantined.push(thread); data.threads = data.threads.filter(value => value !== thread); } }
   } catch (error) { if (error.code !== "ENOENT") throw Error("Chat 历史无法读取，原文件已保留"); }
   // Temporary chats (original "临时聊天") never outlive the app session: any
   // left from an earlier run are dropped when history loads.
@@ -114,12 +117,13 @@ function createChatStore(home) {
   if (leftover.length) {
     const children = new Set(leftover.flatMap(thread => thread.messages.flatMap(message => (message.subagents ?? []).map(row => row?.childThreadId))));
     data.threads = data.threads.filter(thread => thread.temporary !== true && !(thread.subAgent && children.has(thread.id)));
+    try { persist(); } catch { /* removed on the next successful save */ }
   }
   function persist() {
     fs.mkdirSync(home, { recursive: true, mode: 0o700 });
     const temporary = `${filename}.${randomUUID()}.tmp`;
     try {
-      fs.writeFileSync(temporary, JSON.stringify(data), { mode: 0o600 });
+      fs.writeFileSync(temporary, JSON.stringify(quarantined.length ? { ...data, threads: data.threads.concat(quarantined) } : data), { mode: 0o600 });
       const fd = fs.openSync(temporary, "r");
       try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       fs.renameSync(temporary, filename);
@@ -131,6 +135,12 @@ function createChatStore(home) {
     if (!thread) throw Error("Chat 会话不存在");
     return thread;
   }
+  function snapshotThread(id) {
+    const index = data.threads.findIndex(thread => thread.id === id);
+    if (index < 0) return () => {};
+    const threads = data.threads, saved = clone(threads[index]);
+    return () => { if (data.threads === threads && threads[index]?.id === id) threads[index] = saved; };
+  }
   return {
     search: request => searchChatHistory(data.threads.filter(thread=>!thread.subAgent&&thread.temporary!==true), request),
     list: () => clone(data.threads.filter(thread=>!thread.subAgent&&thread.temporary!==true).map(({ messages, draftImages, draftFiles, draftSelectedTextAttachments, replyVariants, persistentAgents, persistentAgentInbox, ...thread }) => ({ ...thread, messageCount: messages.length, draftImageCount: draftImages?.length ?? 0, draftFileCount: draftFiles?.length ?? 0, draftSelectedTextCount: draftSelectedTextAttachments?.length ?? 0,
@@ -138,16 +148,21 @@ function createChatStore(home) {
       lastReplyStatus: messages.findLast(message => message.role === "assistant")?.status ?? null,
       lastReplyAt: (message => message ? message.completedAt ?? message.createdAt ?? null : null)(messages.findLast(message => message.role === "assistant" && message.status !== "streaming")) })).sort((a,b) => b.updatedAt-a.updatedAt)),
     read: id => clone(get(id)),
-    create: (modelSelection = null, initialize = () => {}) => { const previous = clone(data), thread = { id: randomUUID(), title: "新聊天", createdAt: Date.now(), updatedAt: Date.now(), archived: false, draft: "", draftImages: [], draftFiles: [], messages: [], ...(modelSelection ? { modelSelection } : {}) }; try { initialize(thread); data.threads.push(thread); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
-    update: (id, update) => { const previous = clone(data); try { const thread = get(id); if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作');update(thread); if (thread.replyVariants) captureActiveBranch(thread); thread.updatedAt = Date.now(); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
-    updateAgent: (id, update) => { const previous=clone(data);try{const thread=get(id);if(thread.subAgent?.readOnly!==true)throw Error('子任务记录无效');update(thread);thread.updatedAt=Date.now();persist();return clone(thread);}catch(error){data=previous;throw error;} },
+    create: (modelSelection = null, initialize = () => {}) => { const previous = { ...data, threads: data.threads.slice() }, thread = { id: randomUUID(), title: "新聊天", createdAt: Date.now(), updatedAt: Date.now(), archived: false, draft: "", draftImages: [], draftFiles: [], messages: [], ...(modelSelection ? { modelSelection } : {}) }; try { initialize(thread); data.threads.push(thread); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
+    // Rollback copies only the thread being changed: cloning the whole history
+    // (tens of MB) on every streaming save stalled the main process.
+    update: (id, update) => { const restore = snapshotThread(id); try { const thread = get(id); if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作');update(thread); if (thread.replyVariants) captureActiveBranch(thread); thread.updatedAt = Date.now(); persist(); return clone(thread); } catch (error) { restore(); throw error; } },
+    updateAgent: (id, update) => { const restore=snapshotThread(id);try{const thread=get(id);if(thread.subAgent?.readOnly!==true)throw Error('子任务记录无效');update(thread);thread.updatedAt=Date.now();persist();return clone(thread);}catch(error){restore();throw error;} },
+    // Terminal reply state must reach memory even when the disk write fails,
+    // otherwise the chat keeps showing a reply that is still streaming.
+    updateInMemory: (id, update) => { const thread = get(id); update(thread); thread.updatedAt = Date.now(); try { persist(); } catch {} return clone(thread); },
     // Permanent delete (original "删除聊天"). Read-only sub-agent transcripts
     // owned by this chat go with it; attachment and output originals stay on
     // disk because branched chats may still reference them.
-    remove: id => { const previous = clone(data); try { const thread = get(id); if (thread.subAgent) throw Error('子任务历史只读，请返回父聊天操作');
+    remove: id => { const previous = { ...data, threads: data.threads.slice() }; try { const thread = get(id); if (thread.subAgent) throw Error('子任务历史只读，请返回父聊天操作');
       const children = new Set(thread.messages.flatMap(message => (message.subagents ?? []).map(row => row?.childThreadId).filter(value => typeof value === "string")));
       data.threads = data.threads.filter(value => value.id !== id && !(children.has(value.id) && value.subAgent)); persist(); return { id, removedChildren: children.size }; } catch (error) { data = previous; throw error; } },
-    updateMetadata: (id, update) => { const previous = clone(data); try { const thread = get(id);if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作'); update(thread); persist(); return clone(thread); } catch (error) { data = previous; throw error; } },
+    updateMetadata: (id, update) => { const restore = snapshotThread(id); try { const thread = get(id);if(thread.subAgent)throw Error('子任务历史只读，请返回父聊天操作'); update(thread); persist(); return clone(thread); } catch (error) { restore(); throw error; } },
   };
 }
 
@@ -225,7 +240,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   const historyChanged = (event, value) => { events.watch(event.sender); emit(event.sender, { type: "history", threadId: value.id }); return value; };
   const mcpApps = installChatMcpApps({ ipcMain, trusted, store, running, events, clientPool: pluginClientPool, toolApproval, emit, imageStore, fileStore, hydrate });
   const anthropicCanonicalStore=require("./rea-chat-anthropic-canonical.cjs").createAnthropicCanonicalStore({home});
-  const buildAnthropicRequest=(thread,settings)=>requestFor(settings,feedbackMessages(hydrateContent(thread,{strict:true}).messages),{canonicalProjection:true});
+  const buildAnthropicRequest=(thread,settings)=>requestFor(settings,feedbackMessages(hydrateContent(thread,{strict:true}).messages),{canonicalProjection:true,temporary:thread?.temporary===true&&!thread?.sideChatParentId});
   const resolveChatModel=thread=>providerCatalog?providerCatalog.resolve(thread.modelSelection):{settings:loadSettings(),key:readKey()};
   const anthropicLifecycle=require("./rea-chat-anthropic-lifecycle.cjs").createAnthropicLifecycle({canonicalStore:anthropicCanonicalStore,buildRequest:buildAnthropicRequest,
     resolveCapability:thread=>providerCatalog?.resolveAnthropicCompactionCapability(thread.modelSelection)??null});
@@ -258,7 +273,15 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   function checkedText(value, limit = 1024 * 1024) { if (typeof value !== "string" || value.length > limit || value.includes("\0")) throw Error("Chat 输入无效"); return value; }
   ipcMain.handle("rea:chat:list", event => { trusted(event); events.watch(event.sender); return store.list(); });
   ipcMain.handle("rea:chat:create", (event, input) => { trusted(event); const temporary = input?.temporary === true;
-    return historyChanged(event, store.create(providerCatalog?.publicSnapshot().defaultSelection, thread => { if (temporary) { thread.temporary = true; thread.title = "临时聊天"; } })); });
+    // 侧边聊天: a temporary chat linked to its parent chat; it answers with the
+    // parent's model and reasoning and may quote the parent's saved answers.
+    const parent = input?.sideChatParentId == null ? null : store.read(id(input.sideChatParentId));
+    if (parent && (parent.archived || parent.sideChatParentId)) throw Error(parent.archived ? "归档聊天不能开启侧边聊天" : "侧边聊天中无法再开启侧边聊天");
+    return historyChanged(event, store.create(parent?.modelSelection ?? providerCatalog?.publicSnapshot().defaultSelection, thread => {
+      if (temporary || parent) { thread.temporary = true; thread.title = parent ? "侧边聊天" : "临时聊天"; }
+      if (parent) { thread.sideChatParentId = parent.id; if (parent.reasoningSelection) thread.reasoningSelection = JSON.parse(JSON.stringify(parent.reasoningSelection)); } })); });
+  // Quotes in a side chat come from its parent chat's saved answers.
+  const quoteSource = thread => { if (!thread.sideChatParentId) return thread; try { return store.read(thread.sideChatParentId); } catch { throw Error("侧边聊天的原聊天已不存在，请关闭后重新选中"); } };
   // 保存聊天 (original temporaryChat.save): the chat joins history and from then
   // on uses memory and custom instructions like a regular chat.
   ipcMain.handle("rea:chat:save-temporary", (event, input) => { trusted(event); const threadId = id(input?.id);
@@ -330,7 +353,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   });
   ipcMain.handle("rea:chat:draft", (event, input) => {
     trusted(event); const threadId = id(input?.id), text = checkedText(input?.text), current = store.read(threadId);
-    const selections = input?.selectedTextAttachments == null ? undefined : checkedSelectedText(current, input.selectedTextAttachments);
+    const selections = input?.selectedTextAttachments == null ? undefined : checkedSelectedText(quoteSource(current), input.selectedTextAttachments);
     const images = input?.images == null ? undefined : imageStore.save(input.images), files = input?.files == null ? undefined : fileStore.save(input.files);
     if (current.draft === text && (images == null || JSON.stringify(current.draftImages ?? []) === JSON.stringify(images))
       && (files == null || JSON.stringify(current.draftFiles ?? []) === JSON.stringify(files))
@@ -346,6 +369,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     trusted(event);
     const threadId = id(input?.id), operationId = id(input?.operationId);
     if (!Number.isSafeInteger(input?.expectedRevision) || input.expectedRevision < 0) throw Error("聊天分支版本无效");
+    if (store.read(threadId).temporary === true) throw Error("临时聊天不能分支，请先保存聊天");
     const entries = store.list(), existing = entries.find(row => row.forkOrigin?.operationId === operationId);
     if (existing) {
       const origin = existing.forkOrigin;
@@ -452,7 +476,24 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
   }
   ipcMain.handle("rea:chat:variant", (event, input) => selectMessageBranch(event, input));
   ipcMain.handle("rea:chat:prompt-variant", (event, input) => selectMessageBranch(event, input, true));
-  async function runReply(event, input, regeneration = false, promptEdit = false, queuedMessage = null, resumeCheckpoint = null, planDecision = null) {
+  // A failure after the reply is registered but before its main try (attachment
+  // hydrate, recovery seed) used to leave the chat spinning forever.
+  async function runReply(event, input, ...rest) {
+    try { return await runReplyBody(event, input, ...rest); }
+    catch (error) {
+      const threadId = typeof input?.id === "string" ? input.id : null, entry = threadId ? running.get(threadId) : null;
+      if (entry?.preamble === true) {
+        running.delete(threadId);
+        try {
+          const thread = store.updateInMemory(threadId, thread => { const message = thread.messages.find(message => message.id === entry.assistantId);
+            if (message?.status === "streaming") Object.assign(message, { status: "error", error: error?.message || "回复未能开始，请重试", completedAt: Date.now() }); });
+          emit(entry.sender, { type: "done", threadId, requestId: entry.requestId, thread });
+        } catch {}
+      }
+      throw error;
+    }
+  }
+  async function runReplyBody(event, input, regeneration = false, promptEdit = false, queuedMessage = null, resumeCheckpoint = null, planDecision = null) {
     trusted(event); const threadId = id(input?.id);
     const previousRaw = store.read(threadId);
     if(previousRaw.subAgent)throw Error('子任务只读，请返回父聊天继续提问');
@@ -498,7 +539,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     const pendingImages = resumeCheckpoint ? [] : branchReply ? prompt.images ?? [] : validateImages(input?.images ?? []);
     const pendingFiles = resumeCheckpoint ? [] : branchReply ? prompt.files ?? [] : validateFiles(input?.files ?? []);
     const pendingSelections = branchReply ? selectedTextRecords(prompt.selectedTextAttachments ?? [])
-      : checkedSelectedText(previousRaw, input?.selectedTextAttachments ?? []);
+      : checkedSelectedText(quoteSource(previousRaw), input?.selectedTextAttachments ?? []);
     if (!resumeCheckpoint && !text && !pendingImages.length && !pendingFiles.length) throw Error("请输入消息或添加附件");
     if (running.has(threadId)) throw Error("请等待当前回复结束");
     if (mcpApps.hasPendingToolCall(threadId)) throw Error("请等待这个聊天的插件页面操作结束，再发送消息");
@@ -536,9 +577,12 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
       if (planDecision) proposedPlans.commit(thread,planDecision,user,assistant); else proposedPlans.supersede(thread);
       thread.messages.push(user, assistant);
     });
-    running.set(threadId, { controller, sender, requestId, eventSeq: resumeCheckpoint ? target.replyEventSeq ?? 0 : 0 });
+    running.set(threadId, { controller, sender, requestId, eventSeq: resumeCheckpoint ? target.replyEventSeq ?? 0 : 0, preamble: true, assistantId });
     events.watch(sender, threadId);
-    const history = feedbackMessages(hydrate(transcript, { strict: true }).messages, { omitAssistantId: assistantId });
+    const ownHistory = feedbackMessages(hydrate(transcript, { strict: true }).messages, { omitAssistantId: assistantId });
+    // 侧边聊天: the parent chat's history is reference context before the side boundary (original fork).
+    const history = transcript.sideChatParentId ? require("./rea-chat-side-chat.cjs").sideChatHistory(
+      feedbackMessages(hydrate(quoteSource(transcript), { strict: true }).messages), ownHistory, { supportsImages: settings.supportsImages === true }) : ownHistory;
     emit(sender, { type: "start", threadId, requestId, thread: transcript, ...(resumeCheckpoint ? { recovery: { checkpointId: resumeCheckpoint.checkpointId, messageId: assistantId, previousEventSeq: target.replyEventSeq ?? 0, branchRevision: resumeCheckpoint.branchRevision } } : {}), ...(branchReply ? { branchMutation: { ...(promptEdit ? { kind: "prompt-edit", previousPromptId: target.id } : {}), operationId: randomUUID(), previousRevision: previousRaw.replyVariants?.revision ?? 0, revision: transcript.replyVariants.revision, previousAssistantId: target.id, promptMessageId: branch.promptMessageId } } : {}) });
     let output = "", presentationSupplement = "", presentationContext = null, dynamicContent = null, dynamicContentError, nativeOutputError, responsePhase = null, saveTimer = null, persistenceError = null, research = [], researchViews = [], citations = [], citationParts = [], appItems = [], mcpAppsError, replyContent = null, generatedImages = [], generatedImageError, backgroundTasks = [], outputFiles = [], outputFileWarnings = [];
     let recoveryState = resumeCheckpoint ? { stream: resumeCheckpoint.stream, orchestration: resumeCheckpoint.orchestration } : null;
@@ -632,6 +676,7 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
     const onDestroyed = () => controller.abort(Object.assign(Error("聊天窗口已关闭"), { code: "WINDOW_CLOSED" })); sender.once("destroyed", onDestroyed);
     const timeout = setTimeout(() => controller.abort("timeout"), require("./rea-chat-finalization-budget.cjs").REPLY_TOTAL_TIMEOUT_MS);
     let chatTools,agentTools,anthropicTurn,currentInputCompaction;
+    running.get(threadId).preamble = false;
     try {
       chatTools = createChatPluginTools({ home, selectedConnections: previous.toolConnections ?? [], researchTools, signal: controller.signal,
         clientPool: pluginClientPool, chatId: threadId, requestId,mcpSamplingHandler:phoneClientMessageId==null?mcpSampling.forReply({threadId,requestId,assistantId,sender,signal:controller.signal,branchRevision:transcript.replyVariants?.revision??0}):null,
@@ -658,7 +703,8 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
         presentationContext = { prompt: providedResearchContext.prompt, assessment: providedResearchContext.assessment };
         research = structuredClone(providedResearchContext.observations);
       }
-      await modelStreamChat({ settings, key, temporary: transcript.temporary === true, messages: regenerateWebSearchHistory(require("./rea-chat-composer-hints.cjs").systemHintHistory(history), webSearch), beforeInputCount:currentInputCompaction?.beforeRound, compactedContext:resumeCheckpoint?null:contextCompaction.context(transcript,settings,key), ...(anthropicTurn?{canonicalHooks:anthropicTurn}:{}), tools: chatTools, beforeModelRound: chatTools.beforeModelRound, signal: controller.signal, assistantId, nativeReportOwner: { threadId, requestId }, providedResearchContext, requestStartedAt: transcript.messages.find(message => message.id === assistantId)?.createdAt,
+      // 侧边聊天 is temporary storage only; its replies use the main Chat orchestration (memory, instructions, tools).
+      await modelStreamChat({ settings, key, temporary: transcript.temporary === true && !transcript.sideChatParentId, messages: regenerateWebSearchHistory(require("./rea-chat-composer-hints.cjs").systemHintHistory(history), webSearch), beforeInputCount:currentInputCompaction?.beforeRound, compactedContext:resumeCheckpoint?null:contextCompaction.context(transcript,settings,key), ...(anthropicTurn?{canonicalHooks:anthropicTurn}:{}), tools: chatTools, beforeModelRound: chatTools.beforeModelRound, signal: controller.signal, assistantId, nativeReportOwner: { threadId, requestId }, providedResearchContext, requestStartedAt: transcript.messages.find(message => message.id === assistantId)?.createdAt,
         onPresentationSupplement: text => { if (running.get(threadId)?.requestId === requestId) presentationSupplement = text; },
         onResearchAssessment: value => { presentationContext = value; },
         ...(resumeCheckpoint ? { resumeCheckpoint } : {}),
@@ -831,6 +877,21 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
       } });
       if (controller.signal.aborted) throw Error("回复已停止");
       applyNativeOutput(nativeOutput.finish({ status: "complete" }), { announce: false });
+      // Images the answer embeds from read pages are kept locally so the
+      // original markdown media shows them (remote URLs need the account's
+      // safe-URL service and otherwise render as placeholders).
+      try {
+        const localized = await require("./rea-chat-reply-images.cjs").localizeReplyImages(output, { research, fetchPage: publicResearchPage, store: outputFileStore,
+          owner: { threadId, messageId: assistantId, requestId }, previous: outputFiles, signal: controller.signal });
+        if (localized.changed || localized.records.length !== outputFiles.length || localized.notes.length) {
+          output = localized.text; outputFiles = localized.records;
+          if (localized.notes.length) outputFileWarnings = [...new Set([...outputFileWarnings, ...localized.notes])].slice(0, 16);
+          if (running.get(threadId)?.requestId === requestId) {
+            emit(sender, { type: "metadata", threadId, requestId, assistantId, text: output, presentationSupplement, dynamicContent, dynamicContentError, nativeOutputError });
+            emit(sender, { type: "files", threadId, requestId, assistantId, outputFiles, outputFileWarnings });
+          }
+        }
+      } catch (error) { if (controller.signal.aborted) throw error; }
       snapshot();
       activity.phase = "complete"; activity.generatingNative = false; activity.nativeSequenceActive = false; activity.endedAt = Date.now();
       let anthropicDescriptor=null,anthropicCanonicalError=null;
@@ -865,16 +926,19 @@ function installChatModes({ app, ipcMain, home, loadSettings, readKey, trusted, 
       for (const tool of activity.tools) if (!["complete", "partial", "error"].includes(tool.status)) tool.status = stopped ? "stopped" : "error";
       const messageError = persistenceError ?? (controller.signal.reason === "timeout" ? "回复超时，已保留收到的内容" : stopped ? require("./rea-chat-termination.cjs").terminationMessage(controller.signal.reason) : error.message);
       try { transcript = store.update(threadId, thread => { const message=thread.messages.find(message => message.id === assistantId);Object.assign(message, { ...savedReply(), replyEventSeq: running.get(threadId).eventSeq + 1, completedAt: activity.endedAt, status: stopped ? "stopped" : "error", error: messageError });proposedPlans.finish(message,"interrupted"); }); }
-      catch { Object.assign(transcript.messages.find(message => message.id === assistantId), savedReply(), { status: "error", error: "回复保存失败，请检查存储空间后重试" }); }
+      catch { try { transcript = store.updateInMemory(threadId, thread => { Object.assign(thread.messages.find(message => message.id === assistantId), savedReply(), { status: "error", error: "回复保存失败，请检查存储空间后重试" }); }); } catch { Object.assign(transcript.messages.find(message => message.id === assistantId), savedReply(), { status: "error", error: "回复保存失败，请检查存储空间后重试" }); } }
     } finally {
-      anthropicTurn?.discard();
-      await agentTools?.close();
-      chatTools?.close();
-      if (saveTimer) clearTimeout(saveTimer); clearTimeout(timeout); controller.signal.removeEventListener("abort", onAbort); sender.removeListener("destroyed", onDestroyed);
-      transcript=store.read(threadId);
-      emit(sender, { type: "done", threadId, requestId, thread: transcript });
-      running.delete(threadId);
-      chatQueue.afterReply(event, threadId, transcript.messages.find(message => message.id === assistantId)?.status);
+      // Each cleanup step is isolated so the done event and running state are
+      // always released; a failing close must not leave the chat spinning.
+      try { anthropicTurn?.discard(); } catch {}
+      try { await agentTools?.close(); } catch {}
+      try { chatTools?.close(); } catch {}
+      if (saveTimer) clearTimeout(saveTimer); clearTimeout(timeout);
+      try { controller.signal.removeEventListener("abort", onAbort); sender.removeListener("destroyed", onDestroyed); } catch {}
+      try { transcript=store.read(threadId); } catch {}
+      try { emit(sender, { type: "done", threadId, requestId, thread: transcript }); }
+      finally { running.delete(threadId); }
+      try { chatQueue.afterReply(event, threadId, transcript.messages.find(message => message.id === assistantId)?.status); } catch {}
     }
     // Queue pause/dispatch revisions advance after the reply's done event.
     // Return that current queue without replacing this completed transcript.

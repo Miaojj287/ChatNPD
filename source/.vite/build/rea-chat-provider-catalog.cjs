@@ -13,7 +13,7 @@ const {configurationIdentity:anthropicConfigurationIdentity}=require("./rea-chat
 const { modelReasoningFields, normalizeModelReasoning } = require("./rea-model-reasoning.cjs");
 const {normalizeModelWireApi,effectiveModelWireApi,normalizeModelProtocolCapabilities,officialEndpointFamily,resolveModelProtocolCapabilities}=require("./rea-chat-model-protocol-capabilities.cjs");
 const {normalizeModelOutputBudget}=require("./rea-chat-request-output-budget.cjs");
-const PUBLIC_MODEL_FIELDS=Object.freeze(["id","model","wireApi","contextWindow","maxOutputTokens","outputTokenParameter","autoCompactTokenLimit","supportsImages","supportsImageGeneration","supportsBackgroundResponses","enabled","supportsFileEdits","multiAgentV2","reasoningEfforts","defaultReasoningEffort","anthropicCompactionSupported","anthropicCompactionObservedAt","displayName"]);
+const PUBLIC_MODEL_FIELDS=Object.freeze(["id","model","wireApi","contextWindow","maxOutputTokens","outputTokenParameter","autoCompactTokenLimit","supportsImages","supportsImageGeneration","supportsBackgroundResponses","enabled","supportsFileEdits","multiAgentV2","reasoningEfforts","defaultReasoningEffort","anthropicCompactionSupported","anthropicCompactionObservedAt","displayName","modelMaxOutputTokens","capabilityEvidence"]);
 function publicModelDTO(model,connectionWireApi){
   const result={};
   for(const field of PUBLIC_MODEL_FIELDS)if(Object.hasOwn(model,field))result[field]=model[field]===undefined?null:JSON.parse(JSON.stringify(model[field]));
@@ -101,6 +101,34 @@ function ollamaDefaultBaseUrl(env = process.env) {
   }
   return "http://127.0.0.1:11434/v1";
 }
+// Per-field capability provenance (docs/MODEL_CAPABILITY_AUTODETECT_PLAN.md 3.1).
+// Models saved before this field existed carry none and keep every saved value:
+// they count as user-configured, so upgrading changes nothing.
+const EVIDENCE_FIELDS = Object.freeze(["supportsImages", "contextWindow", "modelMaxOutputTokens", "reasoningEfforts", "defaultReasoningEffort", "functionCalling"]);
+const EVIDENCE_SOURCES = Object.freeze(["models-api", "probe", "tool-test", "library", "preset"]);
+const EVIDENCE_CONFIDENCE = Object.freeze(["high", "medium", "low"]);
+function evidenceValue(value) {
+  if (typeof value === "boolean" || Number.isSafeInteger(value)) return true;
+  if (typeof value === "string") return value.length <= 32;
+  return Array.isArray(value) && value.length <= 16 && value.every(item => typeof item === "string" && item.length <= 32);
+}
+function normalizeCapabilityEvidence(value) {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("模型能力来源记录格式无效");
+  const result = {};
+  for (const [field, entries] of Object.entries(value)) {
+    if (!EVIDENCE_FIELDS.includes(field) || !Array.isArray(entries) || entries.length < 1 || entries.length > EVIDENCE_SOURCES.length) throw Error("模型能力来源记录格式无效");
+    const sources = new Set();
+    result[field] = entries.map(entry => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) || Object.keys(entry).some(key => !["value", "source", "observedAt", "confidence"].includes(key)) ||
+          !evidenceValue(entry.value) || !EVIDENCE_SOURCES.includes(entry.source) || sources.has(entry.source) || !EVIDENCE_CONFIDENCE.includes(entry.confidence) ||
+          typeof entry.observedAt !== "string" || entry.observedAt.length > 40 || !Number.isFinite(Date.parse(entry.observedAt))) throw Error("模型能力来源记录格式无效");
+      sources.add(entry.source);
+      return { value: JSON.parse(JSON.stringify(entry.value)), source: entry.source, observedAt: entry.observedAt, confidence: entry.confidence };
+    });
+  }
+  return Object.keys(result).length ? result : null;
+}
 function normalizeConnection(input, previous) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("模型连接格式无效");
   const name = checkedText(input.name, "连接名称", 80);
@@ -139,7 +167,12 @@ function normalizeConnection(input, previous) {
     const autoCompactTokenLimit = row.autoCompactTokenLimit === undefined ? (old?.autoCompactTokenLimit ?? null) : row.autoCompactTokenLimit;
     if (autoCompactTokenLimit !== null && (!Number.isSafeInteger(autoCompactTokenLimit) || autoCompactTokenLimit < 1024
       || autoCompactTokenLimit >= contextWindow || !["responses","anthropic-messages"].includes(effectiveWireApi))) throw Error("Chat自动压缩阈值须为1024至上下文窗口以内的整数，并使用Responses或目录确认的Anthropic协议；留空关闭");
-    return { ...old, id, model, displayName, wireApi:wireApiOverride, protocolCapabilities:normalizeModelProtocolCapabilities(row,old,effectiveWireApi), protocolCapabilitiesSource:row.protocolCapabilitiesSource===undefined?old?.protocolCapabilitiesSource??null:(["models-api-advertised","configured","actual-tool-round"].includes(row.protocolCapabilitiesSource)?row.protocolCapabilitiesSource:null), contextWindow, ...outputBudget, autoCompactTokenLimit, supportsImages: row.supportsImages === true, supportsImageGeneration: row.supportsImageGeneration === true, supportsBackgroundResponses: row.supportsBackgroundResponses === true,
+    const modelMaxOutputTokens = row.modelMaxOutputTokens === undefined ? old?.modelMaxOutputTokens ?? null : row.modelMaxOutputTokens;
+    if (modelMaxOutputTokens !== null && (!Number.isSafeInteger(modelMaxOutputTokens) || modelMaxOutputTokens < 1 || modelMaxOutputTokens > 4000000)) throw Error("服务声明的最大输出须为正整数");
+    const capabilityEvidence = row.capabilityEvidence === undefined ? old?.capabilityEvidence ?? null : normalizeCapabilityEvidence(row.capabilityEvidence);
+    const provenance = { ...(modelMaxOutputTokens !== null || Object.hasOwn(old ?? {}, "modelMaxOutputTokens") ? { modelMaxOutputTokens } : {}),
+      ...(capabilityEvidence !== null || Object.hasOwn(old ?? {}, "capabilityEvidence") ? { capabilityEvidence } : {}) };
+    return { ...old, ...provenance, id, model, displayName, wireApi:wireApiOverride, protocolCapabilities:normalizeModelProtocolCapabilities(row,old,effectiveWireApi), protocolCapabilitiesSource:row.protocolCapabilitiesSource===undefined?old?.protocolCapabilitiesSource??null:(["models-api-advertised","configured","actual-tool-round"].includes(row.protocolCapabilitiesSource)?row.protocolCapabilitiesSource:null), contextWindow, ...outputBudget, autoCompactTokenLimit, supportsImages: row.supportsImages === true, supportsImageGeneration: row.supportsImageGeneration === true, supportsBackgroundResponses: row.supportsBackgroundResponses === true,
       enabled: row.enabled ?? old?.enabled ?? true, supportsFileEdits: row.supportsFileEdits ?? old?.supportsFileEdits ?? false,
       multiAgentV2: row.multiAgentV2 ?? old?.multiAgentV2 ?? false, ...normalizeModelReasoning({ ...row, model }, old, effectiveWireApi) };
   });
@@ -390,7 +423,8 @@ function createChatProviderCatalog({ home, loadDefaultSettings = () => ({}), rea
       atomicJson(file,{version:1,providerId:capabilityBinding.providerId,configurationRevision:capabilityBinding.configurationRevision,models});assertCurrent();
       try{onChanged?.(publicSnapshot());}catch{}
     }
-    return { ...result, sourceBinding };
+    // Official endpoint declarations are firsthand; a gateway relays them.
+    return { ...result, sourceBinding, capabilityConfidence: officialEndpointFamily(request) === "unknown" ? "medium" : "high" };
   }
   async function testModel(input) {
     const value = input?.model;

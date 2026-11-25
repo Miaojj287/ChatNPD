@@ -143,7 +143,7 @@ export function createSkillsWorkbench({ React }) {
         // confirmed response above supplies this page's immediate true state.
         if (typeof installed.forceReload === "function") Promise.resolve(installed.forceReload()).catch(() => {});
         await inventory.refresh(); window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
-      } catch (failure) { setError(failure.message ?? "技能状态保存失败"); }
+      } catch (failure) { setError(String(failure?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "技能状态保存失败"); }
       finally { setBusy(null); endOperation(hostId, operation); }
     }
     async function changeCategory(category) {
@@ -151,7 +151,7 @@ export function createSkillsWorkbench({ React }) {
       const operation = beginOperation(hostId, "category"); if (!operation) return;
       setBusy(current.id); setError("");
       try { await inventory.api.setCategory({ id: current.id, category, hostId }); await inventory.refresh(); window.dispatchEvent(new CustomEvent(UPDATE_EVENT)); go({ skill: current.id, category, search: selected.search }); }
-      catch (failure) { setError(failure.message ?? "分类保存失败"); }
+      catch (failure) { setError(String(failure?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "分类保存失败"); }
       finally { setBusy(null); endOperation(hostId, operation); }
     }
     const categoryMenu = current ? h(OriginalDropdown, { align: "end", contentWidth: "icon", triggerButton: h(OriginalButton, { color: "ghost", size: "toolbar", children: current.categoryName }) },
@@ -169,6 +169,7 @@ export function createSkillsWorkbench({ React }) {
           h(OriginalSkillMarkdown, { markdown: detail?.markdown, isError: Boolean(detailError), isFetching: !detail && !detailError, refetch: () => setReadNonce(value => value + 1), shouldBlockExternalEgress: false, omitTitle: true })) }))
       : selected.category || selected.search ? h("div", { className: "rea-skills-workbench-list" },
         h("h1", { className: "heading-lg" }, inventory.data?.categories.find(category => category.id === selected.category)?.name ?? "搜索技能"),
+        error ? h("p", { role: "alert", className: "text-sm text-danger" }, error) : null,
         h(OriginalScroll, { className: "relative min-h-0 flex-1 overflow-hidden", scrollClassName: "h-full min-h-0 overflow-y-auto", fade: "mask" },
           h("div", { className: "flex flex-col gap-2" }, visible.map(skill => {
             const matching = nativeSkill(skill, actualSkills);
@@ -206,14 +207,14 @@ export function createSkillsWorkbench({ React }) {
         window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: { hostId, error: failure.message ?? "技能刷新失败，请重试" } }));
       } finally { endOperation(hostId, operation); }
     }
-    const go = values => navigate(destination(location, values), { state: { ...location.state, initialHostId: hostId, chatnpdOriginalDirectory: false } });
+    const go = (values, options = {}) => navigate(destination(location, values), { ...options, state: { ...location.state, initialHostId: hostId, chatnpdOriginalDirectory: false } });
     const row = (id, label, values, active, extra = {}) => h(Row, { key: id, label, iconAssetSource: icons.skills, isActive: active,
       to: destination(location, values), state: { ...location.state, initialHostId: hostId, chatnpdOriginalDirectory: false }, ...extra });
     const header = h(React.Fragment, null, h(Header, null, h(Title, null, "技能"), h(HeaderControls, null,
       h(HeaderButton, { uniform: true, disabled: busy != null || hostId !== "local" || installed.isLoading, "aria-label": "刷新技能", "aria-busy": busy === "refresh", title: busy === "refresh" ? "正在刷新技能…" : "刷新技能", onClick: () => void refreshSkills() }, h(OriginalRefreshIcon, { className: "icon-sm text-secondary" })),
       h(HeaderButton, { uniform: true, active: searchOpen, "aria-label": "搜索技能", onClick: () => setSearchOpen(value => !value) }, h(Icon, { icon: icons.search.assets })),
       h(SidebarToggle, { sidebarTriggerState }))), searchOpen ? h(Search, { label: "搜索技能", placeholder: "搜索技能", searchQuery: selected.search, variant: "sidebar-header",
-        onSearchQueryChange: search => go({ category: selected.category, skill: selected.id, search }) }) : null);
+        onSearchQueryChange: search => go({ category: selected.category, skill: selected.id, search }, { replace: true }) }) : null);
     return h("div", { className: "flex min-h-0 flex-1 flex-col select-none", "data-chatnpd-skills-workbench-sidebar": true }, h(Shell, { className: "mb-(--sidebar-footer-height)", header },
       h(Body, null, h(Section, null, (inventory.data?.categories ?? []).filter(category => category.count > 0).map(category => {
         const open = expanded.has(category.id), skills = inventory.data.skills.filter(skill => skill.category === category.id

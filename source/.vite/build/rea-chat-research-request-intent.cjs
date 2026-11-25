@@ -89,5 +89,12 @@ function researchGateSignals(text) {
 }
 // Native interactive docs are loaded only for visual/report/data requests.
 const VISUAL = /(?:丰富|多样|精美|好看|直观|生动)(?:的)?(?:样式|形式|排版|版式|呈现|展示|讲解|方式)|图文|样式丰富|卡片|流程|步骤图|图表|可视化|图解|示意图|流程图|架构图|思维导图|画(?:一?(?:个|张|幅))?图|柱状图|条形图|折线图|饼图|环形图|雷达图|散点图|面积图|热力图|趋势图|统计图|地图|仪表盘|看板|大屏|KPI|交互|互动|可点击|滑块|计算器|模拟器|小工具|原生(?:组件|控件|交互|界面)|报告|研报|时间轴|时间线|画廊|轮播|数据(?:分析|展示|对比)|对比表|比较表|\b(?:dashboard|charts?|graphs?|plot|diagram|visuali[sz](?:e|ation)|interactive|slider|calculator|simulat(?:or|ion)|widget|report|infographic|timeline|kpi)\b/iu;
-function visualRequestIntent(text) { return VISUAL.test(String(text ?? "").slice(0, 30000)); }
+// A product/option comparison is answered by the original with image cards, a
+// spec table and charts, so it loads the native docs too; code comparisons
+// ("这两个函数的区别") stay plain.
+const COMPARISON = /对比|比较|哪个(?:更)?(?:好|强|值得|合适)|区别|\b(?:compar(?:e|ison)|vs\.?|versus|which (?:one )?is better|difference between)\b/iu;
+function visualRequestIntent(text) {
+  const raw = String(text ?? "").slice(0, 30000);
+  return VISUAL.test(raw) || COMPARISON.test(raw) && !CODE_CONTEXT.test(raw);
+}
 module.exports = { researchRequestIntent:projection, preservedRequestIntent, researchGateSignals, visualRequestIntent };

@@ -729,12 +729,16 @@ async function streamChat({ settings, key, messages, compactedContext = null, si
         candidates.push(call);
       });
       if (candidates.length > 1) {
-        let active = 0; const waiting = [];
-        const slot = () => active < PARALLEL_FETCH_LIMIT ? (active++, Promise.resolve()) : new Promise(resolve => waiting.push(resolve));
-        const release = () => { const next = waiting.shift(); if (next) next(); else active--; };
+        // Page reads run concurrently; public searches run one at a time, since
+        // a burst of parallel searches from one address is what trips the
+        // engines' 429 limits for the rest of the reply.
+        const lanes = { read: { active: 0, limit: PARALLEL_FETCH_LIMIT, waiting: [] }, search: { active: 0, limit: 1, waiting: [] } };
+        const laneOf = call => call.name === "web_search" ? lanes.search : lanes.read;
+        const slot = lane => lane.active < lane.limit ? (lane.active++, Promise.resolve()) : new Promise(resolve => lane.waiting.push(resolve));
+        const releaseLane = lane => { const next = lane.waiting.shift(); if (next) next(); else lane.active--; };
         for (const call of candidates) {
-          const toolId = `${roundIndex}:${call.id || randomUUID()}`, view = callView(call);
-          const promise = slot().then(() => {
+          const toolId = `${roundIndex}:${call.id || randomUUID()}`, view = callView(call), lane = laneOf(call), release = () => releaseLane(lane);
+          const promise = slot(lane).then(() => {
             if (signal?.aborted) throw signal.reason ?? Error("回复已停止");
             onProgress?.({ kind: "tool", id: toolId, name: call.name, label: view.toolLabel, action: view.action, status: "in_progress", detail: view.toolDetail, phase: "tool" });
             return tools.execute(call.name, call.arguments, { signal, toolCallId: toolId, assistantId, onProgress: progress => onProgress?.({ ...progress, kind: "tool", id: toolId, name: call.name, label: view.toolLabel, status: "in_progress", phase: "tool" }) });
@@ -792,6 +796,8 @@ async function streamChat({ settings, key, messages, compactedContext = null, si
       } catch (error) {
         if (signal?.aborted) throw error;
         isError = true; result = { ok: false, error: error.code || "tool_failed", message: error.message || "查询失败" };
+        if (error.code === "TOOL_RESULT_LIMIT" && call.name === "read_webpage") result.message += "。该页面过大，缩小max_chars无效；请改读该产品的规格页（官方/specs、GSMArena、Wikipedia）或评测页。";
+        if (admission && fetchBudget.tracked(call.name)) fetchBudget.release(call.name);
         if (call.name === "record_research_facts") {
           try {
             const diagnostic = require("./rea-chat-research-fact-diagnostic.cjs").buildResearchFactRejectionDiagnostic(factContext(), call.arguments,
@@ -867,10 +873,14 @@ async function streamChat({ settings, key, messages, compactedContext = null, si
       // The reply turned to web research: load the native component docs and
       // the original answer shape for the rounds that write the answer.
       researchPresentationAdded = true;
-      const note = require("./rea-chat-instructions.cjs").researchPresentationInstructions();
-      if (settings.wireApi === "responses") body.instructions += "\n\n" + note;
-      else if (settings.wireApi === "anthropic-messages") body.messages.push({role:"user",content:[{type:"text",text:note}]});
-      else if (body.messages?.[0]?.role === "system") body.messages[0].content += "\n\n" + note;
+      const { researchPresentationInstructions, NATIVE_POINTER } = require("./rea-chat-instructions.cjs");
+      const note = researchPresentationInstructions();
+      // The base prompt told the model not to emit native blocks because the
+      // docs were not loaded; now that they are, that pointer must go, or the
+      // two instructions contradict each other and the answer stays plain.
+      if (settings.wireApi === "responses") body.instructions = String(body.instructions ?? "").replace(NATIVE_POINTER, "") + "\n\n" + note;
+      else if (settings.wireApi === "anthropic-messages") { if (typeof body.system === "string") body.system = body.system.replace(NATIVE_POINTER, ""); body.messages.push({role:"user",content:[{type:"text",text:note}]}); }
+      else if (body.messages?.[0]?.role === "system") body.messages[0].content = String(body.messages[0].content).replace(NATIVE_POINTER, "") + "\n\n" + note;
     }
     body.tool_choice = settings.wireApi === "anthropic-messages" ? { type: "auto" } : "auto";
     onProgress?.({ kind: "phase", phase: "reasoning", status: "in_progress" });

@@ -88,10 +88,31 @@ function createOutputFileStore(home){
     if(!fs.existsSync(target)){try{fs.linkSync(path.join(directory,file.id+".original"),target);}catch{fs.copyFileSync(path.join(directory,file.id+".original"),target);fs.chmodSync(target,0o600);}}
     return target;
   }
-  return{save,read,mediaPath};
+  // An image downloaded from a URL that read_webpage actually returned (see
+  // rea-chat-reply-images.cjs). Same private store, verification and media path.
+  function saveWebImage({bytes,mime,url},{threadId,messageId,requestId,previous=[]}){
+    if(![threadId,messageId,requestId].every(uuid))throw Error("回复文件没有当前回合归属");
+    if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>MAX_BYTES)throw Error("网页图片原件大小无效");
+    const ext={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/gif":"gif"}[mime];
+    if(!ext||typeof url!=="string"||!/^https?:\/\//.test(url)||url.length>2048)throw Error("网页图片格式或来源无效");
+    const sha256=sha(bytes),existing=previous.find(r=>r.sha256===sha256&&r.source?.kind==="web-image");
+    if(existing)return existing;
+    let base="";try{base=decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).at(-1)??"").replace(/\.[A-Za-z0-9]+$/,"");}catch{}
+    base=base.replace(/[\x00-\x1f\x7f/\\"'()\[\]<>]/g,"").trim().slice(0,80)||"image";
+    const used=new Set(previous.map(r=>r.name));let name=base+"."+ext;for(let n=2;used.has(name);n++)name=base+"-"+n+"."+ext;
+    privateDirectory(true);const id=randomUUID();
+    fs.writeFileSync(path.join(directory,id+".original"),bytes,{mode:0o600,flag:"wx"});
+    return{id,name,mime,kind:"image",bytes:bytes.length,sha256,threadId,localMessageId:messageId,requestId,source:{kind:"web-image",url,tool:"read_webpage"},receivedAt:Date.now()};
+  }
+  return{save,read,mediaPath,saveWebImage};
 }
 function validateOutputFileSource(file,message,threadId){
   if(!uuid(file?.id)||file.threadId!==threadId||file.localMessageId!==message?.id||file.requestId!==message.requestId)throw Error("原回复文件归属无法核对");
+  if(file.source?.kind==="web-image"){
+    const read=(message.research??[]).some(row=>row?.tool==="read_webpage"&&row.isError!==true&&(row.result?.images??[]).some(image=>image?.url===file.source.url));
+    if(!read)throw Error("原回复图片没有对应的网页读取记录，新分支未创建");
+    return;
+  }
   const matched=(message.research??[]).some(row=>{
     const result=row.result;
     if(result?.connection!==file.source?.connection||result.tool!==file.source.tool)return false;

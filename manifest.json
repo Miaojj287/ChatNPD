@@ -1,24 +1,23 @@
 {
   "app": "ChatNPD.app",
   "bundleId": "com.miaoyijun.chatnpd",
-  "asarSha256": "93d14347082129881b5a58e5a565b57c6841668b899ae8276dd5c670eea28f64",
+  "asarSha256": "d7bf15e3973b7af9e087b5cc758f688927b3a651880fcc0bcf150caf2d26ab94",
   "electronSha256": "b5698d08ea51a819403dadddafc053c4714a2c27c84bc0cc0faefad2757bb8f0",
-  "cliSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e",
-  "mobileAdapterSha256": "96b76121df2ebd6833ffb3284fed58297131414cc119c5ef513789bb82b32413",
+  "cliSha256": "3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b",
+  "mobileAdapterSha256": "ac2ce69e525940edf02c59d042d7e5022ccaf9712633a347d67fcbdf355b080b",
   "iconSha256": "aba16029b5c7417a4faabcfef4c54be7b80ee25d68ff969ad66c4159e325dd9f",
-  "packagedAt": "2026-11-15T15:07:32.371Z",
-  "dictationHelperSha256": "fa05ae384af52b947628466b57531fdaa57c0a13f29e1f843601c3d6eaf8428c",
+  "packagedAt": "2026-11-25T08:49:22.556Z",
   "channelCryptoHelperSha256": "2b4f367f7437302cb232f35fabb803135660098927670833d44dc061f97ba2fe",
   "signedRuntimeIdentities": [
     {
       "bundle": "codex-cli/CodexCLI.app",
       "metadataSha256": "c40b0e6b87b94ef5a232ab8312678c5db2156428f57c3f3d6c32525373be7f59",
-      "executableSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e"
+      "executableSha256": "3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b"
     },
     {
       "bundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
-      "metadataSha256": "afdcd423645523a82fd4edad76ad8c79486e4aab7e3f83af9a953c69e3c824c0",
-      "executableSha256": "469500545c940ecb20541d71a979461ea6bd22e92b513a87fa57eab90cd1061a"
+      "metadataSha256": "2da95f9af2c2d4945c57a94378cee0f2c52664f3ed7f89ae2f3d04a3972d9cbb",
+      "executableSha256": "8932666902823e01a5555b96ce6b50787c7aab8b5b1085f05b1660304a4652a8"
     }
   ],
   "mobileChatHistoryAdapterSha256": "051a0b3c01775b4f5411c23a8279f6929ac5b8c0359293be0904def0a227545d",
@@ -26,8 +25,8 @@
   "safeStorageHelperSha256": "7e81a2c1a1322f6cda15f719aebe34437c1c710fc37fe5c18ad25b4548066524",
   "originalRuntime": {
     "version": "156.0.8078.48",
-    "frameworkSha256": "90e35e3e1cf4501265e1e3d37c62a6495334ef2830caac99e9cf36c44ee6ea58",
-    "launcherSha256": "6b9a3a71395eead70112127c9d96a0feff13ab8a300afbb4cc90b2aa5d0399f6",
+    "frameworkSha256": "aca93cde2304c44150c6e0732ec77877cf3d82df7f5e04b1fb9bb499a157ccdd",
+    "launcherSha256": "6208eb63ac48f2caff11211e01f422d98564a386ea6282327c7d938035965882",
     "entryAlignment": {
       "nameChanged": false,
       "launcherChanged": false,
@@ -40,8 +39,8 @@
     },
     "integrity": {
       "originalFrameworkSha256": "317689e7db4e669bc796ab829396049f28663c00bec3536ca45900cae9987d93",
-      "integrityDigest": "1816d91565c8151e2d544765dddfb883bab5f02cab405e7cd9533b5c5ea8279b",
-      "headerSha256": "c3cd9c031f897f838fb820803596b4302b763bb03bc042b0b97b117efe54ffd5",
+      "integrityDigest": "a03336d3e970097a1e8365546a049c1284213d97a18dbbb083c167b26ada34a5",
+      "headerSha256": "7b459d5e3be61ea7b65843ecc0119852a33457fc271915a37a8518dcec0776e7",
       "controls": "0101",
       "exactMetadataBytes": 32,
       "code": [

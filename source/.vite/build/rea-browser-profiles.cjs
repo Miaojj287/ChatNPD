@@ -9,9 +9,10 @@ const CHANNEL = "chatnpd:browser-profiles";
 const COLORS = Object.freeze(["blue", "teal", "green", "purple", "pink", "orange", "red", "gray"]);
 const BROWSER_KINDS = Object.freeze(["embedded"]);
 const LEGACY_BROWSER_KINDS=Object.freeze(["embedded","chrome"]);
-// New and first-run profiles browse in their own persistent in-app partition.
-// Official Chrome is chosen only by the explicit Google account entry
-// (chooseGoogleEngine); stored intents of existing profiles are preserved.
+// Every profile browses in its own persistent in-app partition. The former
+// Google account / official Chrome entry was removed (2026-11-19); stored
+// browserEngineChoice/browserEnvironmentIntent/tabBackends rows of existing
+// profiles are still accepted on load and simply ignored.
 const AVATARS = Object.freeze(["initials", "person", "work", "code", "study", "travel"]);
 const validId = id => id === DEFAULT_ID || typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);
 const validChromeDirectory = value => typeof value === "string" && /^(?:Default|Profile [0-9]{1,6})$/.test(value);
@@ -19,7 +20,9 @@ function navigationURL(value,{embedded=false}={}) {
   if(value==="about:blank")return value;
   if(typeof value!=="string"||!value||value.length>16384||/[\u0000-\u001f\u007f]/.test(value))throw Error("请输入有效的网页地址");
   let url;try{url=new URL(value);}catch{throw Error("请输入完整的网页地址");}
-  if(!(embedded?["http:","https:","chrome:","about:"]:["http:","https:"]).includes(url.protocol)||url.username||url.password)throw Error("网址协议或账号信息无效");
+  // Original TH/w8 keep file:// and absolute paths as local file pages in the
+  // in-app browser; only the embedded partition may open them, never Chrome.
+  if(!(embedded?["http:","https:","chrome:","about:","file:"]:["http:","https:"]).includes(url.protocol)||url.username||url.password)throw Error("网址协议或账号信息无效");
   return url.href;
 }
 function browserContext(input) {
@@ -28,6 +31,25 @@ function browserContext(input) {
   if (!cwd || !path.isAbsolute(cwd)) return {key:"general",label:"新网页",cwd:null};
   const host=typeof input.hostId==="string"&&input.hostId.length<=256&&!/[\u0000-\u001f]/.test(input.hostId)?input.hostId:"local";
   return {key:JSON.stringify([host,path.normalize(cwd)]),label:"项目："+path.basename(path.normalize(cwd)),cwd:path.normalize(cwd)};
+}
+// A project default is keyed like a browserContext key: [hostId, normalized
+// absolute project root]. Sessions whose cwd is the root or inside it use it.
+function projectKey(key) {
+  if(typeof key!=="string"||!key||key.length>4600)return null;
+  try{const [host,root]=JSON.parse(key);
+    if(typeof host!=="string"||!host||host.length>256||typeof root!=="string"||!path.isAbsolute(root)||/[\u0000-\u001f]/.test(host+root)||path.normalize(root)!==root)return null;
+    return {hostId:host,root};}catch{return null;}
+}
+function projectDefaultFor(defaults,context) {
+  if(!context?.cwd||!defaults)return null;
+  let host;try{host=JSON.parse(context.key)[0];}catch{return null;}
+  let best=null,length=-1;
+  for(const [key,id] of Object.entries(defaults)){
+    const row=projectKey(key);if(!row||row.hostId!==host)continue;
+    const inside=context.cwd===row.root||context.cwd.startsWith(row.root.endsWith(path.sep)?row.root:row.root+path.sep);
+    if(inside&&row.root.length>length){best=id;length=row.root.length;}
+  }
+  return best;
 }
 let current = null;
 function partitionForProfile(id) {
@@ -38,7 +60,7 @@ function partitionForProfile(id) {
 function createRegistry({ file, now = Date.now }) {
   const initial = () => ({ version: 1, unifiedLocalProfilesVersion:1,revision: 0, activeProfileId: DEFAULT_ID, pendingDeletions: [],
     profiles: [{ id: DEFAULT_ID, name: "Default",username:"Default",browserKind:"embedded", color: "blue", avatar: "initials", createdAt: 0, updatedAt: 0 }],
-    legacyChromeProfiles:[],legacyProfileCompanions:{},retiredLegacyCompanions:[],legacyTabBindings:{},contextProfiles:{}, tabProfiles: {}, tabSelections:{}, tabNavigations:{}, tabBackends:{}, rememberedTabs: {}, retiredTabs: {} });
+    legacyChromeProfiles:[],legacyProfileCompanions:{},retiredLegacyCompanions:[],legacyTabBindings:{},contextProfiles:{},projectDefaults:{}, tabProfiles: {}, tabSelections:{}, tabNavigations:{}, tabBackends:{}, rememberedTabs: {}, retiredTabs: {} });
   let closed = false, state = null;
   const lastByScope=new Map(),lastByConversation=new Map();
   function validate(value) {
@@ -79,6 +101,9 @@ function createRegistry({ file, now = Date.now }) {
     value.pendingDeletions ??= [];
     value.contextProfiles ??= {};
     if(!value.contextProfiles||typeof value.contextProfiles!=="object"||Array.isArray(value.contextProfiles)||Object.entries(value.contextProfiles).some(([key,id])=>key.length>4600||!key||!ids.has(id)))throw Error("项目浏览器资料记录无效");
+    value.projectDefaults??={};
+    if(!value.projectDefaults||typeof value.projectDefaults!=="object"||Array.isArray(value.projectDefaults)||Object.keys(value.projectDefaults).length>2000||
+      Object.entries(value.projectDefaults).some(([key,id])=>!projectKey(key)||!ids.has(id)))throw Error("项目默认浏览器资料记录无效");
     value.tabSelections??={...value.tabProfiles};value.tabNavigations??={};
     if(!value.tabSelections||typeof value.tabSelections!=="object"||Array.isArray(value.tabSelections)||Object.entries(value.tabSelections).some(([key,id])=>!key||key.length>1024||!ids.has(id)))throw Error("标签页账号选择记录无效");
     if(!value.tabNavigations||typeof value.tabNavigations!=="object"||Array.isArray(value.tabNavigations)||Object.entries(value.tabNavigations).some(([key,row])=>{
@@ -147,8 +172,9 @@ function createRegistry({ file, now = Date.now }) {
   }
   const get = id => { const row = load().profiles.find(row => row.id === id); if (!row) throw Error("浏览器资料已不存在，请刷新后重试"); return { ...row, browserKind:row.browserKind ?? "embedded",...(row.browserEngineChoice?{browserEngineChoice:{...row.browserEngineChoice}}:{}) }; };
   const snapshot = () => { const s = load(); return { revision: s.revision, profiles: s.profiles.map(row => ({ id:row.id,name:row.name,username:row.username??row.name,color:row.color,avatar:row.avatar,
-      browserKind:"embedded",profileType:"local",browserEnvironmentIntent:row.browserEnvironmentIntent?{...row.browserEnvironmentIntent}:null,browserEngineChoice:row.browserEngineChoice?{...row.browserEngineChoice}:null,createdAt:row.createdAt,updatedAt:row.updatedAt,isDefault:row.id===DEFAULT_ID,legacyDataPreserved:!!row.legacyChromeProfileId })), activeProfileId: s.activeProfileId,
-    tabSelections:{...s.tabSelections},tabNavigations:structuredClone(s.tabNavigations),localProfilesOnly:true,legacyProfilesPreserved:s.legacyChromeProfiles.length,
+      browserKind:"embedded",profileType:"local",createdAt:row.createdAt,updatedAt:row.updatedAt,isDefault:row.id===DEFAULT_ID,legacyDataPreserved:!!row.legacyChromeProfileId })), activeProfileId: s.activeProfileId,
+    tabSelections:{...s.tabSelections},tabNavigations:structuredClone(s.tabNavigations),localProfilesOnly:true,
+    projectDefaults:Object.entries(s.projectDefaults).map(([key,profileId])=>({...projectKey(key),profileId})),legacyProfilesPreserved:s.legacyChromeProfiles.length,
     retiredTabs: Object.entries(s.retiredTabs).map(([key,profileId])=>{const [conversationId,browserTabId]=JSON.parse(key);return{conversationId,browserTabId,profileId};}) }; };
   function mutate(revision, change) {
     const s = load(); if (revision !== s.revision) throw Error("浏览器资料已更新，请刷新后重试");
@@ -166,7 +192,7 @@ function createRegistry({ file, now = Date.now }) {
         !route.conversationId || !route.browserTabId || route.conversationId.length > 512 || route.browserTabId.length > 256) return null;
     return JSON.stringify([route.conversationId, route.browserTabId]);
   };
-  const selectedContext=context=>{const s=load(),key=context?.key??"general";return s.contextProfiles[key]??(key==="general"?s.activeProfileId:DEFAULT_ID);};
+  const selectedContext=context=>{const s=load(),key=context?.key??"general";return projectDefaultFor(s.projectDefaults,context)??s.contextProfiles[key]??(key==="general"?s.activeProfileId:DEFAULT_ID);};
   const selectedTab=route=>{const key=tabKey(route),s=load();return key?(s.tabSelections[key]??s.tabProfiles[key]??null):null;};
   function rememberActive(route,id,{scope="",context}={}) {
     if(typeof scope!=="string"||scope.length>1024)throw Error("标签页窗口归属无效");
@@ -180,7 +206,9 @@ function createRegistry({ file, now = Date.now }) {
     if(s.tabSelections[key])return s.tabSelections[key];
     const conversation=JSON.stringify([options.context?.key??"general",route.conversationId]);
     const from=options.fromRoute?selectedTab(options.fromRoute):null;
-    const id=s.tabProfiles[key]??from??(options.scope?lastByScope.get(options.scope):lastByConversation.get(conversation))??selectedContext(options.context);
+    // A project's explicit default applies to every new Tab of its sessions;
+    // a temporary switch on one Tab is not inherited by the next Tab.
+    const id=s.tabProfiles[key]??projectDefaultFor(s.projectDefaults,options.context)??from??(options.scope?lastByScope.get(options.scope):lastByConversation.get(conversation))??selectedContext(options.context);
     get(id);save({...s,revision:s.revision+1,tabSelections:{...s.tabSelections,[key]:id}});return id;
   }
   return {
@@ -193,21 +221,6 @@ function createRegistry({ file, now = Date.now }) {
     selected:selectedContext,selectedProfileIdForTab:selectedTab,
     inheritLogicalSelection:inheritLogical,
     markTabActive(route,options={}) {const id=inheritLogical(route,options);rememberActive(route,id,options);return id;},
-    tabBackend(route) {const key=tabKey(route),row=key&&load().tabBackends[key];return row?{...row}:null;},
-    commitTabBackend(route,{profileId,kind,choiceId=null},{completed=false}={}) {
-      if(completed!==true)throw Error("浏览器页面环境尚未实际提交");
-      const key=tabKey(route),s=load(),profile=get(profileId);
-      if(!key||s.retiredTabs[key]||s.tabProfiles[key]!==profileId||!["embedded","official-chrome"].includes(kind))throw Error("浏览器页面环境归属无效");
-      if(kind==="official-chrome"&&profile.browserEngineChoice?.choiceId!==choiceId||kind==="embedded"&&choiceId!==null)throw Error("浏览器页面环境选择已变化");
-      const row={version:1,profileId,kind,choiceId};
-      if(JSON.stringify(s.tabBackends[key])===JSON.stringify(row))return snapshot();
-      save({...s,tabBackends:{...s.tabBackends,[key]:row}});return snapshot();
-    },
-    restoreTabBackend(route,record) {
-      const key=tabKey(route),s=load();if(!key)throw Error("浏览器标签页归属无效");
-      const tabBackends={...s.tabBackends};if(record==null)delete tabBackends[key];else tabBackends[key]={...record};
-      save({...s,tabBackends});return snapshot();
-    },
     tabNavigation(route) {const key=tabKey(route),row=key&&load().tabNavigations[key];return row?{...row}:null;},
     rememberTabNavigation(route,{profileId,url,title="",status="dispatched"}) {
       const profile=get(profileId),key=tabKey(route),href=navigationURL(url,{embedded:profile.browserKind!=="chrome"});if(!key||!["selected","dispatched"].includes(status))throw Error("标签页导航记录无效");
@@ -224,26 +237,21 @@ function createRegistry({ file, now = Date.now }) {
       }else{s.contextProfiles[context?.key??"general"]=id;s.activeProfileId=id;}});
       if(key)rememberActive(options.route,id,{...options,context});return result;
     },
-    connectDesktop() {throw Error("请添加本地资料，再在内置浏览器登录；原浏览器资料保留");},
-    chooseGoogleEngine(id,revision,{userAction=false}={}) {
-      if(userAction!==true)throw Error("请通过Google账号入口选择浏览器连接");
-      const row=get(id),previous=row.browserEngineChoice;
-      if(previous)return {...snapshot(),engineChoice:{...previous},choiceChanged:false};
-      const choice={version:1,kind:"official-chrome",purpose:"google-account",choiceId:randomUUID(),requestedAt:now()};
-      const result=mutate(revision,state=>{const target=state.profiles.find(value=>value.id===id);target.browserEngineChoice=choice;target.updatedAt=choice.requestedAt;});
-      return {...result,engineChoice:{...choice},choiceChanged:true};
-    },
-    chooseBrowsingEngine(id,revision,{url}={}) {
-      const href=navigationURL(url),row=get(id),previous=row.browserEngineChoice;
-      if(href==="about:blank")throw Error("请通过实际网页导航建立浏览环境");
-      if(previous)return {...snapshot(),engineChoice:{...previous},choiceChanged:false};
-      if(row.browserEnvironmentIntent?.kind!=="official-chrome")throw Error("此资料保留原网页登录环境");
-      const choice={version:1,kind:"official-chrome",purpose:"ordinary-browsing",choiceId:randomUUID(),requestedAt:now()};
-      const result=mutate(revision,state=>{const target=state.profiles.find(value=>value.id===id);target.browserEngineChoice=choice;target.updatedAt=Math.max(target.updatedAt,choice.requestedAt);});
-      return {...result,engineChoice:{...choice},choiceChanged:true};
+    setProjectDefault({hostId="local",roots}={},id,revision) {
+      if(!Array.isArray(roots)||!roots.length||roots.length>32)throw Error("项目路径无效");
+      if(typeof hostId!=="string"||!hostId||hostId.length>256||/[\u0000-\u001f]/.test(hostId))throw Error("项目所在位置无效");
+      const keys=roots.map(root=>{
+        if(typeof root!=="string"||root.length>4096||!path.isAbsolute(root)||/[\u0000-\u001f]/.test(root))throw Error("项目路径无效");
+        const normalized=path.normalize(root).replace(/(.)\/+$/,"$1");return JSON.stringify([hostId,normalized]);
+      });
+      if(id!=null)get(id);
+      return mutate(revision??load().revision,s=>{for(const key of keys){if(id==null)delete s.projectDefaults[key];else s.projectDefaults[key]=id;}});
     },
     create(input={}) {
-      const fields = normalized(input,{automatic:true}), id = randomUUID(), at = now(), browserKind="embedded";
+      // Without an explicit colour a new profile takes the first colour no
+      // other profile uses, so each capsule is distinguishable.
+      const used=new Set(load().profiles.map(row=>row.color)),color=input.color??COLORS.find(value=>!used.has(value))??"blue";
+      const fields = normalized({...input,color},{automatic:true}), id = randomUUID(), at = now(), browserKind="embedded";
       if(input.browserKind!=null&&input.browserKind!=="embedded")throw Error("新资料统一使用内置浏览器");
       const result = mutate(input.revision??load().revision, s => { if (s.profiles.length >= 50) throw Error("最多可维护50套浏览器资料"); s.profiles.push({ id, ...fields, browserKind, createdAt: at, updatedAt: at }); });
       return { ...result, createdProfileId: id };
@@ -260,6 +268,7 @@ function createRegistry({ file, now = Date.now }) {
         s.pendingDeletions.push(input.id);if(removed.legacyChromeProfileId)s.retiredLegacyCompanions.push(input.id);
         if (s.activeProfileId === input.id) s.activeProfileId = DEFAULT_ID;
         for(const [key,id]of Object.entries(s.contextProfiles))if(id===input.id)delete s.contextProfiles[key];
+        for(const [key,id]of Object.entries(s.projectDefaults))if(id===input.id)delete s.projectDefaults[key];
         for(const [key,id]of Object.entries(s.tabSelections))if(id===input.id){delete s.tabSelections[key];delete s.tabNavigations[key];}
         for (const [key,id] of Object.entries(s.tabProfiles)) if (id === input.id) { s.retiredTabs[key]=id; delete s.tabProfiles[key]; delete s.rememberedTabs[key]; }
         for(const [key,row]of Object.entries(s.tabBackends))if(row.profileId===input.id)delete s.tabBackends[key];
@@ -282,7 +291,7 @@ function createRegistry({ file, now = Date.now }) {
       const key = tabKey(route), s = load(), profileId = key && s.tabProfiles[key]; if (!profileId) return false;
       if (typeof url !== "string" || url.length > 16384 || typeof title !== "string") return false;
       let parsed; try { parsed = new URL(url); } catch { return false; }
-      if (!["https:","http:","about:","chrome:"].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+      if (!["https:","http:","about:","chrome:","file:"].includes(parsed.protocol) || parsed.username || parsed.password) return false;
       if (s.rememberedTabs[key]?.url === url && s.rememberedTabs[key]?.title === title.slice(0,512)) return true;
       const rememberedTabs = { ...s.rememberedTabs, [key]: { profileId, ...route, url, title: title.slice(0,512), updatedAt: now() } };
       const rows = Object.entries(rememberedTabs).filter(([,row]) => row.profileId === profileId).sort((a,b) => b[1].updatedAt-a[1].updatedAt);
@@ -378,51 +387,20 @@ function isRetiredTab(route) { return service().registry.isRetiredTab(route); }
 function rememberTab(route,value) { return service().registry.rememberTab(route,value); }
 function getRememberedTabs(id) { return service().registry.getRememberedTabs(id); }
 function forgetTab(route) { return service().registry.forgetTab(route); }
-function setRuntimeHooks(hooks) {
-  const api=service(); api.hooks = hooks;
-  // Coming back to ChatNPD from Chrome's account settings hides that Chrome
-  // window again; a pending Google confirmation keeps its window.
-  if(!api.returnToAppInstalled&&typeof hooks?.returnToApp==="function"){
-    api.returnToAppInstalled=true;
-    api.electron.app.on("browser-window-focus",()=>{try{const r=api.hooks.returnToApp?.();r?.catch?.(()=>{});}catch{}});
-  }
-}
-function getRegistryForChromeEngine() {
-  const registry=service().registry;
-  return Object.freeze({resolveLocalProfileId:id=>registry.resolveLocalProfileId(id),getLegacyProfile:id=>registry.getLegacyProfile(id),get:id=>{
-    const row=registry.get(id),choice=row.browserEngineChoice;
-    if(choice?.version!==1||choice.kind!=="official-chrome"||!["google-account","ordinary-browsing"].includes(choice.purpose))throw Error("请先通过实际网页导航或Google账号操作建立此资料环境");
-    return row;
-  }});
-}
-function chooseGoogleEngine(id,revision,options) {return service().registry.chooseGoogleEngine(canonicalProfileId(id),revision,options);}
-function chooseBrowsingEngine(id,revision,options) {return service().registry.chooseBrowsingEngine(canonicalProfileId(id),revision,options);}
-function browserEnvironmentIntent(id) {const row=getProfile(id);return row.browserEnvironmentIntent?{...row.browserEnvironmentIntent}:null;}
-function browserEngineChoice(id) {const row=getProfile(id);return row.browserEngineChoice?{...row.browserEngineChoice}:null;}
+function setRuntimeHooks(hooks) { service().hooks = hooks; }
 
-function notifyNativeAccountState() { if (current) current.broadcast(); }
 async function navigate({owner:window,route,url,title=""}={}) {
   const api=service(),r=checkedRoute(route);
   if(api.selecting||api.removing)throw Error("正在切换或删除浏览器资料，请稍后导航");
   const id=inheritLogicalSelection(r,window),href=navigationURL(url,{embedded:true});markTabActive(window,r);
   if(profileIdForTab(r)!==id)throw Error("所选本地资料的标签页尚未准备完成，网址未交给其它资料，请稍后重试");
-  if(typeof api.hooks.navigateForRoute==="function"){
-    const dispatched=await api.hooks.navigateForRoute({owner:window,route:r,profileId:id,url:href});
-    if(dispatched?.handled===true){
-      const opened=dispatched.opened;
-      if(opened?.schema!=="ChatNPDChromeOpened.v1"||opened.backendKind!=="official-chrome"||opened.profileId!==id||opened.route?.conversationId!==r.conversationId||opened.route?.browserTabId!==r.browserTabId||opened.surfacePurpose!=="browse")throw Error("网页导航回执归属无效");
-      const remembered=api.registry.rememberTabNavigation(r,{profileId:id,url:href,title,status:"dispatched"});
-      return {...remembered,handled:true,opened,selectedProfileId:id,selectedTabProfileId:id,tabRoute:r,url:href,
-        selectionChange:{requiresEmbeddedRebuild:false,profileId:id,browserKind:"embedded"}};
-    }
-  }
   return {...api.registry.snapshot(),handled:false,selectedProfileId:id,selectedTabProfileId:id,tabRoute:r,url:href,
     selectionChange:{requiresEmbeddedRebuild:false,profileId:id,browserKind:"embedded"}};
 }
 function install(electron,home) {
   if (current) return current;
   const registry = createRegistry({ file: path.join(home,"browser-profiles","profiles.json") });
-  const api = { electron, home, registry, contexts:new WeakMap(), routeContexts:new Map(), activeRoutes:new WeakMap(),windowScopes:new WeakMap(),selectionIntents:new Map(),selecting:false,sessions: new WeakMap(), windows: new WeakMap(), windowRoutes: new WeakMap(), hooks: {}, removing: false, opening: new Set(), accountReads:new Map(),
+  const api = { electron, home, registry, contexts:new WeakMap(), routeContexts:new Map(), activeRoutes:new WeakMap(),windowScopes:new WeakMap(),selectionIntents:new Map(),selecting:false,sessions: new WeakMap(), windows: new WeakMap(), windowRoutes: new WeakMap(), hooks: {}, removing: false, opening: new Set(),
     broadcast() { for (const window of electron.BrowserWindow.getAllWindows()) {
       try {
         const contents=window.webContents;
@@ -483,73 +461,15 @@ function install(electron,home) {
     const window = electron.BrowserWindow.fromWebContents(contents);
     if (!window || window.isDestroyed() || window.webContents !== contents) throw Error("浏览器资料窗口已关闭"); return window;
   }
-  function cachedAccountState(id) {
-    try {
-      const state=api.hooks.getAccountState?.(id);
-      return state?.schemaVersion===1 && state.contractId==="chromium-settings-people-156" && state.profileId===id ? state : null;
-    } catch { return null; }
-  }
-  function cachedOfficialChromeAccountState(id) {
-    try {
-      // Hook must return the source 98af service's pure snapshot after Root's
-      // current native owner/engine check. Never return controlPresentation.
-      const state=api.hooks.getOfficialChromeAccountState?.(id);
-      if(state?.schema!=="ChatNPDOfficialChromeAccountState.v1" || state.source!=="official-chrome-runtime" || state.profileId!==id)return null;
-      if(state.available===true && (!Number.isSafeInteger(state.engineGeneration) || state.engineGeneration<1 ||
-        !/^[0-9a-f]{64}$/.test(state.nativeProfileOwnerKey??"") || !/^Chrome\/\d+(?:\.\d+){1,4}$/.test(state.actualBrowserVersion??"")))return null;
-      return state;
-    }catch{return null;}
-  }
   function enrichSnapshot(snapshot,{window,route,context}) {
-    const rows=snapshot.profiles.map(row=>{
-      const nativeAccountState=cachedAccountState(row.id),officialChromeAccountState=cachedOfficialChromeAccountState(row.id);
-      let googleEntry=null;try{const entry=api.hooks.getGoogleEntry?.(row.id,{owner:window,route});
-        if(entry?.schema==="ChatNPDGoogleEntry.v1"&&["embedded","official-chrome"].includes(entry.entryBackendKind)&&typeof entry.entryAvailable==="boolean")googleEntry=entry;
-      }catch{}
-      const selectedState=googleEntry?.entryBackendKind==="official-chrome"?officialChromeAccountState:nativeAccountState;
-      return {...row,browserKind:"embedded",profileType:"local",username:row.username??row.name,nativeAccountState,officialChromeAccountState,googleEntry,
-        googleAccount:selectedState?.account??{state:"unknown"},googleSync:selectedState?.sync??{available:false,state:"unknown"}};
-    });
+    const rows=snapshot.profiles.map(row=>({...row,browserKind:"embedded",profileType:"local",username:row.username??row.name}));
     const selected=route?selectedProfileIdForTab(route,window):registry.selected(context),physical=route?profileIdForTab(route):null;
-    const selectedRow=rows.find(row=>row.id===selected),selectedAccount=selectedRow?.googleEntry?.entryBackendKind==="official-chrome"?selectedRow.officialChromeAccountState:selectedRow?.nativeAccountState;
-    let officialChromePage=null;try{const state=route&&api.hooks.officialChromePage?.(window,route);
-      if(state?.backendKind==="official-chrome"&&state.profileId===selected&&state.route?.conversationId===route.conversationId&&state.route?.browserTabId===route.browserTabId&&["page","account-control"].includes(state.role)&&["browse","people","sync","signin"].includes(state.surfacePurpose))officialChromePage=state;
-    }catch{}
-    return {...snapshot,profiles:rows,capabilities:{localProfiles:true,
-      googleBrowserAccount:{entryAvailable:selectedRow?.googleEntry?.entryAvailable??typeof api.hooks.signIn==="function",state:selectedAccount?.native?.state??selectedAccount?.account?.state??"unknown"},
-      googleCloudSync:{available:["on","enabled"].includes(selectedAccount?.sync?.state),state:selectedAccount?.sync?.state??"unknown",
-        dataTransferVerified:selectedAccount?.sync?.dataTransferVerified??null},externalBrowser:false},windowProfileId:profileIdForWindow(window),
-      selectedProfileId:selected,selectedTabProfileId:route?selected:null,selectedTabProfileKind:route?getProfile(selected).browserKind:null,
-      selectedTabBackendKind:route?(api.hooks.tabBackendKind?.(window,route)??"embedded"):null,
-      selectedTabEngineChoice:route?browserEngineChoice(selected):null,officialChromePage,
+    return {...snapshot,profiles:rows,capabilities:{localProfiles:true,externalBrowser:false},windowProfileId:profileIdForWindow(window),
+      selectedProfileId:selected,selectedTabProfileId:route?selected:null,selectedTabProfileKind:route?"embedded":null,
+      selectedTabBackendKind:route?"embedded":null,
       contextProfileId:registry.selected(context),contextLabel:context.label,contextKey:context.key,tabRoute:route?{...route}:null,
       tabNavigation:route?registry.tabNavigation(route):null,currentPageAvailable:!!api.hooks.currentPageURL?.(window,route),
       tabProfileId:physical,physicalTabProfileId:physical,colors:COLORS,avatars:AVATARS};
-  }
-  function currentAccountTarget(window) {
-    const active=selectedWindowRoute(window),route=active?checkedRoute(active):null,context=tabContext(window,route);
-    const profileId=route?selectedProfileIdForTab(route,window):registry.selected(context);
-    getProfile(profileId);
-    return {profileId,owner:window,route,context,revision:registry.snapshot().revision};
-  }
-  function assertCurrentAccountTarget(event,window,target) {
-    if (current!==api || owner(event)!==window) throw Error("账号状态所属页面已关闭");
-    const active=currentAccountTarget(window);
-    if (active.profileId!==target.profileId || active.context.key!==target.context.key ||
-        (active.route?routeKey(active.route):null)!==(target.route?routeKey(target.route):null) || active.revision!==target.revision)
-      throw Error("读取账号状态时当前资料已变化，请重新打开菜单");
-  }
-  function readSelectedAccountInBackground(event,window) {
-    if (typeof api.hooks.readAccount!=="function" || api.removing || api.selecting || api.opening.size) return;
-    const target=currentAccountTarget(window),id=target.profileId;
-    if (api.accountReads.has(id)) return;
-    const task=Promise.resolve().then(()=>{
-      assertCurrentAccountTarget(event,window,target);
-      return api.hooks.readAccount({profileId:id,owner:window,route:target.route,force:false});
-    }).catch(()=>{}).finally(()=>{if(api.accountReads.get(id)===task)api.accountReads.delete(id);});
-    api.accountReads.set(id,task);
-    // The native integration notifies actual cache changes. Do not broadcast
-    // cached reads here: refresh -> list -> cache -> broadcast would loop.
   }
   async function selectProfile(window,id,context,revision,route) {
     id=canonicalProfileId(id);
@@ -584,20 +504,6 @@ function install(electron,home) {
     let context=tabContext(window,route);
     let responseWindow=window;
     async function enrich(snapshot) { return enrichSnapshot(snapshot,{window:responseWindow,route,context}); }
-    if (op==="accountStatus" || op==="accountInitialization" || op==="accountRegistry" || op==="accountGuestProbe") {
-      if (api.removing || api.selecting || api.opening.size) throw Error("正在切换或打开浏览器资料，请稍后读取账号状态");
-      // The IPC sender owns the current target. id/WebContents fields in a
-      // renderer request never choose the native Profile read by these ops.
-      const target=currentAccountTarget(window);
-      route=target.route;context=target.context;
-      const hook=op==="accountStatus"?api.hooks.readAccount:op==="accountRegistry"?api.hooks.accountRegistry:op==="accountGuestProbe"?api.hooks.accountGuestProbe:api.hooks.accountInitialization;
-      if (typeof hook!=="function") throw Error("原生浏览器账号服务尚未就绪");
-      const options={profileId:target.profileId,owner:window,route:target.route,...(op==="accountStatus"?{force:true}:{})};
-      const value=await Reflect.apply(hook,api.hooks,[options]);
-      assertCurrentAccountTarget(event,window,target);
-      if (value?.profileId!=null && value.profileId!==target.profileId) throw Error("原生账号响应的资料归属不符");
-      return await enrich({...registry.snapshot(),[op==="accountStatus"?"accountState":op==="accountRegistry"?"accountRegistry":op==="accountGuestProbe"?"accountGuestProbe":"accountInitialization"]:value});
-    }
     if(op==="setContext"){
       const next=browserContext(request.context);if(!next)throw Error("浏览器项目上下文无效");
       const previous=api.contexts.get(window);api.contexts.set(window,next);
@@ -605,23 +511,23 @@ function install(electron,home) {
       if(previous?.key!==next.key){api.activeRoutes.delete(window);route=explicitRoute;api.broadcast();}return await enrich(registry.snapshot());
     }
     if (op === "list") return await enrich(registry.snapshot());
-    if(op==="listDesktopProfiles")return {available:false,profiles:[],reason:"请添加本地资料，所有网页在内置浏览器打开；原浏览器资料保留"};
     if(op==="markTabActive") {if(!explicitRoute)throw Error("缺少当前标签页归属");markTabActive(window,explicitRoute);api.broadcast();return await enrich(registry.snapshot());}
     if(op==="navigate") {if(!explicitRoute)throw Error("缺少当前标签页归属");return await enrich(await navigate({owner:window,route:explicitRoute,url:request.url,title:request.title}));}
     if (api.removing) throw Error("正在删除浏览器资料，请稍后重试");
     if(api.selecting)throw Error("正在切换标签页账号，请稍候");
-    if(op==="connectDesktopProfile")throw Error("请直接添加本地资料，再在内置浏览器登录；原浏览器资料保留");
-    else if(op==="legacyImportPlan")return registry.legacyImportPlan(canonicalProfileId(request.id));
+    if(op==="legacyImportPlan")return registry.legacyImportPlan(canonicalProfileId(request.id));
     else if(op==="select")result=await selectProfile(window,request.id,context,request.revision,explicitRoute);
     else if (op === "create") {
       result = registry.create(request);
     }
     else if (op === "update") result = registry.update({...request,id:canonicalProfileId(request.id)});
-    else if (["switch","open","signIn","openSync"].includes(op)) {
-      const id=canonicalProfileId(request.id??(route?selectedProfileIdForTab(route,window):registry.selected(context))),profile=getProfile(id);
-      const accountAction=op==="signIn"||op==="openSync";
-      if(accountAction?typeof api.hooks.signIn!=="function":typeof api.hooks.open!=="function")
-        throw Error(accountAction?"原生浏览器登录入口尚未就绪，请稍后重试":"浏览器资料窗口尚未就绪，请稍后重试");
+    else if (op === "setProjectDefault") {
+      const id=request.profileId==null?null:canonicalProfileId(request.profileId);
+      result=registry.setProjectDefault({hostId:request.hostId??"local",roots:request.roots},id,request.revision);
+    }
+    else if (["switch","open"].includes(op)) {
+      const id=canonicalProfileId(request.id??(route?selectedProfileIdForTab(route,window):registry.selected(context)));getProfile(id);
+      if(typeof api.hooks.open!=="function")throw Error("浏览器资料窗口尚未就绪，请稍后重试");
       if (api.opening.has(id)) throw Error("该浏览器资料正在打开，请稍候");
       api.opening.add(id);
       try {
@@ -629,22 +535,7 @@ function install(electron,home) {
           api.opening.delete(id);await selectProfile(window,id,context,request.revision??registry.snapshot().revision,explicitRoute);api.opening.add(id);
         }
         let opened;
-        if(accountAction){
-          const target=currentAccountTarget(window);
-          if(target.profileId!==id || (explicitRoute && (!target.route || routeKey(explicitRoute)!==routeKey(target.route))))
-            throw Error("请先切换此标签页的本地资料，再登录Google");
-          route=target.route;context=target.context;
-          assertCurrentAccountTarget(event,window,target);
-          opened=await api.hooks.signIn({profileId:id,owner:window,route:target.route,userAction:true});
-          if(opened?.profileId!=null&&opened.profileId!==id)throw Error("原生登录响应的资料归属不符");
-          if(opened?.schema==="ChatNPDChromeOpened.v1"&&opened.backendKind==="official-chrome"&&opened.route){
-            if(typeof api.hooks.getChromeOpenedContext!=="function")throw Error("账号页面真实窗口归属尚未连接");
-            const actual=api.hooks.getChromeOpenedContext(opened,window);
-            responseWindow=actual.window;route=checkedRoute(actual.route);context=actual.context;
-          }
-          // Keep the original native action receipt in opened. A void action
-          // or accepted navigation is never converted to account success.
-        }else{
+        {
           const url=request.useCurrentPage===true?api.hooks.currentPageURL?.(window,request.route):request.url;
           if(request.useCurrentPage===true&&!url)throw Error("当前没有可打开的网页，请先输入网页地址");
           opened=await api.hooks.open({profileId:id,owner:window,url,newWindow:request.useCurrentPage===true});
@@ -669,11 +560,11 @@ function install(electron,home) {
     } else throw Error("浏览器资料操作无效");
     api.broadcast(); return await enrich(result);
   });
-  require("./rea-native-lifetime.cjs").ownCleanup(() => { electron.ipcMain.removeHandler(CHANNEL); api.accountReads.clear(); api.hooks.dispose?.(); registry.dispose(); if (current === api) current = null; });
+  require("./rea-native-lifetime.cjs").ownCleanup(() => { electron.ipcMain.removeHandler(CHANNEL); api.hooks.dispose?.(); registry.dispose(); if (current === api) current = null; });
   return api;
 }
-module.exports = {getRegistryForChromeEngine,chooseGoogleEngine,chooseBrowsingEngine,browserEnvironmentIntent,browserEngineChoice, install, createRegistry, DEFAULT_ID, DEFAULT_PARTITION, CHANNEL, COLORS, AVATARS, BROWSER_KINDS, partitionForProfile,
+module.exports = { install, createRegistry, DEFAULT_ID, DEFAULT_PARTITION, CHANNEL, COLORS, AVATARS, BROWSER_KINDS, partitionForProfile,
   selectedProfileIdForTab,inheritLogicalSelection,markTabActive,selectedWindowRoute,navigate,unbindTab,canonicalProfileId,
   getProfile, listProfiles, getActiveProfileId, selectedProfileIdForWindow, setActiveProfileId, profileIdForSession, isBrowserSession,
   registerProfileSession, resolveProfileSession, dataHomeForSession, bindWindow, profileIdForWindow,
-  profileIdForContents, profileWindows, profileWindowRoute, bindTab, profileIdForTab, isRetiredTab, rememberTab, getRememberedTabs, forgetTab, setRuntimeHooks, notifyNativeAccountState };
+  profileIdForContents, profileWindows, profileWindowRoute, bindTab, profileIdForTab, isRetiredTab, rememberTab, getRememberedTabs, forgetTab, setRuntimeHooks };

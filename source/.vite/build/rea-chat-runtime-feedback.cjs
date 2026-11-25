@@ -80,7 +80,9 @@ function installChatRuntimeFeedback({ ipcMain, trusted, store, running, events, 
         const sourceView=input.sourceKind==="research-view"?require('./rea-chat-research-view-records.cjs').resolveSavedResearchFactTable(thread,input)?.view??[...(target.researchViews??[]),...require('./rea-chat-research-view-records.cjs').deriveSavedResearchViews(target,{threadId:thread.id})].find(view=>view.id===input.researchViewId):null;
         const fallback = require("./rea-chat-research-quality.cjs").readableResearchFallback({ includeSources: false, prompt: user?.text ?? "",
           text: target.text, dynamicContent: sourceView ? {model_dil_v2:sourceView.carrier.model_dil_v2}:target.dynamicContent, nativeState: { nativeOutputError: input.stage === "update_error" ? "A source-owned nonfatal update failed after rendering" : "A source-owned runtime failed after rendering", retainedAfterUpdate: input.stage === "update_error" },
-          research: target.research ?? [], assessment: target.researchAssessment?.assessment ?? target.researchAssessment ?? null });
+          research: target.research ?? [],
+          // A reply without web research saves {prompt, assessment:null}; that is "no source check", not a failed one.
+          assessment: target.researchAssessment && Object.hasOwn(target.researchAssessment, "assessment") ? target.researchAssessment.assessment : (target.researchAssessment ?? null) });
         target.runtimePresentationSupplement = fallback.text || (input.stage === "update_error"
           ? "### 交互内容更新反馈\n\n后续更新出现错误，已经显示的正文、来源与控件保留。后续业务结果请查看原控件状态或服务回执。"
           : "### 交互内容显示反馈\n\n部分交互内容在显示后出现错误。原正文、来源与成功控件保留；网页操作结果请查看原控件状态。");

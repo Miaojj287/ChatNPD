@@ -37,20 +37,6 @@ export async function addLocalBrowserProfile(controller) {
     selected:browserProfileSelectedId(snapshot) === id};
 }
 
-function nativeManagementFeedback(snapshot) {
-  const profileId = browserProfileSelectedId(snapshot), row = snapshot.profiles?.find(profile => profile.id === profileId);
-  const value = row?.officialChromeAccountState, error = value?.nativeFlow?.managementActionError;
-  if (!value || value.schema !== "ChatNPDOfficialChromeAccountState.v1" || value.source !== "official-chrome-runtime" ||
-      value.profileId !== profileId || !Number.isSafeInteger(value.engineGeneration) || value.engineGeneration < 1 ||
-      !/^[0-9a-f]{64}$/.test(value.nativeProfileOwnerKey ?? "") || !/^Chrome\/\d+(?:\.\d+){1,4}$/.test(value.actualBrowserVersion ?? "") ||
-      !error || !/^chrome_account_[a-z0-9_]{1,90}$/.test(error.code ?? "") ||
-      typeof error.reason !== "string" || !error.reason.trim() || error.reason.length > 1000 || /[\u0000-\u001f\u007f]/.test(error.reason) ||
-      typeof error.managementActionId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(error.managementActionId)) return "";
-  // Feed the existing Menu.Message/Feedback container from the current owned
-  // account result. No extra dialog, button, identity label, or login path.
-  return error.reason.trim();
-}
-
 export function createBrowserProfilesController({ bridge, context = {}, onState = () => {} } = {}) {
   let mounted = false, generation = 0, read = 0, pendingRefresh = false, unsubscribe, refreshTask, otherRouteTimer;
   let state = { data: null, busy: "", refreshing: false, error: "", notice: "" };
@@ -69,7 +55,7 @@ export function createBrowserProfilesController({ bridge, context = {}, onState 
     // account rows and page/window identity still come from the actual reply.
     const data = !Object.hasOwn(value,"capabilities") && state.data?.capabilities
       ? {...value,capabilities:state.data.capabilities} : value;
-    publish({ data, error: nativeManagementFeedback(data) }); return true;
+    publish({ data, error: "" }); return true;
   }
   function matchingSnapshot(value) {
     const route = context.route;
@@ -107,7 +93,7 @@ export function createBrowserProfilesController({ bridge, context = {}, onState 
   }
   async function run(op, input = {}) {
     if (!mounted || state.busy && state.busy !== "loading" || !state.data) return null;
-    if (!["create","update","open","switch","remove","signIn","openSync","connectDesktopProfile","select"].includes(op) || typeof bridge?.[op] !== "function") {
+    if (!["create","update","open","switch","remove","select"].includes(op) || typeof bridge?.[op] !== "function") {
       publish({ error: "此浏览器资料操作尚未就绪。" }); return null;
     }
     const ticket = generation;

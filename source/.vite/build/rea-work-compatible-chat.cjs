@@ -12,6 +12,16 @@ const bytes = value => Buffer.byteLength(value);
 // before the answer (Codex shows it like an OpenAI summary). The first HEAD
 // characters stream live, the last TAIL are appended when thinking ends.
 const THINKING_HEAD = 10000, THINKING_TAIL = 10000;
+// Some relays deliver a tool call's arguments only when they are complete and
+// close a response after a long silent period. An unfinished stream whose last
+// upstream frame is this old is a server-side silent cutoff, not a random drop.
+const SILENT_CUTOFF_MS = 120000;
+const silentCutoff = (silentMs, ending = "被服务端断开") => Object.assign(Error(`工作模型约${Math.round(silentMs / 1000)}秒没有输出后${ending}，已收到内容保留`), { code: "WORK_COMPATIBLE_SILENT_CUTOFF", silentMs });
+// Relays report the same server-side wait limit as an explicit "stream timeout"
+// (HTTP 504 before the stream, or an error event inside it).
+const STREAM_TIMEOUT_TEXT = /stream[\s_-]*time[\s_-]*out/i;
+const connectionDropped = error => error?.code === "MODEL_CONNECTION_CLOSED" || error?.message === "terminated"
+  || ["UND_ERR_SOCKET", "ECONNRESET", "EPIPE"].includes(error?.cause?.code ?? error?.code);
 const checkedJson = value => { let parsed; try { parsed = JSON.parse(value); } catch { fail("工作模型工具参数不是完整JSON，工具未执行"); } if (!record(parsed)) fail("工作模型工具参数须为JSON对象，工具未执行"); return parsed; };
 async function relayCompatibleChat(response, upstream, model, definitions, context = {}) {
   const { readSse, writeEvent } = require("./rea-chat-gateway.cjs");
@@ -67,11 +77,24 @@ async function relayCompatibleChat(response, upstream, model, definitions, conte
     writeEvent(response, "response.output_text.delta", { response_id: id, output_index: messageIndex, content_index: 0, delta: text });
   }
   const emitText = delta => { rawText += delta; if (bytes(rawText) > 8 * 1024 * 1024) fail("工作模型回复超过长度限制，已收到内容保留"); try { publish(dsml.push(delta)); } catch (error) { if (typeof error.safePrefix === "string") publish(error.safePrefix); throw error; } };
-  for await (const frame of readSse(upstream)) {
+  let lastFrameAt = Date.now(), frameGapMs = 0;
+  const cutoffMs = Number.isSafeInteger(context.silentCutoffMs) && context.silentCutoffMs > 0 ? context.silentCutoffMs : SILENT_CUTOFF_MS;
+  const frames = async function* () {
+    try { for await (const frame of readSse(upstream)) { const now = Date.now(); frameGapMs = now - lastFrameAt; lastFrameAt = now; yield frame; } }
+    catch (error) {
+      if (connectionDropped(error) && !context.signal?.aborted && Date.now() - lastFrameAt >= cutoffMs) throw silentCutoff(Date.now() - lastFrameAt);
+      throw error;
+    }
+  };
+  for await (const frame of frames()) {
     assertActive();
     if (frame.data === "[DONE]") { done = true; break; }
     let chunk; try { chunk = JSON.parse(frame.data); } catch { fail("工作模型事件不是完整JSON，已收到内容保留"); }
-    if (chunk?.error != null) throw providerStreamError(chunk.error);
+    if (chunk?.error != null) {
+      const text = typeof chunk.error === "string" ? chunk.error : chunk.error?.message;
+      if (typeof text === "string" && STREAM_TIMEOUT_TEXT.test(text)) throw silentCutoff(frameGapMs, "服务端返回 stream timeout");
+      throw providerStreamError(chunk.error);
+    }
     const packet = guard.read(chunk, { calls });
     if (record(chunk.usage)) usage = chunk.usage;
     const choice = packet.choice; if (!choice) continue;
@@ -120,6 +143,7 @@ async function relayCompatibleChat(response, upstream, model, definitions, conte
     }
   }
   assertActive();
+  if ((!done || !finishReason) && Date.now() - lastFrameAt >= cutoffMs) throw silentCutoff(Date.now() - lastFrameAt);
   if (!done || !finishReason) fail("工作模型流缺少完整完成标记，已收到内容保留");
   closeThinking();
   publish(dsml.finish());
@@ -178,4 +202,4 @@ async function relayCompatibleChat(response, upstream, model, definitions, conte
     ...(finishReason === "length" ? { incomplete_details: { reason: "max_output_tokens" } } : {}) } });
   response.end("data: [DONE]\n\n");
 }
-module.exports = { relayCompatibleChat };
+module.exports = { relayCompatibleChat, SILENT_CUTOFF_MS, STREAM_TIMEOUT_TEXT };

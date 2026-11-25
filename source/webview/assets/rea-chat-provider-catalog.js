@@ -6,6 +6,7 @@ import ServerIcon from "./server-DPYShbKF-a5103c50cf29.js";
 import KimiIcon from "./rea-model-provider-kimi.js";
 import PlusIcon from "./plus-BgCJgEEs-b447f4fcfaf4.js";
 import { REASONING_LEVELS } from "./rea-model-reasoning.js";
+import { n as Badge, r as initializeBadge } from "./badge-454fef2eb8f7.js";
 import { MODEL_PROVIDER_PRESETS, modelProviderPreset, localServiceHint, normalizeLocalBaseUrl } from "./rea-model-provider-presets.js";
 import { modelDiscoveryMatchesDraft, isArkConnection, modelDiscoveryFailureMessage } from "./rea-chat-provider-discovery-state.js";
 
@@ -27,15 +28,57 @@ export function chatModelSelectionIssue(snapshot, selection) {
 }
 const protocols = { responses: "Responses API", "openai-chat-completions": "Chat Completions API", "anthropic-messages": "Anthropic Messages API" };
 const modelWire = (model,draft) => model.wireApi ?? draft.wireApi;
+// Capabilities the service itself declared in its model list
+// (docs/MODEL_CAPABILITY_AUTODETECT_PLAN.md step 1). New imports adopt them
+// with provenance; saved models are never changed, only compared.
+const DECLARED_KEYS = Object.freeze(["supportsImages", "contextWindow", "modelMaxOutputTokens", "reasoningEfforts", "defaultReasoningEffort", "functionCalling"]);
+function declaredCapabilities(row) {
+  const caps = {};
+  for (const key of DECLARED_KEYS.slice(0, 5)) if (row?.[key] !== undefined && row[key] !== null) caps[key] = row[key];
+  if (typeof row?.protocolCapabilities?.functionCalling === "boolean") caps.functionCalling = row.protocolCapabilities.functionCalling;
+  return caps;
+}
+function evidenceCapabilities(evidence) {
+  const caps = {};
+  for (const key of DECLARED_KEYS) { const entry = evidence?.[key]?.find(item => item.source === "models-api"); if (entry) caps[key] = entry.value; }
+  return caps;
+}
+function capabilityEvidence(caps, confidence, observedAt) {
+  const keys = Object.keys(caps);
+  return keys.length ? Object.fromEntries(keys.map(key => [key, [{ value: caps[key], source: "models-api", observedAt, confidence }]])) : null;
+}
+function declaredSummary(caps) {
+  const parts = [];
+  if (caps.supportsImages !== undefined) parts.push(caps.supportsImages ? "图像输入" : "仅文本");
+  if (caps.functionCalling !== undefined) parts.push(caps.functionCalling ? "工具调用" : "不支持工具");
+  if (caps.reasoningEfforts?.length) parts.push(`推理 ${caps.reasoningEfforts.join("/")}${caps.defaultReasoningEffort ? `，默认 ${caps.defaultReasoningEffort}` : ""}`);
+  if (caps.contextWindow) parts.push(`上下文 ${caps.contextWindow}`);
+  if (caps.modelMaxOutputTokens) parts.push(`最大输出 ${caps.modelMaxOutputTokens}`);
+  return parts.join(" · ");
+}
+function declaredConflicts(model, caps) {
+  const conflicts = [], efforts = model.reasoningEfforts ?? [];
+  if (caps.supportsImages !== undefined && (model.supportsImages === true) !== caps.supportsImages) conflicts.push("图像输入");
+  if (typeof caps.functionCalling === "boolean" && typeof model.protocolCapabilities?.functionCalling === "boolean" && model.protocolCapabilities.functionCalling !== caps.functionCalling) conflicts.push("工具调用");
+  if (caps.reasoningEfforts && (caps.reasoningEfforts.length !== efforts.length || caps.reasoningEfforts.some(level => !efforts.includes(level)))) conflicts.push("推理档位");
+  else if (caps.defaultReasoningEffort && efforts.length && model.defaultReasoningEffort !== caps.defaultReasoningEffort) conflicts.push("默认推理强度");
+  if (caps.contextWindow && Number(model.contextWindow) !== caps.contextWindow) conflicts.push("上下文长度");
+  if (caps.modelMaxOutputTokens && model.maxOutputTokens != null && model.maxOutputTokens !== "" && Number(model.maxOutputTokens) > caps.modelMaxOutputTokens) conflicts.push("单次回复上限");
+  return conflicts;
+}
 const blankModel = () => ({ model: "", wireApi: null, protocolCapabilities: null, contextWindow: 32768, maxOutputTokens: null, outputTokenParameter: null, autoCompactTokenLimit: null, supportsImages: false, supportsImageGeneration: false, supportsBackgroundResponses: false, supportsFileEdits: false, multiAgentV2: false, enabled: true });
 const blankConnection = (preset, name, baseUrl) => ({ name: name ?? preset?.name ?? "", baseUrl: baseUrl ?? preset?.baseUrl ?? "", wireApi: preset?.wireApi ?? "openai-chat-completions", providerType: preset?.id ?? "custom", apiKey: "", removeKey: false, enabled: true, models: [] });
-const publicDraft = value => ({ ...value, providerId: value.id, expectedRevision: value.revision, apiKey: "", removeKey: false, models: value.models.map(row => ({ ...row })) });
+const publicDraft = value => ({ ...value, providerId: value.id, expectedRevision: value.revision, savedBaseUrl: value.baseUrl, savedWireApi: value.wireApi, apiKey: "", removeKey: false, models: value.models.map(row => ({ ...row })) });
+// The main process keeps a saved key only while the address and API format are
+// unchanged; editing either needs the key entered again.
+const savedKeyKept = draft => !!draft?.hasApiKey && draft.removeKey !== true && draft.baseUrl === draft.savedBaseUrl && draft.wireApi === draft.savedWireApi;
+const messageOf = error => String(error?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "");
 const testKey = (model, index) => model.id ?? `new-model-${index}`;
 const editorSnapshot = editor => JSON.stringify({ draft: { ...editor.draft, apiKey: editor.draft.apiKey ?? "" }, preferredModel: editor.preferredModel ?? null });
 // Settings pages remount on every visit; reuse the last directory so saved
 // connections never flash as unconfigured presets while it is re-read.
 let lastCatalog = null;
-function initializeComponents() { initializeButton(); initializeDialog(); initializeDialogBody(); initializeSwitch(); initializeCheckbox(); initializeMenu(); initializeInputs(); initializeRadioGroup(); initializeSettingsShared(); }
+function initializeComponents() { initializeBadge(); initializeButton(); initializeDialog(); initializeDialogBody(); initializeSwitch(); initializeCheckbox(); initializeMenu(); initializeInputs(); initializeRadioGroup(); initializeSettingsShared(); }
 function ProviderArtwork({ provider, small = false }) {
   const J = jsxRuntime(), preset = modelProviderPreset(provider), size = small ? " rea-model-provider-artwork-sm" : "";
   const mask = preset ? `url("${new URL(preset.icon, import.meta.url).href}")` : null;
@@ -118,7 +161,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     if (locked) return;
     const token = ++generation.current; setBusy(kind); setError(""); setNotice("");
     try { await run(() => alive.current && generation.current === token); }
-    catch (failure) { if (alive.current && generation.current === token) setError(failure.message || "模型配置操作失败"); }
+    catch (failure) { if (alive.current && generation.current === token) setError(messageOf(failure) || "模型配置操作失败"); }
     finally { if (alive.current && generation.current === token) setBusy(""); }
   }
   // Pulls and tests only read; abandoning one ignores its late result.
@@ -204,7 +247,8 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   function requestClose() {
     if (busy === "working") return;
     if (busy === "probe") stopWaiting();
-    if (dirty) { setDiscard(true); return; }
+    // Leave the remove confirmation first so the discard prompt is visible.
+    if (dirty) { setRemove(false); setDiscard(true); return; }
     closeEditor();
   }
   // Capabilities only Responses supports are switched off on a format change; say so.
@@ -280,6 +324,8 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         const room = Math.max(0, 32 - draft.models.length);
         const selected = preset?.local ? result.models.filter(row => !draft.models.some(model => model.model === row.id) && !/embed/i.test(row.id)).map(row => row.id).slice(0, room) : [];
         if (preset?.local) setEditor(previous => ({ ...previous, serviceModels: result.models.map(row => row.id) }));
+        const declared = Object.fromEntries(result.models.map(row => [row.id, declaredCapabilities(row)]).filter(([, caps]) => Object.keys(caps).length));
+        setEditor(previous => ({ ...previous, declared }));
         setRemote({ ...result, selected });
       }
     }, "probe");
@@ -341,7 +387,10 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
     if (locked || !canImportModels) return;
     if (!modelDiscoveryMatchesDraft(remote, editor?.draft)) { setRemote(null); setError("当前连接已变化，请重新拉取模型列表后添加。"); return; }
     const additions = selectedAdditions.map(row => ({ ...blankModel(), model: row.id,
-      contextWindow: Number.isInteger(row.contextWindow) && row.contextWindow >= 8192 && row.contextWindow <= 2000000 ? row.contextWindow : 32768, supportsImages: row.supportsImages === true, protocolCapabilities:row.protocolCapabilities??null, protocolCapabilitiesSource:row.protocolCapabilitiesSource }));
+      contextWindow: Number.isInteger(row.contextWindow) && row.contextWindow >= 8192 && row.contextWindow <= 2000000 ? row.contextWindow : 32768, supportsImages: row.supportsImages === true, protocolCapabilities:row.protocolCapabilities??null, protocolCapabilitiesSource:row.protocolCapabilitiesSource,
+      ...(Number.isSafeInteger(row.modelMaxOutputTokens) ? { modelMaxOutputTokens: row.modelMaxOutputTokens } : {}),
+      ...(row.reasoningEfforts?.length ? { reasoningEfforts: row.reasoningEfforts, defaultReasoningEffort: row.reasoningEfforts.includes(row.defaultReasoningEffort) ? row.defaultReasoningEffort : row.reasoningEfforts.includes("medium") ? "medium" : row.reasoningEfforts[0] } : {}),
+      capabilityEvidence: capabilityEvidence(declaredCapabilities(row), remote.capabilityConfidence === "high" ? "high" : "medium", remote.fetchedAt ?? new Date().toISOString()) }));
     if (editor.draft.models.length + additions.length > 32) { setError("一个连接最多保留 32 个模型，请减少选择。"); return; }
     setEditor(previous => ({ ...previous, draft: { ...previous.draft, models: [...previous.draft.models, ...additions] } })); setRemote(null); setRemoteQuery(""); setRemovedModel(null); setNotice(`已添加 ${additions.length} 个模型到当前配置，保存后生效。`);
   }
@@ -354,6 +403,14 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   };
   const toggle = (label, value, change, props = {}) => hs("div", { className: "rea-model-toggle", children: [h("span", { children: label }), h(Switch, { checked: value === true, onChange: change, ariaLabel: label, disabled: locked, size: "sm", tone: "neutral", ...props })] });
   const selectField = (label,value,options,onSelect,id) => hs("div",{className:"rea-model-field",children:[h("span",{id,children:label}),h(Dropdown,{disabled:locked,matchTriggerWidth:true,contentWidth:"menuBounded",triggerButton:h(SettingsSelectTrigger,{type:"button",size:"formField",disabled:locked,"aria-label":label,children:options[value]??options.auto}),children:h(Menu.RadioGroup,{value,children:Object.entries(options).map(([key,text])=>h(Menu.RadioItem,{value:key,disabled:locked,onSelect:()=>onSelect(key),children:text},key))})})]});
+  const declaredLine = (caps, model) => {
+    const summary = declaredSummary(caps);
+    if (!summary) return null;
+    const conflicts = model ? declaredConflicts(model, caps) : [];
+    return hs("div", { className: "rea-model-declared", "data-model-declared": model?.model ?? "", children: [h(Badge, { color: "secondary", size: "sm", children: "服务声明" }),
+      h("span", { className: "rea-model-hint", children: model && !conflicts.length ? `服务声明为 ${summary}，与当前设置一致` : summary }),
+      conflicts.length ? h(Badge, { color: "warning", size: "sm", children: `与当前设置不同：${conflicts.join("、")}` }) : null] });
+  };
   const updateCapability = (index,key,value) => {
     updateModel(index,'protocolCapabilities',{...(editorRef.current.draft.models[index].protocolCapabilities??{version:1}),[key]:value});
     if(key==='reasoningMode'&&value==='none'){updateModel(index,'reasoningEfforts',[]);updateModel(index,'defaultReasoningEffort',null);}
@@ -364,7 +421,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
   // endpoints (local gateways) may not.
   const draftPreset = draft ? modelProviderPreset(draft) : null, draftLocal = !!draftPreset?.local;
   const needsKey = !!draft && draft.providerType !== "custom" && !!draftPreset && !draftLocal;
-  const missingKey = needsKey && !draft.apiKey?.trim() && (!draft.hasApiKey || draft.removeKey === true);
+  const missingKey = needsKey && !draft.apiKey?.trim() && !savedKeyKept(draft);
   const testMenu = (model, index) => h(Dropdown, { disabled: locked || !model.model?.trim(), align: "end", contentWidth: "menuBounded",
     triggerButton: h(Button, { type: "button", color: "ghost", size: "toolbar", disabled: locked || !model.model?.trim(), "aria-label": `测试模型 ${model.model || index + 1}`, children: modelTests[testKey(model, index)]?.pending ? "测试中…" : "测试" }),
     children: [h(Menu.Item, { onSelect: () => void testModel(index), children: "测试连接（短回复）" }), h(Menu.Item, { onSelect: () => void testModel(index, "tools"), children: "测试工具（两轮调用）" })] });
@@ -375,7 +432,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
       field("服务地址", draft.baseUrl, value => updateDraft("baseUrl", value), { required: true, maxLength: 500, placeholder: draftLocal ? draftPreset.baseUrl : "https://…",
         onBlur: () => { const value = normalizeLocalBaseUrl(draftPreset, editorRef.current?.draft.baseUrl); if (value !== editorRef.current?.draft.baseUrl) updateDraft("baseUrl", value); } }),
       hs("div", { className: "rea-model-field", children: [h("span", { id: `${fieldId}-api-format`, children: "API 格式" }), h(Dropdown, { disabled: locked, matchTriggerWidth: true, contentWidth: "menuBounded", triggerButton: h(SettingsSelectTrigger, { type: "button", size: "formField", disabled: locked, "aria-labelledby": `${fieldId}-api-format ${fieldId}-api-format-value`, children: h("span", { id: `${fieldId}-api-format-value`, children: protocols[draft.wireApi] ?? draft.wireApi }) }), children: h(Menu.RadioGroup, { value: draft.wireApi, children: Object.entries(protocols).map(([value, label]) => h(Menu.RadioItem, { value, disabled: locked, onSelect: () => updateDraft("wireApi", value), children: label }, value)) }) })] }),
-      hs("div", { className: "rea-model-key-row", children: [field("API Key", draft.apiKey, value => updateDraft("apiKey", value), { type: editor.showKey ? "text" : "password", maxLength: 8192, placeholder: draft.hasApiKey ? "已保存；留空保留" : draftLocal ? "本机服务通常不需要，可留空" : "填写当前服务的 API Key" }), button(editor.showKey ? "隐藏" : "显示", () => setEditor(previous => ({ ...previous, showKey: !previous.showKey })), { color: "secondary" })] }),
+      hs("div", { className: "rea-model-key-row", children: [field("API Key", draft.apiKey, value => updateDraft("apiKey", value), { type: editor.showKey ? "text" : "password", maxLength: 8192, placeholder: savedKeyKept(draft) ? "已保存；留空保留" : draft.hasApiKey && draft.removeKey !== true ? "地址或格式已改，请重新填写 API Key" : draftLocal ? "本机服务通常不需要，可留空" : "填写当前服务的 API Key" }), button(editor.showKey ? "隐藏" : "显示", () => setEditor(previous => ({ ...previous, showKey: !previous.showKey })), { color: "secondary" })] }),
       draft.hasApiKey ? toggle("移除已保存密钥", draft.removeKey === true, value => updateDraft("removeKey", value)) : null,
       draftLocal ? h("p", { className: "rea-model-hint", children: `模型在这台电脑上运行，对话不经过云端；使用时需保持 ${draftPreset.name} 运行。` })
         : h("p", { className: "rea-model-hint", children: "密钥只保存在这台电脑。测试会产生少量服务用量，不写入聊天记录。" }),
@@ -392,7 +449,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         hs("div", { className: "rea-model-remote-tools", children: [h("span", { className: "rea-model-hint", children: `已选 ${selectedAdditions.length} 个 · 共 ${remote.models.length} 个` }),
           button("全选当前结果", () => setRemote(previous => ({ ...previous, selected: [...new Set([...previous.selected, ...remoteVisible.filter(row => !draft.models.some(model => model.model === row.id)).map(row => row.id)])] })), { disabled: locked || !remoteVisible.some(row => !draft.models.some(model => model.model === row.id) && !remote.selected.includes(row.id)) }),
           remote.selected.length ? button("清除选择", () => setRemote(previous => ({ ...previous, selected: [] }))) : null] }),
-        h("div", { className: "rea-model-remote-models", children: remoteVisible.map((row, index) => { const imported = draft.models.some(model => model.model === row.id), checked = remote.selected.includes(row.id), id = `${fieldId}-remote-${index}`; return hs("label", { htmlFor: id, "data-selected": checked && !imported, "data-imported": imported, className: "rea-model-remote-row", children: [h(Checkbox, { id, checked: checked || imported, disabled: locked || imported, onCheckedChange: value => setRemote(previous => ({ ...previous, selected: value ? [...previous.selected, row.id] : previous.selected.filter(id => id !== row.id) })) }), hs("span", { className: "rea-model-remote-label", children: [h("span", { children: row.id }), row.displayName ? h("small", { children: row.displayName }) : null, row.ownedBy ? h("small", { children: `服务标注提供方：${row.ownedBy}` }) : null] }), imported ? h("span", { className: "rea-model-remote-badge", children: "已在配置中" }) : null] }, row.id); }) }),
+        h("div", { className: "rea-model-remote-models", children: remoteVisible.map((row, index) => { const imported = draft.models.some(model => model.model === row.id), checked = remote.selected.includes(row.id), id = `${fieldId}-remote-${index}`; return hs("label", { htmlFor: id, "data-selected": checked && !imported, "data-imported": imported, className: "rea-model-remote-row", children: [h(Checkbox, { id, checked: checked || imported, disabled: locked || imported, onCheckedChange: value => setRemote(previous => ({ ...previous, selected: value ? [...previous.selected, row.id] : previous.selected.filter(id => id !== row.id) })) }), hs("span", { className: "rea-model-remote-label", children: [h("span", { children: row.id }), row.displayName ? h("small", { children: row.displayName }) : null, row.ownedBy ? h("small", { children: `服务标注提供方：${row.ownedBy}` }) : null, declaredLine(declaredCapabilities(row), imported ? draft.models.find(model => model.model === row.id) : null)] }), imported ? h("span", { className: "rea-model-remote-badge", children: "已在配置中" }) : null] }, row.id); }) }),
         !remote.models.length ? h("p", { className: "rea-model-empty-guidance", children: draftLocal ? `${draftPreset.name} 中还没有模型。${draftPreset.id === "ollama" ? "用 ollama pull 下载模型后再拉取。" : "在 LM Studio 中下载并加载模型后再拉取。"}` : "服务没有返回模型。" }) : null,
         remote.truncated ? h("p", { className: "rea-model-hint", children: "列表不完整，缺的模型可手动添加。" }) : null,
         draft.models.length + selectedAdditions.length > 32 ? h("p", { role: "status", className: "rea-model-hint", children: "一个连接最多保留 32 个模型，请减少选择。" }) : null,
@@ -403,6 +460,7 @@ export function ModelConnections({ snapshot, onChanged, onBusyChange }) {
         hs("div", { className: "rea-model-model-actions", children: [h(RadioGroup.Item, { value: String(index), disabled: model.enabled === false || !model.model, className: "rea-model-preferred-radio", children: "首选模型" }),
           testMenu(model, index),
           button(expanded === index ? "收起能力" : "配置能力", () => setExpanded(expanded === index ? null : index)), button("移除", () => removeModel(index), { color: "ghost", "aria-label": `移除模型 ${model.model || index + 1}` })] }),
+        model.model ? declaredLine(editor.declared?.[model.model] ?? evidenceCapabilities(model.capabilityEvidence), model) : null,
         editor.serviceModels && model.model && !editor.serviceModels.includes(model.model) ? h("p", { className: "m-0 text-xs text-warning", children: `${draftPreset?.name ?? "本机服务"} 中暂无此模型，可能已被删除或未加载。` }) : null,
         modelTests[testKey(model, index)] && !modelTests[testKey(model, index)].pending ? h("p", {
           role: "status", "data-model-test-result": model.model,

@@ -34,7 +34,7 @@ function rememberedURL(value) {
   if (typeof value !== "string" || value.length > 16384 || /[\u0000-\u001f]/.test(value)) return null;
   try {
     const url = new URL(value);
-    if (url.username || url.password || !["http:", "https:", "chrome:", "about:"].includes(url.protocol)) return null;
+    if (url.username || url.password || !["http:", "https:", "chrome:", "about:", "file:"].includes(url.protocol)) return null;
     return url.href;
   } catch { return null; }
 }
@@ -123,10 +123,6 @@ function profileIdForTarget(electron, target) {
 }
 
 function resolveSession(electron, target) {
-  if(target?.route){
-    const backend=require("./rea-browser-chrome-integration.cjs").resolveBrowserBackend(electron,target);
-    if(backend!=="embedded")return null;
-  }
   if (target?.route && profiles.isRetiredTab(target.route)) return null;
   // A guest's immutable native Session cannot be changed in place. Keep every
   // attach out while its old guest is being released and the binding changes.
@@ -156,7 +152,6 @@ function bindAttachedContents(contents, route) {
   if (id == null || !profiles.isBrowserSession(contents.session)) throw Error("浏览器页面的资料会话无效");
   if(profiles.selectedProfileIdForTab(route)!==id)throw Error("原网页Session不属于此标签页选中的本地资料");
   profiles.bindTab(route, id);
-  require("./rea-browser-chrome-integration.cjs").activeIntegration()?.confirmNativeAttachment(contents,route);
   rememberPage(contents, route);
   return id;
 }

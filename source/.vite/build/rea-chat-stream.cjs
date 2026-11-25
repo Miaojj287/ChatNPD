@@ -104,6 +104,8 @@ function declaredTools(body, wireApi) {
 async function streamModelRound({ settings, key = "", body, requiredBeta = null, signal, onText, onProgress, onDynamicContent, onReplyContent, onBackgroundTask, onRecoveryCheckpoint, resumeSeed,
   fetchImpl = fetch, totalTimeoutMs = LIMITS.totalTimeoutMs, idleTimeoutMs = LIMITS.idleTimeoutMs, firstSemanticTimeoutMs = FIRST_SEMANTIC_EVENT_TIMEOUT_MS, progressTimeoutMs = 600000 }) {
   const preparedProtocol=adaptModelProtocolRequest(settings,body);body=preparedProtocol.body;
+  // Gemini rejects looping $ref tool schemas; other models keep their exact tools.
+  if(settings?.wireApi==="openai-chat-completions")body=require("./rea-tool-schema-cycles.cjs").adaptToolSchemasForModel(settings,body).body;
   for(const diagnostic of preparedProtocol.diagnostics.filter(value=>!value.code.endsWith("_CONFIGURED_ONLY")))onProgress?.({kind:"verification",status:"warning",...diagnostic});
   const wireApi = settings?.wireApi;
   const suffix = { responses: "responses", "openai-chat-completions": "chat/completions", "anthropic-messages": "messages" }[wireApi];

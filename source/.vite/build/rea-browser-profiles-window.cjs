@@ -32,7 +32,7 @@ function install(electron,windowManager,browserHostManager) {
     const accepted=browserHostManager.navigatePageToUrl(page,href);
     if(accepted!==true)throw Error("当前网页未接收导航请求，请稍后重试");
     browserHostManager.syncThreadState?.(state,route.conversationId,thread);
-    return {status:"navigation-requested",url:href,profileId:id,browserTabId:route.browserTabId,embedded:true,googleAccountState:"unknown"};
+    return {status:"navigation-requested",url:href,profileId:id,browserTabId:route.browserTabId,embedded:true};
   }
   const open=async({profileId,owner,url,newWindow=false,presentation="window"})=>{
     if(disposed)throw Error("浏览器资料管理器正在退出");
@@ -160,13 +160,14 @@ function install(electron,windowManager,browserHostManager) {
     }
     return null;
   }
-  const api={open,remove,currentPageURL,navigateTab,supportsChromeBackendTransitions:tabProfileHooks.supportsChromeBackendTransitions===true,prepareTabProfile:tabProfileHooks.prepareTabProfile,completeTabProfile:tabProfileHooks.completeTabProfile,profileIdForOwner(window){
+  const api={open,remove,currentPageURL,navigateTab,prepareTabProfile:tabProfileHooks.prepareTabProfile,completeTabProfile:tabProfileHooks.completeTabProfile,profileIdForOwner(window){
     if(!window||window.isDestroyed())return null;
     const state=browserHostManager.getCurrentWindowState(window.webContents);
     return state?.activeConversationId&&state?.activeBrowserTabId?profiles.profileIdForTab({conversationId:state.activeConversationId,browserTabId:state.activeBrowserTabId}):null;
   },dispose(){if(disposed)return;disposed=true;tabProfileHooks.dispose();for(const task of [...pending.values()])task.finish(Error("应用正在退出"));electron.ipcMain.removeHandler(OPEN_ACK);installed=null;}};
-  const integratedApi=require("./rea-browser-account-integration.cjs").installBrowserAccountIntegration({electron,profiles,windowManager,browserHostManager,hooks:api,onStateChanged:()=>profiles.notifyNativeAccountState()});
-  const profileApi=profiles.install(electron),chromeIntegration=require("./rea-browser-chrome-integration.cjs").installChromeBrowserIntegration({electron,profiles,profileApi,home:profileApi.home,windowManager,browserHostManager,runtime:require("./rea-browser-profiles-runtime.cjs"),nativeHooks:integratedApi});
-  profiles.setRuntimeHooks(chromeIntegration.hooks);installed=chromeIntegration.hooks;return chromeIntegration.hooks;
+  // Local in-app profiles only: the Google account and official Chrome
+  // integrations were removed (2026-11-19), so the original page hooks are
+  // installed directly.
+  profiles.setRuntimeHooks(api);installed=api;return api;
 }
 module.exports={install,OPEN_REQUEST,OPEN_ACK};

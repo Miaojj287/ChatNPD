@@ -11,14 +11,15 @@ import { createBackgroundRestartObserver } from "./rea-chat-background-restart.j
 import { ChatGeneratedImages } from "./rea-chat-generated-images.js";
 import { registerPhoneSurface } from "./rea-chat-phone-control.js";
 import { useChatFind, chatSearchUnitKey } from "./rea-chat-find.js";
-import { useSelectedReplyDraft, SelectedReplyOverlay, SelectedReplyCards } from "./rea-chat-selected-text.js";
+import { useSelectedReplyDraft, SelectedReplyOverlay, SelectedReplyCards, selectedReplyRecord } from "./rea-chat-selected-text.js";
+import { ChatSideChat } from "./rea-chat-side-chat.js";
 import { useQuoteSourceHighlight } from "./rea-chat-quote-source.js";
 import { ChatHeader } from "./rea-chat-header.js";
 import { DeleteChatDialog } from "./rea-chat-delete.js";
 import { useChatKeyboardStop } from "./rea-chat-keyboard-stop.js";
 import { toggleReadAloud } from "./rea-chat-read-aloud.js";
 import { useChatCommands, chatMarkdown } from "./rea-chat-commands.js";
-import { markChatSeen } from "./rea-chat-sidebar.js";
+import { markChatSeen, cachedChatMessageCount } from "./rea-chat-sidebar.js";
 import { TemporaryChatHeader, TemporaryChatToggle, useTemporaryChatCommand } from "./rea-chat-temporary.js";
 
 // Original Chat home headlines (26.1103 home.hero): one of four, picked at
@@ -29,7 +30,6 @@ function chatHomeHeadline(key) {
   if (homeHeadline?.key !== key) homeHeadline = { key, text: HOME_HEADLINES[Math.floor(Math.random() * HOME_HEADLINES.length)] };
   return homeHeadline.text;
 }
-import { ReaLocalDictation, initializeLocalDictationComposer } from "./composer-content-75731baf379a.js";
 import { currentReasoning } from "./rea-model-reasoning.js";
 import { n as scrollToSearchMatch, t as initializeScrollToSearchMatch } from "./scroll-to-match-b173eb44e248.js";
 import { runningChatRequest, acceptsChatReplyEvent, updateChatReply, applyChatMessageUpdate, applyChatPlanUpdate, applyChatBranchSelection, chatBranchRevision, mergeChatThreadMetadata, priorChatSourceContexts, reconcileChatReplySnapshot, replayChatReplyEvents, chatStopRequest } from "./rea-chat-reply-state.js";
@@ -98,9 +98,11 @@ function nativeContentUI(React) {
   return content;
 }
 function rememberThread(id) { rememberLocalChat(id); }
+const markLocalChatStartedGlobal = id => markLocalChatStarted(id);
 function lastThread() { return activeLocalChatId(); }
 function newDraft() { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } }
 function saveNewDraft(text) { try { localStorage.setItem(draftKey, text); } catch {} }
+const readNewChatDraft = () => newDraft(), writeNewChatDraft = text => saveNewDraft(text);
 const chatBusy = value => Boolean(runningChatRequest(value) || runningContextCompaction(value));
 
 const researchViewUIs = new WeakMap();
@@ -191,8 +193,17 @@ export function renderChatModesHome({ React, jsx, jsxs, WorkHome, ModeToggle, pr
   return jsx(ChatSurface, { React, jsx, jsxs, toggle, navigate, session }, session.entryId);
 }
 
-function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
+// side: { threadId, incoming } renders this same surface as a 侧边聊天 inside the
+// parent's side panel (original Work side chat is the full local thread view).
+// It is bound to its own temporary thread, not to the route, the sidebar
+// selection, the new-chat draft, phone control or the global chat commands.
+function ChatSurface({ React, jsx, jsxs, toggle, navigate, session, side = null }) {
   const api = globalThis.electronBridge?.reaChat;
+  const sideMode = side != null;
+  const rememberThread = id => { if (!sideMode) rememberLocalChat(id); };
+  const newDraft = () => sideMode ? "" : readNewChatDraft();
+  const saveNewDraft = text => { if (!sideMode) writeNewChatDraft(text); };
+  const markLocalChatStarted = id => { if (!sideMode) markLocalChatStartedGlobal(id); };
   const ui = originalUI(React);
   const NativeAssistantContent = nativeContentUI(React);
   const McpApps = mcpAppsUI(React);
@@ -206,15 +217,22 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   });
   const [thread, setThread] = React.useState(null), [threads, setThreads] = React.useState([]);
   const [deleting, setDeleting] = React.useState(null);
+  // 侧边聊天: { key, parentId, quotes } while the side panel is open for this chat.
+  const [sideChat, setSideChat] = React.useState(null);
+  const sideChatRef = React.useRef(null); sideChatRef.current = sideChat;
   const [subagentSelection,setSubagentSelection]=React.useState(null);
   const findContainer = React.useRef(null);
   // One stable ref per reply body; the answer and its action row are separate turn slots.
   const answerRefs = React.useRef(new Map());
   const [sourceQuote, setSourceQuote] = React.useState(session.sourceQuote ?? null);
-  const find = useChatFind(React, { containerRef: findContainer, contextId: `chatnpd:${session.entryId}`, messages: thread?.messages ?? [], enabled: Boolean(thread?.messages?.length) });
+  const find = useChatFind(React, { containerRef: findContainer, contextId: `chatnpd:${sideMode ? `side:${side.threadId}` : session.entryId}`, messages: thread?.messages ?? [], enabled: !sideMode && Boolean(thread?.messages?.length) });
   const [draft, setDraft] = React.useState(() => session.id ? "" : newDraft()), [busy, setBusy] = React.useState(false);
   const [queueSaving, setQueueSaving] = React.useState(false), queuePending = React.useRef(false), queueAttempt = React.useRef(null);
   const [loadingHistory, setLoadingHistory] = React.useState(true), historyLoading = React.useRef(true);
+  // Reads normally finish within a frame or two; only a slow read shows the
+  // status line, so launch and chat switches do not flash it.
+  const [slowHistory, setSlowHistory] = React.useState(false);
+  React.useEffect(() => { if (!loadingHistory) { setSlowHistory(false); return; } const timer = setTimeout(() => setSlowHistory(true), 600); return () => clearTimeout(timer); }, [loadingHistory]);
   useQuoteSourceHighlight(React, { containerRef: findContainer, quote: sourceQuote, messages: thread?.messages ?? [], enabled: !loadingHistory,
     onError: message => { if (isCurrentSurface()) setError(message); } });
   const [error, setError] = React.useState(""), [showHistory, setShowHistory] = React.useState(false);
@@ -250,7 +268,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
   // REA step 8: the running request the user asked to stop (original "stopping").
   const [stoppingRequest, setStoppingRequest] = React.useState(null), stoppingRef = React.useRef(null);
   const surfaceNavigation = React.useRef(session.entryId).current;
-  function isCurrentSurface() { return mounted.current && surfaceNavigation === activeChatRouteIdentity(); }
+  function isCurrentSurface() { return mounted.current && (sideMode || surfaceNavigation === activeChatRouteIdentity()); }
   const reportNativeRuntime = React.useCallback(value => {
     const active = threadRef.current;
     if (!isCurrentSurface() || active?.id !== value?.threadId || active.archived || typeof api?.nativeRuntimeFeedback !== "function") return;
@@ -357,7 +375,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     return readNativeContexts({ threadId: expectedId, messages: throughMessageId == null ? threadRef.current.messages : messages });
   }
   React.useLayoutEffect(() => {
-    if (!thread?.id) return;
+    if (!thread?.id || sideMode) return;
     const expectedId = thread.id;
     return registerPhoneSurface(expectedId, async () => {
       const check = () => {
@@ -574,7 +592,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       if (stopped === false) release();
     });
   }
-  React.useLayoutEffect(() => saveChatBeforeNavigation(() => {
+  React.useLayoutEffect(() => sideMode ? undefined : saveChatBeforeNavigation(() => {
     if (navigationDraftSave.current) return navigationDraftSave.current;
     const pending = (async () => {
       if (historyLoading.current) return;
@@ -587,7 +605,10 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
         active = await api.create();
         if (isCurrentSurface() && !threadRef.current) { adopt({ ...active, draft: draftRef.current }); saveNewDraft(""); }
       }
-      if (active && !active.archived) await api.draft({ id: active.id, text: draftRef.current });
+      // A chat deleted from the sidebar or header has nothing to save; the
+      // failed save used to cancel every later navigation away from it.
+      if (active && !active.archived) await api.draft({ id: active.id, text: draftRef.current })
+        .catch(error => { if (!/会话不存在/.test(error?.message ?? "")) throw error; });
     })();
     navigationDraftSave.current = pending;
     void pending.finally(() => { if (navigationDraftSave.current === pending) navigationDraftSave.current = null; }).catch(() => {});
@@ -597,7 +618,8 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     mounted.current = true;
     if (!api) { historyLoading.current = false; setLoadingHistory(false); setError("Chat 服务尚未加载，请重新打开应用"); return () => { mounted.current = false; }; }
     let disposed = false;
-    const requestedId = session.id;
+    const requestedId = sideMode ? side.threadId : session.id;
+    const isRequested = () => sideMode || lastThread() === requestedId;
     const pendingReplyEvents = [];
     const bufferedTypes = new Set(["queue", "branch-selected", "start", "delta", "progress", "metadata", "images", "files", "user-input", "elicitation", "proposed-plan", "subagents", "plan-updated", "output-document-updated", "context-compaction", "native-runtime", "elicitation-state", "mcp-app-elicitation", "subagent-state", "research-views", "done", "message-updated", "settings-updated", "mcp-apps", "mcp-app-context", "mcp-app-actions"]);
     const recovery = typeof api.replySnapshot === "function" ? createChatReplyRecovery({
@@ -645,7 +667,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     }) : null;
     approvalRecovery.current = approvals;
     (async () => {
-      await pendingChatDraftSave();
+      await pendingChatDraftSave()?.catch?.(() => {});
       // Saved conversations can open while model settings load. An optional
       // catalog failure must not blank an otherwise readable transcript.
       void Promise.allSettled([globalThis.electronBridge.reaProvider.get(), globalThis.electronBridge.reaChatProviders?.list?.() ?? null]).then(([provider, choices]) => {
@@ -659,11 +681,11 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       setThreads(list);
       if (requestedId && list.some(item => item.id === requestedId && (!item.archived || session.previewRevision != null))) {
         const value = session.previewRevision != null && session.focusMessageId ? (await api.openSearchResult({ id: requestedId, messageId: session.focusMessageId, expectedRevision: session.previewRevision })).thread : await api.read(requestedId);
-        if (!disposed && isCurrentSurface() && lastThread() === requestedId) adopt(replayChatReplyEvents(value, pendingReplyEvents.splice(0)));
-      } else if (requestedId && lastThread() === requestedId) {
+        if (!disposed && isCurrentSurface() && isRequested()) adopt(replayChatReplyEvents(value, pendingReplyEvents.splice(0)));
+      } else if (requestedId && isRequested()) {
         // Temporary chats are not listed in history; open them directly.
         const value = await api.read(requestedId).catch(() => null);
-        if (!disposed && isCurrentSurface() && lastThread() === requestedId) adopt(value?.temporary === true ? replayChatReplyEvents(value, pendingReplyEvents.splice(0)) : null);
+        if (!disposed && isCurrentSurface() && isRequested()) adopt(value?.temporary === true ? replayChatReplyEvents(value, pendingReplyEvents.splice(0)) : null);
       }
     })().catch(() => { if (!disposed) setError("无法读取会话，请重试；已保存历史和草稿保留。"); })
       .finally(() => { if (!disposed && isCurrentSurface()) { historyLoading.current = false; setLoadingHistory(false); recovery?.synchronize(); void backgroundRestart?.synchronize(); void approvals?.synchronize(); } });
@@ -745,6 +767,15 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     return () => { disposed = true; recovery?.stop(); backgroundRestart?.stop(); approvals?.stop(); if (approvalRecovery.current === approvals) approvalRecovery.current = null; if (replyRecovery.current === recovery) replyRecovery.current = null; mounted.current = false; cancelReplyRender(); dismissToolApproval(); clearInlineHost(); unsubscribe(); if (threadRef.current) void api.draft({ id: threadRef.current.id, text: draftRef.current }).catch(() => {}); };
   }, [api]);
   React.useEffect(() => { replyRecovery.current?.synchronize(); }, [thread?.id, thread?.replyVariants?.revision, busy, insertingAppDraft]);
+  // 侧边聊天: quotes selected in the parent arrive here and join this draft.
+  const sideIncomingDone = React.useRef(new Set());
+  React.useEffect(() => {
+    if (!sideMode || loadingHistory || !thread?.id || selectedReplies.saving) return;
+    const next = (side.incoming ?? []).filter(item => !sideIncomingDone.current.has(item.nonce));
+    if (!next.length) return;
+    for (const item of next) sideIncomingDone.current.add(item.nonce);
+    void selectedReplies.addRecords(next.map(item => item.record));
+  }, [sideMode, side?.incoming, loadingHistory, thread?.id, selectedReplies.saving]);
   React.useEffect(() => { void approvalRecovery.current?.synchronize(); }, [thread?.id, thread?.replyVariants?.revision, busy]);
   React.useEffect(() => () => composerController.destroy(), [composerController]);
   React.useEffect(() => { const blocked = event => { if (isCurrentSurface()) setError(event.detail || "动态内容有未保存编辑，请先保存或取消"); };
@@ -752,7 +783,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
     return () => { document.removeEventListener("chatnpd-native-edit-blocked", blocked); document.removeEventListener("chatnpd-chat-navigation-error", blocked); };
   }, []);
   React.useEffect(() => { if (!thread?.id || !api || insertingAppDraft) return; const timer = setTimeout(() => { void api.draft({ id: thread.id, text: draft }).catch(() => { if (mounted.current) setError("草稿保存失败，请重试"); }); }, 250); return () => clearTimeout(timer); }, [api, thread?.id, draft, insertingAppDraft]);
-  function newChat() { prepareLocalNewChat(); }
+  function newChat() { return prepareLocalNewChat(); }
   async function openChat(id, searchHit) {
     if (threadRef.current?.id) assertNoNativeEdits(threadRef.current.id);
     if (busy || historyLoading.current || openingHistory.current) return;
@@ -1126,7 +1157,7 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       images: jsx(ChatImagePreviews, { jsx, jsxs, images: message.images, threadId: thread.id,
         onMarkup: addMarkedImage, disabled: busy || blocked }),
       files: jsx(ChatFilePreviews, { React, jsx, jsxs, files: message.files }),
-      selectedText: user && message.selectedTextAttachments?.length ? jsx(SelectedReplyCards, { jsx, attachments: message.selectedTextAttachments, onNavigate: openQuoteSource }) : null,
+      selectedText: user && message.selectedTextAttachments?.length ? jsx(SelectedReplyCards, { jsx, attachments: message.selectedTextAttachments, onNavigate: sideMode ? undefined : openQuoteSource }) : null,
       bubble: user ? jsx(ui.EditableUserMessage, { message, threadId: thread.id, variant: thread.promptVariantGroups?.find(group => group.messageId === message.id), disabled: busy || blocked || submitting.current,
         latestPrompt: message.id === latestPromptId,
         isCurrent: () => isCurrentSurface() && threadRef.current?.id === thread.id && threadRef.current.messages.some(item => item.id === message.id && item.text === message.text),
@@ -1173,35 +1204,50 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
         renderLegacy: () => turn.messages.map(legacyMessage) }, `turn:${turn.id}`), ...compactionsAfter(turn.messages)]) })
     : jsxs("div", { className: "flex min-h-full flex-1 flex-col gap-6 pb-5", "aria-label": "聊天消息", children: [
       ...messages.flatMap(message => [legacyMessage(message), ...compactionsAfter([message])]),
-    ] }) : undefined;
+    ] })
+    // While a saved chat with messages is read, keep the conversation layout
+    // instead of flashing the home headline and centered composer.
+    : loadingHistory && session.id && cachedChatMessageCount(session.id) !== 0 ? jsx("div", { className: "flex min-h-full flex-1 flex-col" }) : undefined;
   const attachments = hasAttachments || selectedReplies.attachments.length ? jsx("div", { className: "hide-scrollbar w-full overflow-x-auto py-1", "data-composer-attachments-scroll-container": true,
     children: jsxs("div", { className: "flex min-w-max items-end gap-2", "data-composer-attachments-row": true, children: [
     jsx(ChatImagePreviews, { jsx, jsxs, images: imageControl.images, onRemove: imageControl.remove,
       onMarkup: busy ? undefined : addMarkedImage, threadId: thread?.id, disabled: blocked }),
     jsx(ChatFilePreviews, { React, jsx, jsxs, files: fileControl.files, onRemove: fileControl.remove, disabled: blocked }),
     jsx(SelectedReplyCards, { jsx, attachments: selectedReplies.attachments, disabled: busy || blocked, onRemove: selectedReplies.remove,
-      onNavigate: openQuoteSource }),
+      onRemoveAll: selectedReplies.removeAll, compact: sideMode, onNavigate: sideMode ? undefined : openQuoteSource }),
   ] }) }) : null;
   const inputIntegrations = jsxs(React.Fragment, { children: [
     jsx("input", { ref: imageControl.picker, type: "file", hidden: true, accept: "image/png,image/jpeg,image/webp,image/gif", multiple: true, disabled: blocked || busy && !runningChatRequest(thread) || effectiveModel?.supportsImages !== true, tabIndex: -1, onChange: event => void imageControl.add(Array.from(event.target.files ?? [])) }),
     jsx("input", { ref: fileControl.picker, type: "file", hidden: true, accept: CHAT_FILE_ACCEPT, multiple: true, disabled: blocked || busy && !runningChatRequest(thread), tabIndex: -1, onChange: event => void fileControl.add(Array.from(event.target.files ?? [])) }),
   ] });
-  initializeLocalDictationComposer();
   const selectedEffort = JSON.stringify(thread?.reasoningSelection?.modelSelection) === JSON.stringify(thread?.modelSelection) ? thread?.reasoningSelection?.effort : null;
   const inputRequest=pendingChatUserInput(messages.at(-1),thread?.id);
   const runningReply = runningChatRequest(thread) ? thread?.messages?.findLast?.(message => message.role === "assistant" && message.status === "streaming") : null;
-  useTemporaryChatCommand({ enabled: !loadingHistory, onError: setError });
+  if (!sideMode) useTemporaryChatCommand({ enabled: !loadingHistory, onError: setError });
   // A reply finished while this chat is on screen is read, even when the
   // sidebar row (which also marks it) is collapsed or scrolled away.
   const seenReply = messages.findLast?.(message => message.role === "assistant" && message.status !== "streaming");
   const seenReplyAt = seenReply ? seenReply.completedAt ?? seenReply.createdAt ?? null : null;
-  React.useEffect(() => { if (thread?.id && Number.isFinite(seenReplyAt) && isCurrentSurface()) markChatSeen(thread.id, seenReplyAt); }, [thread?.id, seenReplyAt]);
-  useChatCommands({ enabled: Boolean(thread?.id && messages.length && thread.archived !== true), surfaceActive: isCurrentSurface, getThread: () => threadRef.current,
+  React.useEffect(() => { if (!sideMode && thread?.id && Number.isFinite(seenReplyAt) && isCurrentSurface()) markChatSeen(thread.id, seenReplyAt); }, [thread?.id, seenReplyAt]);
+  if (!sideMode) useChatCommands({ enabled: Boolean(thread?.id && messages.length && thread.archived !== true), surfaceActive: isCurrentSurface, getThread: () => threadRef.current,
     onArchive: () => threadRef.current?.temporary === true ? setError("临时聊天不能归档，请先保存聊天") : archiveCurrentChat(true),
     onTogglePin: () => threadRef.current?.temporary === true ? setError("临时聊天不能置顶，请先保存聊天") : pinCurrentChat(!threadRef.current?.pinned),
     onRename: () => document.querySelector("[data-chatnpd-conversation-header] button")?.click(),
     onDelete: () => { if (threadRef.current?.messages?.length && !chatBusy(threadRef.current)) setDeleting(threadRef.current); else setError("请先停止回复再删除聊天"); },
     onNotice: setError });
+  // Original selectedTextOverlay.askInSideChat: open (or reuse) this chat's
+  // side chat and add the selected answer text to its composer.
+  const openSideChat = async selection => {
+    const active = threadRef.current;
+    try {
+      if (!active?.id || active.archived || active.sideChatParentId || !isCurrentSurface()) throw Error("此聊天暂不能开启侧边聊天");
+      const record = await selectedReplyRecord(selection, active.messages ?? []);
+      if (threadRef.current?.id !== active.id || !isCurrentSurface()) return;
+      const item = { nonce: crypto.randomUUID(), record };
+      setSideChat(value => value?.parentId === active.id ? { ...value, incoming: [...value.incoming, item] } : { key: crypto.randomUUID(), parentId: active.id, incoming: [item] });
+    } catch (cause) { setError(cause?.message || "未成功发起新的侧边聊天"); }
+  };
+  React.useEffect(() => { setSideChat(value => value && value.parentId !== thread?.id ? null : value); }, [thread?.id]);
   const keyboardStop = useChatKeyboardStop({ composerController, enabled: chatBusy(thread) && !stopping,
     startedAtMs: Number.isFinite(runningReply?.createdAt) ? runningReply.createdAt : null, onStop: stopReply });
   const composer = jsxs(React.Fragment, { children: [
@@ -1233,39 +1279,43 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
           { id: "tools", label: thread?.toolConnections?.length ? `聊天工具（${thread.toolConnections.length}）` : "聊天工具", disabled: busy || blocked, onSelect: () => setShowTools(true) },
           { id: "compact-context", label: "压缩上下文", disabled: busy || blocked || !messages.length || !(effectiveModel?.wireApi === "responses" || effectiveModel?.wireApi === "anthropic-messages" && effectiveModel.anthropicCompactionSupported === true && messages.at(-1)?.anthropicCanonical) || !!draft.trim() || hasAttachments || !!selectedReplies.attachments.length || !!thread?.draftMcpAppSources?.length || !!pendingProposedPlan(thread), onSelect: () => void compactContext() },
           ...(thread?.activeCompactionId ? [{ id: "restore-context", label: "使用完整聊天上下文", disabled: busy || blocked, onSelect: () => void compactContext(null, true) }] : []),
+          ...(sideMode ? [] : [
           { id: "history", label: "聊天历史", onSelect: () => { setShowHistory(!showHistory); action(refresh); } },
           { id: "find-chat", label: "在聊天中查找", disabled: !messages.length, onSelect: find.open },
-          { id: "new-chat", label: "新会话", onSelect: () => action(newChat) },
+          { id: "new-chat", label: "新会话", onSelect: () => action(newChat) }]),
         ] }), systemHint ? jsx(ComposerSystemHints, { hint: systemHint, onRemove: () => setSystemHint(null) }) : null] }),
         modelControl: jsx(ChatPowerPicker, { catalog, selection: thread?.modelSelection, effort: currentReasoning(effectiveModel, selectedEffort), onSelectModel: value => void selectModel(value), onSelectEffort: effort => void selectReasoning(effort), disabled: busy || blocked,
           open: modelMenuOpen, onOpenChange: setModelMenuOpen, pendingImageCount: imageControl.images.length }),
-        secondaryActions: jsx(ReaLocalDictation, { composer: composerController, ownerKey: `chat:${session.entryId}`, disabled: busy || blocked }),
       },
     }),
     jsx(ChatThreadProviderBlock, { catalog, selection: thread?.modelSelection, messages: thread?.messages ?? [], onChooseModel: () => setModelMenuOpen(true), chooseDisabled: busy || blocked }),
     error ? jsx("p", { role: "alert", className: "rea-chat-modes-error", children: error }) : null,
     settings != null && !configured ? button("打开模型设置", () => navigate("/settings/models"), { disabled: false }) : null,
   ] });
-  return jsxs("div", { ref: findContainer, className: "relative flex h-full min-h-0 w-full flex-col group/home-composer-layout [--thread-floating-content-top-inset:16px] [--thread-floating-content-bottom-inset:16px]", "data-chatnpd-mode": "chat", onDragOver: attachmentTransfer.interaction.onDragOver, onDrop: attachmentTransfer.interaction.onDrop, children: [
-    jsx(find.Surface, {}),
+  return jsxs("div", { ref: findContainer, className: "relative flex h-full min-h-0 w-full flex-col group/home-composer-layout [--thread-floating-content-top-inset:16px] [--thread-floating-content-bottom-inset:16px]", "data-chatnpd-mode": "chat", ...(sideMode ? { "data-chatnpd-side-chat": thread?.id ?? "pending" } : {}), onDragOver: attachmentTransfer.interaction.onDragOver, onDrop: attachmentTransfer.interaction.onDrop, children: [
+    sideMode ? null : jsx(find.Surface, {}),
     jsx(ChatSubagentPanel,{React,selection:subagentSelection,api,onClose:()=>setSubagentSelection(null),
       isCurrent:row=>isCurrentSurface()&&threadRef.current?.id===row.parentThreadId&&threadRef.current.messages.some(message=>message.id===row.parentMessageId
         &&readChatSubagents(message,row.parentThreadId).some(saved=>saved.id===row.id&&saved.childRequestId===row.childRequestId))}),
-    jsx(SelectedReplyOverlay, { jsx, containerRef: findContainer, onAdd: selectedReplies.add, disabled: busy || blocked || selectedReplies.saving }),
-    jsx(ChatHeader, { React, jsx, jsxs, thread, disabled: busy || loadingHistory || selectedReplies.saving || attachmentTransfer.loading || insertingAppDraft || imageControl.loading || fileControl.loading,
+    jsx(SelectedReplyOverlay, { jsx, containerRef: findContainer, excludeSideChat: !sideMode, onAdd: selectedReplies.add, onOpenSideChat: sideMode || thread?.archived || thread?.sideChatParentId ? undefined : openSideChat, disabled: busy || blocked || selectedReplies.saving }),
+    !sideMode && sideChat && sideChat.parentId === thread?.id ? jsx(ChatSideChat, { React, jsx, jsxs, ui, Surface: ChatSurface, navigate,
+      parentId: sideChat.parentId, incoming: sideChat.incoming, onClosed: () => setSideChat(null) }, sideChat.key) : null,
+    sideMode ? null : jsx(ChatHeader, { React, jsx, jsxs, thread, disabled: busy || loadingHistory || selectedReplies.saving || attachmentTransfer.loading || insertingAppDraft || imageControl.loading || fileControl.loading,
       onRename: renameCurrentChat, onPin: pinCurrentChat, onArchive: () => archiveCurrentChat(true), onRestore: () => archiveCurrentChat(false), onFind: find.open, onError: setError,
       onDelete: () => { const active = threadRef.current; if (!active || busy || submitting.current || historyLoading.current) { setError("请先停止回复再删除聊天"); return; } setDeleting(active); },
       isCurrent: () => isCurrentSurface() && threadRef.current?.id === thread?.id }),
     deleting ? jsx(DeleteChatDialog, { thread: deleting, onClose: () => setDeleting(null), onDeleted: async id => {
-      await refresh(); if (isCurrentSurface() && threadRef.current?.id === id) await prepareLocalNewChat(); } }) : null,
+      await refresh(); if (isCurrentSurface() && threadRef.current?.id === id) { threadRef.current = null; draftRef.current = ""; await prepareLocalNewChat(); } } }) : null,
     // Original Chat/Work home passes the temporary-chat control as trailing
     // (actionId chatgpt-temporary-chat, end aligned) and only the mode toggle
     // as children, so the toggle stays centered in the same place in both modes.
-    session.fresh === true && messages.length === 0 ? jsx(ui.ModeHeader, { trailing: jsx(TemporaryChatToggle, { temporary: thread?.temporary === true, disabled: busy || blocked, onError: setError }), children: toggle }) : null,
-    thread?.temporary === true && messages.length > 0 ? jsx("div", { className: "flex shrink-0 justify-end px-panel py-1", children: jsx(TemporaryChatHeader, { thread, disabled: busy || blocked,
+    // Any Chat without messages is the shared home: the restored empty chat at
+    // launch shows the same mode toggle as a new chat (original home caller).
+    !sideMode && messages.length === 0 && (session.fresh === true || !loadingHistory) ? jsx(ui.ModeHeader, { trailing: jsx(TemporaryChatToggle, { temporary: thread?.temporary === true, disabled: busy || blocked, onError: setError }), children: toggle }) : null,
+    !sideMode && thread?.temporary === true && messages.length > 0 ? jsx("div", { className: "flex shrink-0 justify-end px-panel py-1", children: jsx(TemporaryChatHeader, { thread, disabled: busy || blocked,
       onSaved: async saved => { if (isCurrentSurface() && threadRef.current?.id === saved.id) { adopt(saved, { preserveDraft: true }); await refresh(); } } }) }) : null,
-    history,
-    loadingHistory ? jsx("p", { role: "status", className: "shrink-0 px-panel py-2 text-size-chat text-tertiary", children: "正在读取会话…" }) : null,
+    sideMode ? null : history,
+    slowHistory ? jsx("p", { role: "status", className: "shrink-0 px-panel py-2 text-size-chat text-tertiary", children: "正在读取会话…" }) : null,
     jsx(FollowUpConfirmationDialog, { confirmation: nativeConfirmation.confirmation == null ? null : {
       ...nativeConfirmation.confirmation, canConfirm: !busy && !loadingHistory && !imageControl.loading && !fileControl.loading && thread?.archived !== true,
       onCancel: nativeConfirmation.cancel, onConfirm: nativeConfirmation.confirm,
@@ -1278,8 +1328,12 @@ function ChatSurface({ React, jsx, jsxs, toggle, navigate, session }) {
       isCurrent:()=>isCurrentSurface()&&threadRef.current?.id===planSelection.threadId&&threadRef.current.messages.some(message=>readProposedPlan(message,threadRef.current.id)?.id===planSelection.planId),
       onSaved:plan=>{if(isCurrentSurface()){threadRef.current=mergePlanResult(threadRef.current,plan);setThread(threadRef.current);}},
       registerEditor:(id,save)=>{planEditors.current.set(id,save);return()=>{if(planEditors.current.get(id)===save)planEditors.current.delete(id);};},onClose:()=>setPlanSelection(null)},planSelection.planId)}):null,
-    jsx(ui.Home, { composer, conversationContent: transcript, conversationId: thread?.id ?? null, isTemporaryChat: thread?.temporary === true,
-      headline: thread?.temporary === true ? "临时聊天" : chatHomeHeadline(thread?.id ?? "new"), busy }),
+    jsx(ui.Home, { composer, conversationContent: transcript, conversationId: thread?.id ?? null, isTemporaryChat: thread?.temporary === true && !sideMode,
+      headline: thread?.temporary === true ? "临时聊天" : chatHomeHeadline(session.entryId), busy,
+      // Original side chat empty state (localConversation.sideChat.empty.*).
+      ...(sideMode ? { hero: jsxs("div", { className: "flex flex-col items-center gap-1 px-panel text-center", "data-chatnpd-side-chat-empty": true, children: [
+        jsx("div", { className: "text-base font-semibold text-token-foreground", children: "侧边聊天" }),
+        jsx("div", { className: "text-sm text-token-description-foreground", children: "侧边聊天是临时聊天，关闭应用后会消失。" })] }) } : {}) }),
   ] });
 }
 

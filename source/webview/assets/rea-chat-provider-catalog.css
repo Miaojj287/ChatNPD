@@ -115,3 +115,6 @@
 .rea-model-remote-row[data-imported=true]{cursor:default;opacity:.6}
 .rea-model-remote-label{flex:1}
 .rea-model-remote-badge{flex-shrink:0;font-size:.6875rem;color:var(--color-text-secondary)}
+/* Service-declared capability line (capability autodetect step 1); Badge is the original component. */
+.rea-model-declared{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;min-width:0}
+.rea-model-declared .rea-model-hint{margin-inline-end:0}

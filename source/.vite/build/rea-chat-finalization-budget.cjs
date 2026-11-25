@@ -71,14 +71,14 @@ function finalAnswerRequest(body, wireApi, options) {
 // result carries a gentle "you have enough, answer now" note; beyond the hard
 // count further calls are returned as not-executed errors. Saved observations
 // are unchanged. An explicit list of user-named sources raises the read cap.
-const FETCH_LIMITS = Object.freeze({ read_webpage: Object.freeze({ soft: 8, hard: 12 }), web_search: Object.freeze({ soft: 6, hard: 10 }) });
+const FETCH_LIMITS = Object.freeze({ read_webpage: Object.freeze({ soft: 12, hard: 18 }), web_search: Object.freeze({ soft: 8, hard: 12 }) });
 // Read-only public fetch tools that may run concurrently within one round.
 const PARALLEL_FETCH_TOOLS = new Set(["read_webpage", "web_search"]);
 const PARALLEL_FETCH_LIMIT = 4;
 function createFetchBudget({ explicitSources = 0, prior = [] } = {}) {
   const counts = { read_webpage: 0, web_search: 0 };
   if (Array.isArray(prior)) for (const observation of prior)
-    if (observation && Object.hasOwn(counts, observation.tool) && observation.result?.notExecuted !== true) counts[observation.tool]++;
+    if (observation && Object.hasOwn(counts, observation.tool) && observation.result?.notExecuted !== true && observation.isError !== true) counts[observation.tool]++;
   const extra = Number.isSafeInteger(explicitSources) && explicitSources > 0 ? explicitSources : 0;
   return build(counts, extra);
 }
@@ -89,6 +89,9 @@ function build(counts, extra) {
     tracked: name => Object.hasOwn(counts, name),
     counts: () => ({ ...counts }),
     fork: () => build({ ...counts }, extra),
+    // A failed fetch (oversized page, 403, DNS) produced no source; it must not
+    // consume the budget that the model needs to open an alternative source.
+    release(name) { if (Object.hasOwn(counts, name) && counts[name] > 0) counts[name]--; },
     admit(name) {
       if (!Object.hasOwn(counts, name)) return { allowed: true, note: null };
       if (counts[name] >= hard(name)) return { allowed: false, note: null, result: { ok: false, status: "error", code: "FETCH_BUDGET_REACHED", error: "FETCH_BUDGET_REACHED", notExecuted: true,
@@ -96,7 +99,7 @@ function build(counts, extra) {
       counts[name]++;
       const reads = counts.read_webpage, searches = counts.web_search;
       const note = counts[name] >= soft(name)
-        ? `Fetch budget: ${reads} webpage reads and ${searches} searches used in this reply. You very likely have enough; write the answer now from the sources already returned. Only if a specific requested part still has no source at all, make at most one more targeted lookup. Do not reread pages already returned.`
+        ? `Fetch budget: ${reads} successful webpage reads and ${searches} searches used in this reply (limits ${hard("read_webpage")}/${hard("web_search")}). If every compared item already has a read source, write the answer now from the sources returned. If a requested item still has no source at all, continue with targeted lookups of different sites within the remaining budget. Do not reread pages already returned.`
         : null;
       return { allowed: true, note };
     },

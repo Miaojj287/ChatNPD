@@ -34,7 +34,7 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
   function useList() {
     const api = globalThis.electronBridge?.reaPlugins;
     const [data, setData] = React.useState(null), [error, setError] = React.useState("");
-    const refresh = React.useCallback(async (force = false) => { try { if (!api?.list) throw Error("插件服务尚未加载"); const next = await api.list(force ? { force: true } : undefined); setData(next); setError(""); return next; } catch (error) { setError(error.message || "无法读取插件"); } }, [api]);
+    const refresh = React.useCallback(async (force = false) => { try { if (!api?.list) throw Error("插件服务尚未加载"); const next = await api.list(force ? { force: true } : undefined); setData(next); setError(""); return next; } catch (error) { setError(String(error?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "无法读取插件"); } }, [api]);
     React.useEffect(() => { void refresh(); const update = () => void refresh(); globalThis.addEventListener("chatnpd-plugins-changed", update); return () => globalThis.removeEventListener("chatnpd-plugins-changed", update); }, [refresh]);
     return { api, data, error, refresh, setError };
   }
@@ -47,7 +47,7 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
     const isCli = item?.kind === "cli" || !item, isNew = !item;
     const needsAuthorization = isRuntimeMcpAuthorizationTarget(detail ?? item);
     React.useEffect(() => { let active = true; if (!item) return; api.read({ id: item.id }).then(value => { if (active) { setDetail(value); setName(value.displayName ?? value.name); setCommand(value.command ?? ""); setCwd(value.cwd ?? ""); setArgs(JSON.stringify(value.args ?? [], null, 2)); setEnabled(value.enabled); } }).catch(error => { if (active) setError(error.message); }); return () => { active = false; }; }, [api, item?.id]);
-    const run = async action => { setBusy(true); setError(""); try { await action(); } catch (error) { setError(error.message || "操作失败"); } finally { setBusy(false); } };
+    const run = async action => { setBusy(true); setError(""); try { await action(); } catch (error) { setError(String(error?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "操作失败"); } finally { setBusy(false); } };
     const authorize = async () => {
       if (busy || authorizationAttempt.current) return;
       const attempt = {}; authorizationAttempt.current = attempt; setBusy(true); setError("");
@@ -60,7 +60,7 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
         if (!target) throw Error("连接状态已变化。请刷新工具目录后查看当前状态。")
         onOpenMcpAuthorization(target);
       } catch (failure) {
-        if (authorizationAttempt.current === attempt) setError(failure.message || "无法打开授权设置，请稍后重试。");
+        if (authorizationAttempt.current === attempt) setError(String(failure?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "无法打开授权设置，请稍后重试。");
       } finally {
         if (authorizationAttempt.current === attempt) { authorizationAttempt.current = null; setBusy(false); }
       }
@@ -128,7 +128,7 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
       : application.pendingCount > 0 ? `配置已应用，${application.pendingCount} 个工具连接尚未就绪。`
       : "工具连接配置已应用。" : null;
     const search = value => { const target = capabilityDestination(location, { mode: "plugins", section: kind, search: value }); navigate(target.to, { replace: true, state: target.state }); };
-    const toggle = async (item, enabled) => { setBusy(item.id); setError(""); try { await api.toggle({ id: item.id, enabled, expectedRevision: item.revision }); changed(); await refresh(); } catch (error) { setError(error.message); } finally { setBusy(null); } };
+    const toggle = async (item, enabled) => { setBusy(item.id); setError(""); try { await api.toggle({ id: item.id, enabled, expectedRevision: item.revision }); changed(); await refresh(); } catch (error) { setError(String(error?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "开关未能保存，请重试"); } finally { setBusy(null); } };
     const apply = async () => {
       if (busy != null || !data?.needsApply) return;
       setBusy("apply"); setError(""); setApplied(null);
@@ -136,7 +136,7 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
         if (typeof api?.apply !== "function") throw Error("工作工具连接尚未就绪，请稍后重试");
         const next = await api.apply({ expectedRevision: data.revision });
         setApplied(next.application); changed(); await refresh();
-      } catch (error) { setError(error.message || "工具配置未能应用，请重试"); }
+      } catch (error) { setError(String(error?.message ?? "").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "") || "工具配置未能应用，请重试"); }
       finally { setBusy(null); }
     };
     return h("section", { className: "rea-plugins-workbench", "data-chatnpd-plugin-workbench": kind, "aria-label": label(kind) },
@@ -144,7 +144,7 @@ export function createPluginsWorkbench({ React = reactRuntime() } = {}) {
         data?.needsApply ? h("p", { role: "status", className: "mt-2 text-sm text-secondary" }, "配置已保存，应用更改后更新工作会话的工具连接。") : applicationMessage ? h("p", { role: "status", className: "mt-2 text-sm text-secondary" }, applicationMessage) : null),
         h("div", { className: "flex shrink-0 items-center gap-2" }, data?.needsApply ? h(Button, { color: "secondary", disabled: busy != null, onClick: apply }, busy === "apply" ? "应用中…" : "应用更改") : null,
           h(Button, { color: "ghost", size: "compact", uniform: true, disabled: busy != null, "aria-label": "刷新工具目录", onClick: async () => { const next = await refresh(true); if (next) changed(); } }, h(RefreshIcon, { className: "text-secondary" })),
-          kind === "cli" ? h(Button, { color: "secondary", disabled: busy != null, onClick: () => setSelected(null) }, "添加 CLI") : addMcp)),
+          kind === "cli" ? h(Button, { color: "secondary", disabled: busy != null || !data, onClick: () => setSelected(null) }, "添加 CLI") : addMcp)),
       h("div", { className: "rea-plugin-search" }, h("input", { type: "search", value: query, onChange: event => search(event.target.value), placeholder: `搜索${label(kind)}`, "aria-label": `搜索${label(kind)}`, className: "rounded-xl border border-default bg-surface px-3 py-2 text-sm text-default" })),
       error ? h("p", { role: "alert", className: "text-sm text-danger" }, error) : null,
       data?.runtimeCatalogState === "unavailable" ? h("p", { className: "mb-4 text-sm text-secondary", role: "status" }, "应用工具目录暂不可用，已保存的连接仍可管理。稍后可刷新目录。") : null,

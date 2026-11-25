@@ -61,7 +61,7 @@ export function useBrowserProfileRouteSnapshot(route) {
   return R.useSyncExternalStore(subscribe,read,read);
 }
 
-export async function routeBrowserProfileNavigation(route,url,navigateOriginal,notifyError,onHandled) {
+export async function routeBrowserProfileNavigation(route,url,navigateOriginal,notifyError) {
   if (url === "") return await navigateOriginal();
   if (!validRoute(route) || typeof bridge()?.navigate !== "function") {
     const message="浏览账号导航尚未就绪，请重新打开 ChatNPD。";
@@ -78,23 +78,6 @@ export async function routeBrowserProfileNavigation(route,url,navigateOriginal,n
   try {
     const result=await bridge().navigate({route:{...route},url});
     const snapshot=result?.snapshot??result;
-    const opened=result?.opened;
-    if(opened?.schema==="ChatNPDChromeOpened.v1") {
-      const selected=snapshot?.selectedTabProfileId??snapshot?.selectedProfileId;
-      if(result?.handled!==true || opened.handled!==true || opened.backendKind!=="official-chrome" ||
-        opened.surfacePurpose!=="browse" || !["chrome-page-ready","chrome-operation-pending"].includes(opened.status) ||
-        opened.route?.conversationId!==route.conversationId || opened.route?.browserTabId!==route.browserTabId ||
-        snapshot?.tabRoute?.conversationId!==route.conversationId || snapshot?.tabRoute?.browserTabId!==route.browserTabId ||
-        opened.profileId!==selected || snapshot?.selectedTabBackendKind!=="official-chrome" ||
-        snapshot.officialChromePage && (snapshot.officialChromePage.role!=="page" || snapshot.officialChromePage.surfacePurpose!=="browse" ||
-          snapshot.officialChromePage.profileId!==selected || snapshot.officialChromePage.route?.conversationId!==route.conversationId ||
-          snapshot.officialChromePage.route?.browserTabId!==route.browserTabId))
-        throw Error("网页回复的资料或标签归属尚未确认。");
-      publish(route,snapshot,null);
-      // Main already restored the ordinary target and accepted this address.
-      // Only finish local editing; never dispatch a second native navigation.
-      return typeof onHandled==="function" ? await onHandled({route,url,snapshot}) : "accepted";
-    }
     if (result?.handled !== false) throw Error("此资料尚未准备好内置网页，当前网页保留。");
     publish(route,snapshot,null);
     return await navigateOriginal();

@@ -80,7 +80,9 @@ export function readChatRouteState(location) {
 export function describeChatRoute(location) {
   const saved = readChatRouteState(location);
   if (hasExplicitWorkTarget(location)) return saved?.kind === "work" ? saved : { version: 1, kind: "work", id: null, entryId: `work-project:${location.key}` };
-  const state = saved ?? { version: 1, kind: currentMode(), id: currentMode() === "chat" ? activeLocalChatId() : null, entryId: `legacy:${location?.key ?? "initial"}` };
+  // A plain "/" (launch, the rail's 首页) opens the home like the original,
+  // not the last chat: it shows the mode toggle and the home composer.
+  const state = saved ?? { version: 1, kind: currentMode(), id: null, entryId: `legacy:${location?.key ?? "initial"}`, ...(currentMode() === "chat" ? { fresh: true } : {}) };
   const checkpoint = routeCheckpoints.get(state.entryId);
   return state.kind === "chat" && checkpoint?.kind === "chat" && (checkpoint.id == null || validId(checkpoint.id)) ? { ...state, id: checkpoint.id } : state;
 }
@@ -166,8 +168,10 @@ export async function selectMode(value) {
           return true;
         }
         if (!startFreshWork) throw Error("新工作会话尚未就绪，请回到首页后重试。");
-        // F4a clears the original selected project and allocates a fresh
-        // draft controller, so the old Work route and editor stay separate.
+        // F4a allocates a fresh draft controller, so the old Work route and
+        // editor stay separate. No activeProject is passed: null would clear
+        // and persist an empty selected project (Work home showed "选择项目"
+        // after launching into Chat); the remembered project is kept.
         startFreshWork(binding.session);
         return true;
       } catch (error) { reportNavigationFailure(error); return false; }
@@ -183,7 +187,10 @@ export async function selectMode(value) {
       return true;
     }
     const checkpoint = lastRoutes.get(value), session = { version: 1, kind: value, id: value === "chat" ? checkpoint?.session.id ?? activeLocalChatId() : null, entryId: entryId() };
-    binding.navigate("/", { state: withSession(checkpoint?.state ?? binding.location.state, session) });
+    // Chat has no project; a Work project in the carried state would make the
+    // route resolve back to Work and the toggle appear to do nothing.
+    const state = checkpoint?.state ?? (value === "chat" ? { ...binding.location.state, project: null, chatGptProjectId: null } : binding.location.state);
+    binding.navigate("/", { state: withSession(state, session) });
     return true;
   }
   try { await saveRegisteredChatDrafts(); if (request !== modeSwitchRequest) return false; mode = value; try { localStorage.setItem(modeKey, mode); } catch {} generation++; publish(); return true; }
@@ -193,6 +200,10 @@ export async function openLocalChat(id, navigate = routeBinding?.navigate, { foc
   if (!validId(id)) throw Error("会话标识无效。");
   if (!nativeEditTransitionAllowed()) return false;
   if (!navigate) throw Error("会话导航尚未就绪，请回到首页后重试。");
+  // Reopening the chat already on screen keeps its page; a new entry would
+  // remount the surface, reread the transcript and lose scroll position.
+  const current = routeBinding?.session;
+  if (current?.kind === "chat" && current.id === id && !fresh && focusMessageId == null) return true;
   navigate("/", { state: { chatGptProjectId: null, project: null, sidebarThreadLocationId: "chats", chatnpdSession: { version: 1, kind: "chat", id, entryId: entryId(), ...(fresh ? { fresh: true } : {}),
     ...(typeof focusMessageId === "string" && focusMessageId.length <= 512 ? { focusMessageId,
       ...(Number.isSafeInteger(previewRevision) && previewRevision >= 0 ? { previewRevision } : {}),

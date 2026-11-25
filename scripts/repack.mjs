@@ -82,13 +82,6 @@ try {
     originalRuntime = true;
   }
   if (originalRuntime && !originalRuntimePreparation) await verifyOriginalMainExecutable(app);
-  const dictationSource = path.join(source, "native/rea-local-dictation");
-  const dictationBuild = JSON.parse(await readFile(path.join(dictationSource, "native-build.json"), "utf8"));
-  const dictationBinary = path.join(dictationSource, "REA Local Dictation");
-  assert.equal(await digest(path.join(dictationSource, "main.swift")), dictationBuild.sourceSha256,
-    "Rebuild the native dictation helper after changing its Swift source");
-  assert.equal(await digest(dictationBinary), dictationBuild.binarySha256,
-    "Native dictation helper differs from its recorded source build");
   const channelCryptoSource = path.join(source, "native/rea-channel-crypto");
   const channelCryptoBuild = JSON.parse(await readFile(path.join(channelCryptoSource, "native-build.json"), "utf8"));
   const channelCryptoBinary = path.join(channelCryptoSource, channelCryptoBuild.binary);
@@ -295,11 +288,8 @@ try {
   }
   // Stage within the destination filesystem before replacing the live archive.
   await assertDesktopStopped();
-  const dictationTarget = path.join(resources, "native/REA Local Dictation.app/Contents/MacOS/REA Local Dictation");
-  assert.ok((await stat(dictationTarget)).isFile(), "The existing dictation helper is missing");
-  await cp(dictationBinary, dictationTarget);
-  await chmod(dictationTarget, 0o755);
-  assert.equal(await digest(dictationTarget), dictationBuild.binarySha256);
+  // Voice input was removed (2026-11-21): no local dictation helper ships.
+  await rm(path.join(resources, "native/REA Local Dictation.app"), { recursive: true, force: true });
   const channelCryptoTarget = path.join(resources, "native/rea-channel-crypto/REA Channel Crypto");
   await mkdir(path.dirname(channelCryptoTarget), { recursive: true, mode: 0o755 });
   await cp(channelCryptoBinary, channelCryptoTarget);
@@ -400,7 +390,6 @@ try {
     mobileAdapterSha256: await digest(path.join(mobileRoot, "bridge_v18_compat.py")),
     mobileChatHistoryAdapterSha256: chatHistoryAdapterSha256,
     iconSha256: await digest(path.join(resources, "ChatNPD.icns")),
-    dictationHelperSha256: await digest(dictationTarget),
     channelCryptoHelperSha256: await digest(channelCryptoTarget),
     downloadFileIconHelperSha256: await digest(fileIconTarget),
     safeStorageHelperSha256: await digest(safeStorageTarget),
@@ -414,6 +403,7 @@ try {
       frameworkSha256: await digest(path.join(app, "Contents/Frameworks/Codex Framework.framework/Codex Framework")),
       launcherSha256: await digest(path.join(app, "Contents/MacOS/ChatNPD")), entryAlignment: runtimeEntryAlignment, integrity: originalIntegrity } } : {}),
   });
+  delete manifest.dictationHelperSha256;
   await writeFile(path.join(root, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   console.log(JSON.stringify({ status: "packaged-and-signed", app, asarSha256,
     mobilePresentationInstalled: !desktopOnly, guiRestarted: false }));

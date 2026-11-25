@@ -33,8 +33,6 @@ for (const [file, expected] of [
   [path.join(resources, "rea-mobile-remote/bridge_v18_compat.py"), manifest.mobileAdapterSha256],
   ...(manifest.mobileChatHistoryAdapterSha256 ? [[path.join(resources, "rea-mobile-remote/bridge_chat_history.py"), manifest.mobileChatHistoryAdapterSha256]] : []),
   [path.join(resources, "ChatNPD.icns"), manifest.iconSha256],
-  [path.join(resources, "native/REA Local Dictation.app/Contents/MacOS/REA Local Dictation"),
-    manifest.dictationHelperSha256],
   ...(manifest.channelCryptoHelperSha256 ? [[path.join(resources, "native/rea-channel-crypto/REA Channel Crypto"), manifest.channelCryptoHelperSha256]] : []),
   ...(manifest.chromeProfileHelperSha256 ? [[path.join(resources,"native/rea-browser-google-chrome/ChatNPD Chrome Profile"),manifest.chromeProfileHelperSha256]] : []),
 ]) {

@@ -48,8 +48,6 @@ const __reaOwlAppFallbacks = {
 for (const [name, fallback] of Object.entries(__reaOwlAppFallbacks)) {
   if (typeof __reaElectron.app[name] !== "function") __reaElectron.app[name] = fallback;
 }
-const __reaBrowserAccountPagePolicy = require("./rea-browser-account-policy.cjs").installNativeBrowserAccountPolicy(__reaElectron);
-require("./rea-native-lifetime.cjs").ownCleanup(() => __reaBrowserAccountPagePolicy.dispose());
 const __reaPatchOwlModules = () => {
   const moduleFallbacks = [
     ["BrowserWindow", "isAlwaysOnTopSupported", () => require("./rea-stock-desktop-capabilities.cjs").supportsAlwaysOnTop(__reaElectron)],

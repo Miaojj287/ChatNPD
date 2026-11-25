@@ -398,10 +398,11 @@ function toolChoiceSupport(settings, body = null) {
 function discoveredProtocolCapabilities(row, wireApi) {
   if (!record(row) || !WIRES.includes(wireApi)) return null;
   const result = { version: 1 }, aliases = {
-    functionCalling: [row.supports_tools, row.supportsTools, row.supports_function_calling, row.capabilities?.function_calling?.supported, row.capabilities?.tools?.supported],
+    // features.* is the Volcengine Ark (Doubao) /models spelling.
+    functionCalling: [row.supports_tools, row.supportsTools, row.supports_function_calling, row.capabilities?.function_calling?.supported, row.capabilities?.tools?.supported, row.features?.tools?.function_calling],
     strictFunctionCalling: [row.capabilities?.strict_function_calling?.supported],
     parallelToolCalls: [row.capabilities?.parallel_tool_calls?.supported],
-    jsonSchema: [row.capabilities?.structured_outputs?.supported],
+    jsonSchema: [row.capabilities?.structured_outputs?.supported, row.features?.structured_outputs?.json_schema],
   };
   for (const [key, candidates] of Object.entries(aliases)) {
     const values = candidates.filter(value => typeof value === "boolean");

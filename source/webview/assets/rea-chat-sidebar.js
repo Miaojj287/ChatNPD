@@ -53,16 +53,33 @@ export async function rememberChatPinnedOrder(nextKeys, previousKeys, saveNative
   write(pinnedOrderKey, JSON.stringify([...next, ...hidden]));
   return true;
 }
+// The last chat list is kept locally so the sidebar shows Chat recents in the
+// first frame at launch instead of reflowing once the list IPC returns.
+const recentCacheKey = "chatnpd-chat-recents-cache-v1";
+let recentCache = null;
+function cachedRecents() {
+  if (recentCache) return recentCache;
+  try { const value = JSON.parse(localStorage.getItem(recentCacheKey) ?? "null"); if (Array.isArray(value)) recentCache = value; } catch {}
+  return recentCache ?? [];
+}
+function rememberRecents(value) {
+  recentCache = value;
+  try { localStorage.setItem(recentCacheKey, JSON.stringify(value.map(thread => typeof thread?.draft === "string" && thread.draft.length > 200 ? { ...thread, draft: thread.draft.slice(0, 200) } : thread))); } catch {}
+}
+export function cachedChatMessageCount(id) {
+  const row = cachedRecents().find(thread => thread?.id === id);
+  return Number.isFinite(row?.messageCount) ? row.messageCount : null;
+}
 export function useChatRecentHistory(React, enabled = true) {
   React.useSyncExternalStore(subscribeChatSidebar, chatSidebarSnapshot, chatSidebarSnapshot);
   const api = globalThis.electronBridge?.reaChat;
-  const [threads, setThreads] = React.useState([]), [error, setError] = React.useState("");
+  const [threads, setThreads] = React.useState(cachedRecents), [error, setError] = React.useState("");
   React.useEffect(() => {
     if (!api || !enabled) return;
     let disposed = false, request = 0;
     async function refresh() {
       const version = ++request;
-      try { const value = await api.list(); if (!disposed && version === request) { setThreads(value); setError(""); } }
+      try { const value = await api.list(); if (!disposed && version === request) { rememberRecents(value); setThreads(value); setError(""); } }
       catch { if (!disposed && version === request) setError("聊天历史暂时无法读取，请重试。"); }
     }
     void refresh();

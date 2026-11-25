@@ -1,8 +1,13 @@
 "use strict";
 const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 const ANTHROPIC_EFFORTS = ["low", "medium", "high", "max"];
+const GEMINI_MODEL = /^(?:models\/|google\/)?gemini-/i;
 function normalizeModelReasoning(row, previous, wireApi) {
-  const preset = /^gpt-6\.1-sol(?:-\d{4}-\d{2}-\d{2})?$/.test(row.model ?? "") ? ["low", "medium", "high", "xhigh", "max"] : [];
+  // Gemini (OpenAI-compatible reasoning_effort): every Gemini 2.5/3/4 model
+  // accepts low/medium/high; xhigh is gemini-4-hydrogen only and is refused
+  // elsewhere, minimal maps to low on Gemini 4. Unset sends the model default.
+  const preset = /^gpt-6\.1-sol(?:-\d{4}-\d{2}-\d{2})?$/.test(row.model ?? "") ? ["low", "medium", "high", "xhigh", "max"]
+    : GEMINI_MODEL.test(row.model ?? "") ? ["low", "medium", "high"] : [];
   const efforts = row.reasoningEfforts ?? previous?.reasoningEfforts ?? preset;
   const allowed = wireApi === "anthropic-messages" ? ANTHROPIC_EFFORTS : REASONING_EFFORTS;
   if (!Array.isArray(efforts) || efforts.length > allowed.length || efforts.some(value => !allowed.includes(value)) || new Set(efforts).size !== efforts.length) throw Error("推理档位无效，请选择当前协议支持的档位");
@@ -13,7 +18,7 @@ function normalizeModelReasoning(row, previous, wireApi) {
 }
 function modelReasoningFields(model, configured = {}, wireApi) {
   const data = normalizeModelReasoning({ ...configured, model }, null, wireApi);
-  return { default_reasoning_level: data.defaultReasoningEffort ?? "medium",
+  return { default_reasoning_level: data.reasoningEfforts.length > 0 ? (data.defaultReasoningEffort ?? "medium") : null,
     supported_reasoning_levels: data.reasoningEfforts.map(effort => ({ effort, description: `${effort} reasoning effort` })),
     supports_reasoning_effort_updates: data.reasoningEfforts.length > 0 };
 }

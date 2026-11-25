@@ -10,7 +10,7 @@
       "targetMetadata": "codex-cli/CodexCLI.app/Contents/Info.plist",
       "metadataSha256": "c40b0e6b87b94ef5a232ab8312678c5db2156428f57c3f3d6c32525373be7f59",
       "targetExecutable": "codex-cli/CodexCLI.app/Contents/MacOS/codex",
-      "executableSha256": "a636331ed87605efc4cf84028ac2884a75363f9d10ead63cffb57ea0016d486e",
+      "executableSha256": "3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b",
       "bundleIdentifier": "com.openai.codex.cli",
       "changedOnlyNameFields": [
         "CFBundleDisplayName",
@@ -21,9 +21,9 @@
       "sourceMetadata": "ComputerUse.Info.plist",
       "targetBundle": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app",
       "targetMetadata": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/Info.plist",
-      "metadataSha256": "afdcd423645523a82fd4edad76ad8c79486e4aab7e3f83af9a953c69e3c824c0",
+      "metadataSha256": "2da95f9af2c2d4945c57a94378cee0f2c52664f3ed7f89ae2f3d04a3972d9cbb",
       "targetExecutable": "cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService",
-      "executableSha256": "469500545c940ecb20541d71a979461ea6bd22e92b513a87fa57eab90cd1061a",
+      "executableSha256": "8932666902823e01a5555b96ce6b50787c7aab8b5b1085f05b1660304a4652a8",
       "bundleIdentifier": "com.openai.sky.CUAService",
       "changedOnlyNameFields": [
         "CFBundleDisplayName",

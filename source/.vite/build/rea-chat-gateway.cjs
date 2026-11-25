@@ -9,6 +9,7 @@ const { createCompatibleContinuationStore, assertNoLocalCompatibleContext, local
 const { adaptModelProtocolRequest } = require("./rea-chat-model-protocol-capabilities.cjs");
 const { modelApiEndpoint, modelApiAuthHeaders } = require("./rea-model-api-request.cjs");
 const { applyModelOutputBudget, resolveOutputTokenParameter } = require("./rea-chat-request-output-budget.cjs");
+const { adaptToolSchemasForModel } = require("./rea-tool-schema-cycles.cjs");
 
 function gatewayPort(home) {
   const digest = createHash("sha256").update(home).digest();
@@ -138,12 +139,43 @@ function toChatRequest(request, definitions, { toolOutputProtocol = "openai-chat
   const toolImages = [];
   // History identities do not expand the declarations available for new calls.
   const historicalAliases = new Map(definitions.byAlias);
+  // Chat Completions requires every tool message to follow its assistant
+  // tool_calls message before any other role. Codex may record a developer
+  // notice (e.g. image_resize_notice) between parallel tool outputs, so such
+  // messages wait until the batch is complete; a result that never appears is
+  // answered with a placeholder instead of rejecting the whole request.
+  const outputIndex = new Map();
+  for (const [index, entry] of input.entries()) {
+    if ((entry?.type === "function_call_output" || entry?.type === "custom_tool_call_output") &&
+        typeof entry.call_id === "string" && !outputIndex.has(entry.call_id)) outputIndex.set(entry.call_id, index);
+  }
+  let batch = null;
+  const deferredMessages = [];
   const flushCalls = () => {
-    if (pendingCalls.length > 0) messages.push({ role: "assistant", tool_calls: pendingCalls.splice(0) });
+    if (pendingCalls.length === 0) return;
+    const message = { role: "assistant", tool_calls: pendingCalls.splice(0) };
+    messages.push(message);
+    batch = { message, ids: message.tool_calls.map(call => call.id), outputs: 0 };
+  };
+  const unresolvedCalls = () => batch ? batch.ids.filter(id => !callIds.get(id)?.hasOutput) : [];
+  const closeBatch = () => {
+    for (const id of unresolvedCalls()) {
+      const call = callIds.get(id);
+      call.hasOutput = true; call.placeholder = true;
+      messages.push({ role: "tool", tool_call_id: id, content: "(No result was recorded for this tool call.)" });
+    }
+    batch = null;
+    flushToolImages();
+    messages.push(...deferredMessages.splice(0));
+  };
+  const pushMessage = (index, message) => {
+    flushCalls();
+    if (unresolvedCalls().some(id => (outputIndex.get(id) ?? -1) > index)) { deferredMessages.push(message); return; }
+    closeBatch();
+    messages.push(message);
   };
   const flushToolImages = () => {
     if (!toolImages.length) return;
-    if ([...callIds.values()].some(call => !call.hasOutput)) throw Error("Tool images require all matching tool results before the next message");
     const ids = [...new Set(toolImages.map(image => image.callId))];
     // Chat Completions tool messages allow only text. This model-request-only
     // user carrier keeps actual images after the entire matched tool batch;
@@ -155,7 +187,7 @@ function toChatRequest(request, definitions, { toolOutputProtocol = "openai-chat
   for (const [inputIndex, item] of input.entries()) {
     const restored = privateInput.restore.get(inputIndex);
     if (restored) {
-      flushCalls(); flushToolImages();
+      flushCalls(); closeBatch();
       for (const call of restored.output.filter(value => ["function_call", "custom_tool_call"].includes(value.type))) {
         if (callIds.has(call.call_id)) throw Error("Duplicate original compatible tool call");
         const custom = call.type === "custom_tool_call", namespace = call.namespace ?? null, alias = nameForTool(namespace, call.name), identity = historicalAliases.get(alias);
@@ -163,24 +195,27 @@ function toChatRequest(request, definitions, { toolOutputProtocol = "openai-chat
         historicalAliases.set(alias, { namespace, name: call.name, custom }); callIds.set(call.call_id, { custom, hasOutput: false });
       }
       const assistant = JSON.parse(JSON.stringify(restored.assistant));
-      messages.push(restored.protocol === "anthropic-messages" ? { role: "assistant", content: null, __reaCompatibleAnthropicContent: assistant.content } : assistant);
+      const restoredMessage = restored.protocol === "anthropic-messages" ? { role: "assistant", content: null, __reaCompatibleAnthropicContent: assistant.content } : assistant;
+      messages.push(restoredMessage);
+      const restoredIds = restored.output.filter(value => ["function_call", "custom_tool_call"].includes(value.type)).map(call => call.call_id);
+      if (restoredIds.length) batch = { message: restoredMessage, ids: restoredIds, outputs: 0 };
       continue;
     }
     if (privateInput.skip.has(inputIndex)) continue;
     if (item?.type === "message") {
-      flushCalls();
-      flushToolImages();
       if (!["system", "developer", "user", "assistant"].includes(item.role)) {
         throw Error("Unsupported Responses message role");
       }
       const role = item.role === "developer" ? "system" : item.role;
-      messages.push({ role, content: messageContent(item.content) });
+      pushMessage(inputIndex, { role, content: messageContent(item.content) });
     } else if (item?.type === "agent_message") {
-      flushCalls();
-      flushToolImages();
-      messages.push({ role: "user", content: agentMessageContent(item) });
+      pushMessage(inputIndex, { role: "user", content: agentMessageContent(item) });
     } else if (item?.type === "function_call" || item?.type === "custom_tool_call") {
-      flushToolImages();
+      // A call recorded after a deferred notice but before any result joins
+      // the same assistant tool_calls message; after results it starts anew.
+      const joinBatch = pendingCalls.length === 0 && batch?.outputs === 0 && !batch.message.__reaCompatibleAnthropicContent &&
+        batch.message === messages.at(-1) && unresolvedCalls().length === batch.ids.length;
+      if (!joinBatch && pendingCalls.length === 0) closeBatch();
       const custom = item.type === "custom_tool_call";
       if (typeof item.name !== "string" || item.name.length === 0 ||
           item.namespace != null && (typeof item.namespace !== "string" || item.namespace.length === 0) ||
@@ -199,12 +234,15 @@ function toChatRequest(request, definitions, { toolOutputProtocol = "openai-chat
       }
       // 原Native function_call.arguments是字符串；参数错误结果也要保原字符串回交。
       // 此历史转换不执行工具，custom外壳仍保持上面的唯一input约束。
-      pendingCalls.push({ id: item.call_id, type: "function",
-        function: { name: alias, arguments: argumentsText } });
+      const chatCall = { id: item.call_id, type: "function",
+        function: { name: alias, arguments: argumentsText } };
+      if (joinBatch) { batch.message.tool_calls.push(chatCall); batch.ids.push(item.call_id); }
+      else pendingCalls.push(chatCall);
       callIds.set(item.call_id, { custom, hasOutput: false });
     } else if (item?.type === "function_call_output" || item?.type === "custom_tool_call_output") {
       flushCalls();
       const call = callIds.get(item.call_id);
+      if (call?.placeholder) continue;
       if (typeof item.call_id !== "string" || !call || call.hasOutput ||
           call.custom !== (item.type === "custom_tool_call_output")) {
         throw Error("Tool result lacks its unique matching prior call");
@@ -213,6 +251,10 @@ function toChatRequest(request, definitions, { toolOutputProtocol = "openai-chat
       const { content, images } = toolResultContent(item.output, { protocol: toolOutputProtocol, callId: item.call_id });
       messages.push({ role: "tool", tool_call_id: item.call_id, content });
       toolImages.push(...images.map(block => ({ callId: item.call_id, block })));
+      if (batch?.ids.includes(item.call_id)) {
+        batch.outputs += 1;
+        if (unresolvedCalls().length === 0) closeBatch();
+      }
     } else if (item?.type === "reasoning") {
       // Reasoning carries no conversational content for this protocol: empty
       // placeholders, public summaries, and another provider's encrypted
@@ -222,10 +264,7 @@ function toChatRequest(request, definitions, { toolOutputProtocol = "openai-chat
     }
   }
   flushCalls();
-  if ([...callIds.values()].some(call => !call.hasOutput)) {
-    throw Error("Responses history contains a tool call without its result");
-  }
-  flushToolImages();
+  closeBatch();
   const result = { model: request.model, messages: toolOutputProtocol === "openai-chat-completions"
     ? require("./rea-work-request-history.cjs").normalizeCompatibleWorkHistory(messages,{wireApi:toolOutputProtocol}) : messages, stream: true };
   if (request.reasoning?.effort != null) {
@@ -347,10 +386,31 @@ async function relayResponses(response, body, model) {
   response.end("data: [DONE]\n\n");
 }
 
-function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseUrl, model, token, readKey, adapter, resolveRequest, fetchImpl = fetch, fetchModel = null }) {
+// Shown to a compatible Chat Completions model after its stream was closed
+// by the provider following a long silent period (see SILENT_CUTOFF_MS).
+const LARGE_OUTPUT_HINT = "Output-size constraint for this model connection: the model service closes a response when no output has been streamed for about two to three minutes, and tool-call arguments are delivered only once they are complete. A previous attempt in this conversation was cut off this way while generating, and its output was lost. Keep the arguments of every single tool call under roughly 3,000 tokens (about 8,000 characters). Write large files or documents in several sequential parts: create the file or document with the first section, then append or insert the remaining sections in later tool calls (for example one chapter per call). Do not regenerate parts that were already written successfully, and do not restate your plan before acting.";
+const STREAM_TIMEOUT_TEXT = /stream[\s_-]*time[\s_-]*out/i;
+function withLargeOutputHint(chatRequest) {
+  if (!Array.isArray(chatRequest?.messages)) return chatRequest;
+  const messages = [...chatRequest.messages];
+  if (messages[0]?.role === "system" && typeof messages[0].content === "string") messages[0] = { ...messages[0], content: `${messages[0].content}\n\n${LARGE_OUTPUT_HINT}` };
+  else messages.unshift({ role: "system", content: LARGE_OUTPUT_HINT });
+  return { ...chatRequest, messages };
+}
+
+function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseUrl, model, token, readKey, adapter, resolveRequest, fetchImpl = fetch, fetchModel = null, silentCutoffMs = null }) {
   if (fetchModel != null && typeof fetchModel !== "function") throw TypeError("Compatible Work model fetch callback must be a function");
   if (compatibleProtectionFactory != null && typeof compatibleProtectionFactory !== "function") throw TypeError("Compatible Work protection factory must be a function");
   let compatibleStore = null, compatibleKeys = null, compatibleLoading = null, closing = false;
+  // Per conversation (prompt_cache_key): whether the large-output hint is on
+  // and how many silent cutoffs happened since the last completed response.
+  const silentCutoffs = new Map();
+  const cutoffState = key => {
+    if (typeof key !== "string" || !key) return null;
+    let state = silentCutoffs.get(key);
+    if (!state) { state = { hinted: false, consecutive: 0 }; silentCutoffs.set(key, state); if (silentCutoffs.size > 500) silentCutoffs.delete(silentCutoffs.keys().next().value); }
+    return state;
+  };
   async function loadCompatibleStore(assertCurrent, input) {
     if (closing) throw Object.assign(Error("工作模型本地上下文服务已关闭"), { code: "WORK_COMPATIBLE_CONTEXT" });
     assertCurrent();
@@ -392,7 +452,7 @@ function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseU
     }
     const abort = new AbortController();
     response.on("close", () => { if (!response.writableEnded) abort.abort(); });
-    let phase = "request";
+    let phase = "request", cutoffKey = null;
     try {
       const chunks = [];
       let size = 0;
@@ -424,7 +484,7 @@ function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseU
         compatibleKeys?.check({ assertCurrent });
       };
       const compatibleContext = { store: localStore, target: selectedTarget, request: sourceRequest,
-        assertCurrent: wireApi === "responses" ? assertCurrent : assertCompatibleCurrent, signal: abort.signal };
+        assertCurrent: wireApi === "responses" ? assertCurrent : assertCompatibleCurrent, signal: abort.signal, ...(silentCutoffMs ? { silentCutoffMs } : {}) };
       const protocol = wireApi === "responses" ? {
         suffix: "responses", request: value => value, headers: key => key ? { authorization: `Bearer ${key}` } : {}, relay: relayResponses,
       } : wireApi === "anthropic-messages" ? require("./rea-work-compatible-anthropic.cjs").adapter : defaultProtocol;
@@ -436,14 +496,18 @@ function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseU
         assertNoLocalCompatibleContext(sourceRequest.input);
       }
       const definitions = wireApi === "responses" ? null : toolDefinitions(sourceRequest.tools);
-      const converted = protocol.request(sourceRequest, definitions, wireApi === "openai-chat-completions" ? { compatibleContext } : compatibleContext);
+      cutoffKey = wireApi === "openai-chat-completions" && typeof body.prompt_cache_key === "string" && body.prompt_cache_key ? body.prompt_cache_key : null;
+      const convertedRequest = protocol.request(sourceRequest, definitions, wireApi === "openai-chat-completions" ? { compatibleContext } : compatibleContext);
+      const converted = cutoffKey && silentCutoffs.get(cutoffKey)?.hinted ? withLargeOutputHint(convertedRequest) : convertedRequest;
       // When the exact target documents no parallel-control field (DeepSeek
       // official), adaptModelProtocolRequest omits parallel_tool_calls with a
       // diagnostic. sourceRequest stays unchanged in compatibleContext.request,
       // so an original single-call request (false) is still enforced locally
       // before any executable tool terminal reaches Native Work.
       const budgeted = selectedTarget.maxOutputTokens != null ? applyModelOutputBudget(selectedTarget, converted) : { body: converted };
-      const upstreamRequest = adaptModelProtocolRequest({ ...selectedTarget, reasoningEffort: sourceRequest.reasoning?.effort ?? null }, budgeted.body).body;
+      const adaptedRequest = adaptModelProtocolRequest({ ...selectedTarget, reasoningEffort: sourceRequest.reasoning?.effort ?? null }, budgeted.body).body;
+      // Gemini rejects looping $ref tool schemas (codex_app request_environment_input).
+      const upstreamRequest = wireApi === "openai-chat-completions" ? adaptToolSchemasForModel(selectedTarget, adaptedRequest).body : adaptedRequest;
       const key = target.key;
       const upstreamUrl = wireApi === "responses" ? target.baseUrl.replace(/\/+$/, "").endsWith(`/${protocol.suffix}`) ? target.baseUrl.replace(/\/+$/, "") : `${target.baseUrl.replace(/\/+$/, "")}/${protocol.suffix}`
         : modelApiEndpoint({ ...selectedTarget, baseUrl: target.baseUrl });
@@ -451,6 +515,7 @@ function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseU
       // Native Responses keeps its original Node transport. Only explicitly
       // compatible routes use the owner's isolated model/proxy transport.
       const fetchUpstream = wireApi === "responses" ? fetchImpl : fetchModel ?? fetchImpl;
+      const upstreamStartedAt = Date.now();
       const upstream = await fetchUpstream(upstreamUrl, {
         method: "POST", redirect: "error", signal: abort.signal,
         headers: { "content-type": "application/json",
@@ -460,6 +525,11 @@ function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseU
       if (!upstream.ok || !upstream.body ||
         !upstream.headers.get("content-type")?.includes("text/event-stream")) {
         const failure = await upstreamFailure(upstream);
+        // A relay that waited for the first output byte until its own limit
+        // answers 504 "stream timeout": the same silent cutoff as a closed stream.
+        if (cutoffKey && upstream.status === 504 && STREAM_TIMEOUT_TEXT.test(failure.error?.message ?? ""))
+          throw Object.assign(Error(`模型服务约${Math.round((Date.now() - upstreamStartedAt) / 1000)}秒没有开始输出，返回 HTTP 504 stream timeout`),
+            { code: "WORK_COMPATIBLE_SILENT_CUTOFF", upstreamStatus: 504 });
         response.writeHead(failure.status, { "content-type": "application/json" })
           .end(JSON.stringify({ error: failure.error }));
         return;
@@ -469,14 +539,31 @@ function createGateway({ home, compatibleProtectionFactory = null, upstreamBaseU
         for await (const chunk of upstream.body) { target.assertCurrent?.(); yield chunk; }
       }
       await protocol.relay(response, checkedStream(), body.model, definitions, compatibleContext);
+      if (cutoffKey && silentCutoffs.has(cutoffKey)) silentCutoffs.get(cutoffKey).consecutive = 0;
     } catch (error) {
       if (abort.signal.aborted) return;
       const failure = localFailure(phase, error);
+      if (error?.code === "WORK_COMPATIBLE_SILENT_CUTOFF") {
+        const state = cutoffState(cutoffKey);
+        if (state && state.consecutive >= 1) {
+          // The hinted retry was cut off too; another identical attempt would
+          // only wait several minutes again. invalid_prompt is not retried.
+          // HTTP 400 when no stream has started, so the client does not retry.
+          failure.status = 400;
+          failure.error = { type: "invalid_request_error", code: "invalid_prompt",
+            message: `${error.message}。已提示模型分段写入后仍被断开，已停止自动重试以免空等；可让模型把内容拆成更小的多次写入后继续、降低推理强度、压缩上下文，或换用其它模型。` };
+        } else {
+          if (state) { state.hinted = true; state.consecutive += 1; }
+          if (error.upstreamStatus === 504) failure.status = 504;
+          failure.error = { type: "server_error", code: error.code,
+            message: `${error.message}（多为上下文过长或一次生成过大的工具参数，如整份文档）。${state ? "已提示模型分段写入后重试。" : ""}` };
+        }
+      }
       if (phase === "request" && error?.name !== "ModelProtocolCapabilityError" && typeof error?.message === "string") {
         const detail = sanitizeProviderMessage(error.message);
         if (detail) failure.error = { ...failure.error, message: `本地模型网关无法转换此请求：${detail}。原请求未发送给模型服务。` };
       }
-      if (["WORK_COMPATIBLE_REQUEST", "WORK_COMPATIBLE_CONTEXT", "WORK_COMPATIBLE_KEY", "WORK_COMPATIBLE_HISTORY", "WORK_COMPATIBLE_STREAM", "WORK_COMPATIBLE_ANTHROPIC", "MALFORMED_TOOL_TRANSPORT", "UNSUPPORTED_TOOL_TRANSPORT", "MODEL_CONTINUATION_CHANGED", "MODEL_API_REQUEST"].includes(error?.code)
+      if (error?.code !== "WORK_COMPATIBLE_SILENT_CUTOFF" && ["WORK_COMPATIBLE_REQUEST", "WORK_COMPATIBLE_CONTEXT", "WORK_COMPATIBLE_KEY", "WORK_COMPATIBLE_HISTORY", "WORK_COMPATIBLE_STREAM", "WORK_COMPATIBLE_ANTHROPIC", "MALFORMED_TOOL_TRANSPORT", "UNSUPPORTED_TOOL_TRANSPORT", "MODEL_CONTINUATION_CHANGED", "MODEL_API_REQUEST"].includes(error?.code)
         || error?.name === "ModelProtocolCapabilityError") {
         failure.error = { ...failure.error, code: error.code, message: error.message };
       }

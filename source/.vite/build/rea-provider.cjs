@@ -261,6 +261,10 @@ function configToml(data, hasApiKey, previous = "") {
     'wire_api = "responses"',
     "requires_openai_auth = false",
     "supports_websockets = false",
+    // The local gateway already classifies provider timeouts; fewer identical
+    // reconnects keep a stalled model from waiting several minutes per attempt.
+    "request_max_retries = 1",
+    "stream_max_retries = 2",
     'env_key = "REA_MODEL_API_KEY"',
     providerEnd,
   ].join("\n");
@@ -461,7 +465,9 @@ async function save(input) {
   saveInProgress = true;
   try {
     recoverSaveJournal();
-    return await saveOne(input);
+    const saved = await saveOne(input);
+    require("./rea-work-engine-reload.cjs").catalogWritten(paths.catalog);
+    return saved;
   } finally { saveInProgress = false; }
 }
 async function test(input) {
@@ -582,6 +588,7 @@ function syncWorkModelConfiguration() {
   write(paths.catalog, nativeWorkCatalogJSON());
   projection.assertCurrent();
   write(paths.config, next);
+  require("./rea-work-engine-reload.cjs").catalogWritten(paths.catalog);
 }
 let sharedCatalogNetwork = null;
 sharedProviderCatalog = require("./rea-chat-provider-catalog.cjs").createChatProviderCatalog({ home,
@@ -683,4 +690,5 @@ catch { console.warn("[rea-plugins] plugin workbench unavailable"); }
 
 module.exports = { normalize, configToml, modelCatalog, loadSettings, save, test,
   getWorkResearchConfigOverrides,
+  workEngineStarting: () => require("./rea-work-engine-reload.cjs").engineStarting(paths.catalog),
   ...require("./rea-responses-runtime.cjs") };
