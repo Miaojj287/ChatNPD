@@ -134,8 +134,7 @@ function normalizeConnection(input, previous) {
   const name = checkedText(input.name, "连接名称", 80);
   let url;
   try { url = new URL(checkedText(input.baseUrl, "服务地址", 500)); } catch { throw Error("模型服务地址无效"); }
-  if (!protocolNames.includes(input.wireApi) || !["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
-      url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) throw Error("服务须使用 HTTPS；HTTP 仅允许本机，地址不能含账号或查询参数");
+  if (!protocolNames.includes(input.wireApi) || !["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw Error("服务地址须使用 HTTP 或 HTTPS，不能含账号、查询参数或片段");
   if (!Array.isArray(input.models) || input.models.length > MAX_MODELS) throw Error("每个连接最多包含 32 个模型");
   if (input.enabled !== undefined && typeof input.enabled !== "boolean") throw Error("连接启用设置无效");
   if (input.providerType !== undefined && !providerTypes.includes(input.providerType)) throw Error("模型提供商类型无效");

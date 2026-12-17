@@ -63,9 +63,6 @@ function normalize(input) {
   if (!(["https:", "http:"].includes(url.protocol)) || url.username || url.password || url.search || url.hash) {
     throw new Error("Base URL 必须是无账号、查询参数和片段的 HTTP(S) 地址");
   }
-  if (url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("远端地址请使用 HTTPS；HTTP 仅允许本机");
-  }
   if (!["responses", "openai-chat-completions", "anthropic-messages"].includes(input.wireApi)) {
     throw new Error("目前支持 Responses、Chat Completions 和 Anthropic Messages API");
   }

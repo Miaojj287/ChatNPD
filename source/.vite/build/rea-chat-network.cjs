@@ -18,11 +18,11 @@ function publicAddress(address) {
   if(net.isIPv6(address)){const value=address.toLowerCase();if(value.startsWith("::ffff:")){const tail=value.slice(7);return net.isIPv4(tail)&&publicAddress(tail);}return !(value==="::"||value==="::1"||/^(?:fc|fd|fe8|fe9|fea|feb|ff)/.test(value)||value.startsWith("2001:db8:"));}
   return false;
 }
-function requestUrl(input) {
+function requestUrl(input, modelService = false) {
   if(typeof input!=="string"&&!(input instanceof URL))throw fail("RESEARCH_URL","联网工具请求须使用明确地址");
   let value;try{value=new URL(input);}catch{throw fail("RESEARCH_URL","联网工具请求地址无效");}
   if(!["https:","http:"].includes(value.protocol)||value.username||value.password||value.hash||
-    value.protocol==="http:"&&!["localhost","127.0.0.1","[::1]"].includes(value.hostname))throw fail("RESEARCH_URL","联网工具仅使用 HTTPS 或明确配置的本机 HTTP 服务");
+    !modelService&&value.protocol==="http:"&&!["localhost","127.0.0.1","[::1]"].includes(value.hostname))throw fail("RESEARCH_URL","联网工具仅使用 HTTPS 或明确配置的本机 HTTP 服务");
   return value;
 }
 function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-readonly-research-v1"}={}) {
@@ -45,7 +45,13 @@ function createChatNetwork({session:sessionApi,net:netApi,partition="chatnpd-rea
     // Chromium's current system proxy while omitting browser cookies; a failed
     // POST is reported once and never replayed through another transport.
     if (init.signal?.aborted) throw init.signal.reason ?? fail("ABORTED", "模型操作已停止");
-    try { return require("./rea-chat-openai-compatible-protocol.cjs").modelResponseBody(await fetchConfigured(input,{...init,redirect:"error"}),init.signal); }
+    // Explicit model connections may use internal HTTP gateways. Other tool
+    // requests continue to use the stricter requestUrl(input) policy.
+    try {
+      const url = requestUrl(input, true);
+      const response = await isolated.fetch(url.href, {...init, credentials:"omit", bypassCustomProtocolHandlers:true, redirect:"error"});
+      return require("./rea-chat-openai-compatible-protocol.cjs").modelResponseBody(response,init.signal);
+    }
     catch (error) { throw require("./rea-chat-openai-compatible-protocol.cjs").modelNetworkFailure(error,init.signal); }
   }
   function publicRequest(url, { signal, headers, maximum = 8 * 1024 * 1024, truncate = false } = {}) {

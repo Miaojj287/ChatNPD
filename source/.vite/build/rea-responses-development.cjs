@@ -8,8 +8,7 @@ const { normalizeResponsesContext, contextIdentity, receiptMatchesContext, recei
 function normalizeBase(value) {
   try {
     const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
-        url.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) return null;
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
     return url.href.replace(/\/+$/, "");
   } catch { return null; }
 }

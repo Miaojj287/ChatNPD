@@ -28,8 +28,7 @@ function checkedResolvedModel(value, selection, choice) {
     throw fail("CHILD_MODEL_RESOLUTION", "子任务模型的已启用连接身份无法核对");
   }
   let url; try { url = new URL(settings.baseUrl); } catch { throw fail("CHILD_MODEL_RESOLUTION", "子任务模型连接地址无效"); }
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash
-    || url.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw fail("CHILD_MODEL_RESOLUTION", "子任务模型连接地址不受支持");
   }
   return value;

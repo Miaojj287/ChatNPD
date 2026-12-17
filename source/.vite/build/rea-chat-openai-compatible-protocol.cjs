@@ -37,9 +37,8 @@ function openaiCompatibleEndpoint(baseUrl) {
   let url;
   try { url = new URL(baseUrl); } catch { throw fail("INVALID_PROVIDER", "模型服务地址无效"); }
   if (typeof baseUrl !== "string" || baseUrl.length > 4096 || url.username || url.password || url.search || url.hash
-    || !["https:", "http:"].includes(url.protocol)
-    || url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-    throw fail("INVALID_PROVIDER", "模型服务须使用 HTTPS 或明确配置的本机 HTTP 地址");
+    || !["https:", "http:"].includes(url.protocol))
+    throw fail("INVALID_PROVIDER", "模型服务地址须使用 HTTP 或 HTTPS，不能含账号、查询参数或片段");
   url.pathname = url.pathname.replace(/\/+$/, "");
   if (!url.pathname.endsWith("/chat/completions")) url.pathname += "/chat/completions";
   return url.href;

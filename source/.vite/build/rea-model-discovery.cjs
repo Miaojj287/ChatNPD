@@ -24,9 +24,8 @@ function normalizeDiscoveryRequest(input) {
   let url;
   try { url = new URL(input.baseUrl.trim()); } catch { fail("INVALID_URL", "模型服务地址无效"); }
   if (!PROTOCOLS.has(input.wireApi)) fail("INVALID_PROTOCOL", "模型 API 格式无效");
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
-      url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    fail("INVALID_URL", "服务须使用 HTTPS；HTTP 仅允许本机，地址不能含账号或查询参数");
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    fail("INVALID_URL", "服务地址须使用 HTTP 或 HTTPS，不能含账号、查询参数或片段");
   }
   if (input.removeKey !== undefined && typeof input.removeKey !== "boolean") fail("INVALID_KEY", "密钥移除设置无效");
   return { baseUrl: url.href.replace(/\/+$/, ""), wireApi: input.wireApi, apiKey: checkedApiKey(input.apiKey), removeKey: input.removeKey === true };

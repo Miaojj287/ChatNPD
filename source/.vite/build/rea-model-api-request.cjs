@@ -7,7 +7,7 @@ const fail = message => { throw Object.assign(Error(message), { code: "MODEL_API
 function checkedBase(baseUrl) {
   if (typeof baseUrl !== "string" || !baseUrl.trim() || baseUrl.length > 2048 || /[\u0000-\u0020\u007f?#]/.test(baseUrl.trim())) fail("模型API地址无效");
   let url; try { url = new URL(baseUrl.trim()); } catch { fail("模型API地址无法解析"); }
-  if (url.username || url.password || !(url.protocol === "https:" || url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) fail("模型API地址须为HTTPS或明确本机HTTP，不能含嵌入凭据");
+  if (url.username || url.password || !["https:", "http:"].includes(url.protocol)) fail("模型API地址须为HTTP或HTTPS，不能含嵌入凭据");
   url.pathname = url.pathname.replace(/\/+$/, "");
   return url;
 }
